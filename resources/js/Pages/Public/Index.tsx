@@ -17,7 +17,7 @@ import { Activity, ArrowRight, BellRing, CalendarDays, CheckCircle2, Clock3, Map
 import { type ComponentType, useEffect, useState } from 'react';
 
 type Faculty = { name: string; name_ms?: string | null; logo_url?: string | null; inverse_logo_url?: string | null } | null;
-type SportCatalogEntry = { name: string; icon: string | null };
+type SportCatalogEntry = { name: string; slug?: string | null; icon: string | null };
 type MedalRow = { rank: number; participant_name: string; participant_name_ms?: string | null; logo_url?: string | null; inverse_logo_url?: string | null; gold: number; silver: number; bronze: number; total_medals: number };
 const competitionPhases = [
     { id: 'phase-1', label: 'Phase 1', start_date: '2026-12-03', end_date: '2026-12-04' },
@@ -257,7 +257,7 @@ export default function PublicIndex({ app_name, competition, stats, sports_catal
                     <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end"><PublicSectionHeading eyebrow={t('Sports programme')} title={t('Explore the sports')} description={t('Every official sport and event in the competition.')} /><Link href={route('public.sports')} className="inline-flex min-h-11 items-center gap-2 self-start rounded-xl border border-[var(--public-dark-border)] bg-white px-4 text-sm font-black transition hover:border-[var(--public-primary-border)] hover:text-[var(--public-primary)] sm:self-auto">{t('View all sports')}<ArrowRight className="size-4" /></Link></div>
                     <div className="mt-12 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
                         {sports_catalog.map(sport => (
-                            <Link key={sport.name} href={route('public.schedule', { sport: sport.name })} aria-label={`${sport.name} — ${t('View fixtures')}`} className="public-card group flex min-w-0 flex-col items-center p-3 text-center transition hover:-translate-y-1 sm:p-4">
+                            <Link key={sport.name} href={sport.slug ? route('public.sports.show', sport.slug) : route('public.schedule', { sport: sport.name })} aria-label={`${sport.name} — ${t(sport.slug ? 'View groups & standings' : 'View fixtures')}`} className="public-card group flex min-w-0 flex-col items-center p-3 text-center transition hover:-translate-y-1 sm:p-4">
                                 <span className="flex aspect-square w-full max-h-56 items-center justify-center overflow-hidden rounded-2xl bg-[var(--public-primary-soft)]">
                                     <SafeImage src={sport.icon} alt={`${sport.name} mascot`} className="size-full object-contain p-1 drop-shadow-lg transition-transform duration-300 group-hover:scale-105" fallback={<SportIcon name={sport.name} className="text-6xl leading-none" />} />
                                 </span>
