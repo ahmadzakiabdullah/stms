@@ -35,7 +35,7 @@ class PublicPortalService
             return $this->emptyData();
         }
 
-        $cacheKey = 'public-portal:v15:'.$session->id.':'.($limit ?? 'all');
+        $cacheKey = 'public-portal:v16:'.$session->id.':'.($limit ?? 'all');
 
         return Cache::flexible($cacheKey, [120, 600], function () use ($session, $limit): array {
             return $this->buildData($session, $limit);
@@ -95,6 +95,7 @@ class PublicPortalService
                 Cache::forget('public-portal:v13:'.$sessionId.':'.$limit);
                 Cache::forget('public-portal:v14:'.$sessionId.':'.$limit);
                 Cache::forget('public-portal:v15:'.$sessionId.':'.$limit);
+                Cache::forget('public-portal:v16:'.$sessionId.':'.$limit);
             }
             Cache::forget('public-athletes:v1:'.$sessionId);
             Cache::forget('public-athletes:v2:'.$sessionId);
@@ -769,7 +770,7 @@ class PublicPortalService
                 ->where('organization_id', $organizationId)
                 ->where('session_id', $session->id)
                 ->where('is_published', true),
-        ])->get();
+        ])->withCount('pools')->get();
 
         return [
             'app_name' => filled($portalSettings['app_name'] ?? null) ? $portalSettings['app_name'] : config('app.name'),
@@ -791,6 +792,8 @@ class PublicPortalService
                 ->groupBy('sport_id')->map(fn ($events) => [
                     'name' => $events->first()->sport?->name,
                     'slug' => $events->first()->sport?->slug,
+                    // True once any event of this sport has had its group draw.
+                    'has_groups' => $events->sum('pools_count') > 0,
                     'icon' => $events->first()->sport?->icon,
                     'categories' => $events->map(fn ($event) => $event->sportCategory?->name)->filter()->unique()->sort()->values()->all(),
                     'events' => $events->map(fn ($event) => [

@@ -2559,6 +2559,7 @@ Object.assign(ms, {
     'Standings will appear once official results are recorded.': 'Jadual kedudukan akan dipaparkan selepas keputusan rasmi direkodkan.',
     'No fixtures published yet.': 'Belum ada perlawanan diterbitkan.',
     'View groups & standings': 'Lihat kumpulan & kedudukan',
+    'Groups ready': 'Kumpulan sedia',
     'Mascot pointing toward venue directions': 'Maskot menunjuk ke arah lokasi',
     'matches are waiting for scores.': 'perlawanan sedang menunggu skor.',
     'matches are waiting for scores. Select an event or record the next result.': 'perlawanan sedang menunggu skor. Pilih acara atau rekod keputusan seterusnya.',

@@ -752,4 +752,24 @@ class PublicPortalTest extends TestCase
 
         $this->get(route('public.sitemap'))->assertOk()->assertSee(route('public.sports.show', 'badminton'), false);
     }
+
+    public function test_homepage_sport_catalog_flags_sports_whose_groups_are_drawn(): void
+    {
+        $organization = Organization::factory()->create(['is_active' => true]);
+        $session = Session::factory()->create(['organization_id' => $organization->id, 'is_active' => true]);
+        config(['app.public_org_slug' => $organization->slug, 'app.public_session_slug' => $session->slug]);
+        $tournament = Tournament::factory()->forSession($session)->create();
+        $badminton = Sport::factory()->create(['organization_id' => $organization->id, 'name' => 'Badminton', 'slug' => 'badminton']);
+        $chess = Sport::factory()->create(['organization_id' => $organization->id, 'name' => 'Catur', 'slug' => 'catur']);
+        $drawn = Event::factory()->forTournament($tournament)->create(['sport_id' => $badminton->id]);
+        Event::factory()->forTournament($tournament)->create(['sport_id' => $chess->id]);
+        Pool::factory()->create(['organization_id' => $organization->id, 'event_id' => $drawn->id, 'name' => 'Group A']);
+
+        $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('Public/Index')
+            ->where('sports_catalog.0.name', 'Badminton')
+            ->where('sports_catalog.0.has_groups', true)
+            ->where('sports_catalog.1.name', 'Catur')
+            ->where('sports_catalog.1.has_groups', false));
+    }
 }
