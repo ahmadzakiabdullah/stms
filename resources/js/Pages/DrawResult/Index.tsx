@@ -29,7 +29,7 @@ import {
     Users,
     X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Event, Pool, Fixture, Participant, EventParticipant, Result } from '@/types';
 import { formatDateTime, useI18n } from '@/lib/i18n';
 
@@ -140,13 +140,28 @@ export default function DrawResult({ event, pools: initialPools, canEdit, drawVe
     const [pools, setPools] = useState(initialPools);
     const [pendingMoves, setPendingMoves] = useState<Record<string, string>>({});
     const [isSaving, setIsSaving] = useState(false);
-    const [isReordering, setIsReordering] = useState(false);
+    const [savingOrderCount, setSavingOrderCount] = useState(0);
     const [dragging, setDragging] = useState<{ poolId: string; index: number } | null>(null);
     const [dragOver, setDragOver] = useState<{ poolId: string; index: number } | null>(null);
     const [restoreVersion, setRestoreVersion] = useState<DrawResultProps['drawVersions'][number] | null>(null);
+    // Unsaved group order per pool (participant IDs). Rapid ↑/↓ clicks are
+    // batched into one request per pool after a short pause, so reordering
+    // a whole group costs a single request instead of one per click.
+    const pendingOrders = useRef<Record<string, string[]>>({});
+    const saveTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+    const latestPools = useRef(initialPools);
+    latestPools.current = initialPools;
 
     useEffect(() => {
-        setPools(initialPools);
+        // Keep local, not-yet-confirmed orders when props reload (e.g. another
+        // pool finished saving), otherwise rows would jump back mid-edit.
+        setPools(initialPools.map(pool => {
+            const order = pendingOrders.current[pool.id];
+            if (!order) return pool;
+            const byId = new Map(pool.event_participants.map(item => [item.id, item]));
+            const ordered = order.map(id => byId.get(id)).filter((item): item is (typeof pool.event_participants)[number] => item !== undefined);
+            return ordered.length === pool.event_participants.length ? { ...pool, event_participants: ordered } : pool;
+        }));
     }, [initialPools]);
 
     const allParticipants = pools.flatMap(p =>
@@ -176,17 +191,50 @@ export default function DrawResult({ event, pools: initialPools, canEdit, drawVe
         const [moved] = reordered.splice(fromIndex, 1);
         reordered.splice(toIndex, 0, moved);
 
-        // Optimistic update; the server response reloads props (and reverts on error).
+        // Optimistic update; saved after a short pause (see flushOrder).
         setPools(prev => prev.map(item => (item.id === poolId ? { ...item, event_participants: reordered } : item)));
-        setIsReordering(true);
+        const isNewBatch = pendingOrders.current[poolId] === undefined;
+        pendingOrders.current[poolId] = reordered.map(item => item.id);
+        if (isNewBatch) setSavingOrderCount(count => count + 1);
+        clearTimeout(saveTimers.current[poolId]);
+        saveTimers.current[poolId] = setTimeout(() => flushOrder(poolId), 700);
+    };
+
+    const flushOrder = (poolId: string) => {
+        delete saveTimers.current[poolId];
+        const orderedIds = pendingOrders.current[poolId];
+        if (!orderedIds) return;
+
+        let responsePools: PoolWithRelations[] | null = null;
         router.post(route('events.draw.reorder-pool', event.slug), {
             pool_id: poolId,
-            ordered_ids: reordered.map(item => item.id),
+            ordered_ids: orderedIds,
         }, {
+            async: true,
             preserveScroll: true,
-            onFinish: () => setIsReordering(false),
+            onSuccess: (page) => {
+                responsePools = (page.props as unknown as DrawResultProps).pools ?? null;
+            },
+            onFinish: () => {
+                // A newer click during the request keeps its own pending batch.
+                if (pendingOrders.current[poolId] !== orderedIds) return;
+                delete pendingOrders.current[poolId];
+                setSavingOrderCount(count => Math.max(0, count - 1));
+                // Show the server's order for this pool: identical on success,
+                // and reverts the optimistic order if the save was rejected.
+                const serverPool = (responsePools ?? latestPools.current).find(item => item.id === poolId);
+                if (serverPool) setPools(prev => prev.map(item => (item.id === poolId ? serverPool : item)));
+            },
         });
     };
+
+    // Save any batched order immediately if the admin leaves the page.
+    useEffect(() => () => {
+        Object.keys(saveTimers.current).forEach(poolId => {
+            clearTimeout(saveTimers.current[poolId]);
+            flushOrder(poolId);
+        });
+    }, []);
 
     const handleSave = () => {
         const entries = Object.entries(pendingMoves);
@@ -278,7 +326,7 @@ export default function DrawResult({ event, pools: initialPools, canEdit, drawVe
                                     </Button>
                                 )}
                                 {showGenerateFixtures && (
-                                    <Button size="sm" onClick={handleGenerateFixtures} disabled={!canEdit}
+                                    <Button size="sm" onClick={handleGenerateFixtures} disabled={!canEdit || savingOrderCount > 0}
                                         title={!canEdit ? t('Fixtures cannot be changed after a match has started.') : t('Create fixtures for all pools')}>
                                         <Swords className="mr-1 size-4" /> {t('Create Fixtures')}
                                     </Button>
@@ -392,6 +440,7 @@ export default function DrawResult({ event, pools: initialPools, canEdit, drawVe
                             {canReorder && (
                                 <p className="mt-1">{t('Drag teams (or use the arrows) to set the order within each group: the first team is position 1 (A1), the second is A2, and so on. The order is saved immediately and decides the fixture pairings.')}</p>
                             )}
+                            <p className="mt-1 font-semibold" aria-live="polite">{savingOrderCount > 0 ? t('Saving group order...') : ''}</p>
                         </div>
                     </div>
                 )}
@@ -502,7 +551,7 @@ export default function DrawResult({ event, pools: initialPools, canEdit, drawVe
                                                     return (
                                                         <div
                                                             key={ep.id}
-                                                            draggable={canReorder && !isReordering}
+                                                            draggable={canReorder}
                                                             onDragStart={(dragEvent) => {
                                                                 dragEvent.dataTransfer.effectAllowed = 'move';
                                                                 setDragging({ poolId: pool.id, index: participantIndex });
@@ -544,13 +593,13 @@ export default function DrawResult({ event, pools: initialPools, canEdit, drawVe
                                                             {canReorder && (
                                                                 <div className="flex shrink-0 gap-1">
                                                                     <Button type="button" variant="ghost" size="icon" className="size-8"
-                                                                        disabled={isReordering || participantIndex === 0}
+                                                                        disabled={participantIndex === 0}
                                                                         aria-label={`${t('Move up')}: ${shortName}`}
                                                                         onClick={() => handleReorder(pool.id, participantIndex, participantIndex - 1)}>
                                                                         <ChevronUp className="size-4" />
                                                                     </Button>
                                                                     <Button type="button" variant="ghost" size="icon" className="size-8"
-                                                                        disabled={isReordering || participantIndex === lastIndex}
+                                                                        disabled={participantIndex === lastIndex}
                                                                         aria-label={`${t('Move down')}: ${shortName}`}
                                                                         onClick={() => handleReorder(pool.id, participantIndex, participantIndex + 1)}>
                                                                         <ChevronDown className="size-4" />

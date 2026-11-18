@@ -2560,6 +2560,7 @@ Object.assign(ms, {
     'No fixtures published yet.': 'Belum ada perlawanan diterbitkan.',
     'View groups & standings': 'Lihat kumpulan & kedudukan',
     'Groups ready': 'Kumpulan sedia',
+    'Saving group order...': 'Menyimpan susunan kumpulan...',
     'Mascot pointing toward venue directions': 'Maskot menunjuk ke arah lokasi',
     'matches are waiting for scores.': 'perlawanan sedang menunggu skor.',
     'matches are waiting for scores. Select an event or record the next result.': 'perlawanan sedang menunggu skor. Pilih acara atau rekod keputusan seterusnya.',

@@ -520,4 +520,20 @@ class DrawControllerTest extends TestCase
             'ordered_ids' => [$regs[1]->id, $regs[0]->id],
         ])->assertForbidden();
     }
+
+    public function test_reorder_pool_is_not_limited_by_the_strict_draw_throttle(): void
+    {
+        [$org, $event, $pool, $regs] = $this->poolWithSeeds([1, 2]);
+        $manager = $this->createOrgAdmin($org);
+
+        // The draw actions allow 10 requests a minute; reordering a few groups
+        // used to exceed that and fail with 429 Too Many Requests.
+        foreach (range(1, 15) as $attempt) {
+            $order = $attempt % 2 === 0 ? [$regs[0]->id, $regs[1]->id] : [$regs[1]->id, $regs[0]->id];
+            $this->actingAs($manager)->post(route('events.draw.reorder-pool', $event), [
+                'pool_id' => $pool->id,
+                'ordered_ids' => $order,
+            ])->assertRedirect(route('events.draw-result', $event));
+        }
+    }
 }

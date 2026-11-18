@@ -197,9 +197,13 @@ Route::middleware(config('app.email_verification_required') ? ['auth', 'verified
         Route::post('/events/{event}/draw/reset', [DrawController::class, 'resetDraw'])->name('events.reset-draw');
         Route::post('/events/{event}/draw/versions/{drawVersion}/rollback', [DrawController::class, 'rollback'])->name('events.draw.rollback');
         Route::post('/events/{event}/draw/move-participant', [DrawController::class, 'moveParticipant'])->name('events.draw.move-participant');
-        Route::post('/events/{event}/draw/reorder-pool', [DrawController::class, 'reorderPool'])->name('events.draw.reorder-pool');
         Route::post('/events/batch-delete', [EventController::class, 'batchDestroy'])->name('events.batch-destroy');
     });
+    // Reordering only rewrites group positions (no fixtures), and the UI
+    // batches clicks per group, so it gets a looser limit than draw actions.
+    Route::post('/events/{event}/draw/reorder-pool', [DrawController::class, 'reorderPool'])
+        ->middleware('throttle:60,1')
+        ->name('events.draw.reorder-pool');
 
     // M3: Participant & Registration
     Route::get('/participants', [ParticipantController::class, 'index'])->name('participants.index');
