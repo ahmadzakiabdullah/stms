@@ -250,14 +250,19 @@ class DrawService
         $table = (new Fixture)->getTable();
         $fixtures = Fixture::where($table.'.event_id', $event->id)
             ->leftJoin('pools', 'pools.id', '=', $table.'.pool_id')
-            ->select($table.'.*')
-            ->get()
-            ->sortBy([
-                fn ($fixture) => $stageOrder[$fixture->stage ?? 'group'] ?? 0,
-                fn ($fixture) => $fixture->pools_sort_order ?? PHP_INT_MAX,
-                fn ($fixture) => $fixture->round ?? 0,
-                fn ($fixture) => $fixture->match_number ?? 0,
-            ])
+            ->select($table.'.*', 'pools.sort_order as pools_sort_order')
+            ->get();
+
+        // Collection::sortBy([...]) treats each closure as a two-argument
+        // comparator, so build one explicit comparator over the sort key.
+        $sortKey = fn ($fixture) => [
+            $stageOrder[$fixture->stage ?? 'group'] ?? 0,
+            $fixture->pools_sort_order ?? PHP_INT_MAX,
+            $fixture->round ?? 0,
+            $fixture->match_number ?? 0,
+        ];
+        $fixtures = $fixtures
+            ->sort(fn ($a, $b) => $sortKey($a) <=> $sortKey($b))
             ->values();
 
         $ids = $fixtures->pluck('id')->all();
@@ -347,6 +352,47 @@ class DrawService
             $this->recordSnapshot($event, 'participant_moved');
 
             return $hadFixtures;
+        });
+    }
+
+    /**
+     * Set group positions (A1, A2, ...) in one step from an ordered list of
+     * registration IDs. The list must contain exactly the pool's current
+     * members. Positions are rewritten 1..n atomically, so reordering never
+     * collides with an existing position. Only allowed before fixtures exist,
+     * so schedule details (time, venue) entered on fixtures are never lost.
+     *
+     * @param  array<int, string>  $orderedIds
+     */
+    public function reorderPool(Event $event, Pool $pool, array $orderedIds): void
+    {
+        DB::transaction(function () use ($event, $pool, $orderedIds) {
+            $event = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
+            if (Fixture::where('event_id', $event->id)->exists()) {
+                throw new \InvalidArgumentException('Group order can only be changed before fixtures are created. Reset fixtures first.');
+            }
+
+            if ($pool->event_id !== $event->id) {
+                throw new \InvalidArgumentException('Group does not belong to this event.');
+            }
+
+            $memberIds = EventParticipant::where('event_id', $event->id)
+                ->where('pool_id', $pool->id)
+                ->pluck('id')
+                ->all();
+
+            $orderedIds = array_values($orderedIds);
+            if (count($orderedIds) !== count(array_unique($orderedIds))
+                || count($orderedIds) !== count($memberIds)
+                || array_diff($orderedIds, $memberIds) !== []) {
+                throw new \InvalidArgumentException('The group changed while you were reordering. Reload the page and try again.');
+            }
+
+            foreach ($orderedIds as $index => $id) {
+                EventParticipant::whereKey($id)->update(['seed_number' => $index + 1]);
+            }
+
+            $this->recordSnapshot($event, 'pool_reordered');
         });
     }
 

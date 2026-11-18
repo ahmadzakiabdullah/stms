@@ -196,6 +196,7 @@ Route::middleware(config('app.email_verification_required') ? ['auth', 'verified
         Route::post('/events/{event}/draw/reset', [DrawController::class, 'resetDraw'])->name('events.reset-draw');
         Route::post('/events/{event}/draw/versions/{drawVersion}/rollback', [DrawController::class, 'rollback'])->name('events.draw.rollback');
         Route::post('/events/{event}/draw/move-participant', [DrawController::class, 'moveParticipant'])->name('events.draw.move-participant');
+        Route::post('/events/{event}/draw/reorder-pool', [DrawController::class, 'reorderPool'])->name('events.draw.reorder-pool');
         Route::post('/events/batch-delete', [EventController::class, 'batchDestroy'])->name('events.batch-destroy');
     });
 
