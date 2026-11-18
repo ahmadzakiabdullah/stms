@@ -453,51 +453,6 @@ export default function DrawResult({ event, pools: initialPools, canEdit, drawVe
                     />
                 )}
 
-                {allFixtures.length > 0 && (
-                    <section aria-labelledby="full-schedule-title">
-                        <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
-                            <div>
-                                <h3 id="full-schedule-title" className="text-lg font-semibold text-foreground">{t('Full match schedule')}</h3>
-                                <p className="text-sm text-muted-foreground">{t('All groups in official match order for shared venue scheduling.')}</p>
-                            </div>
-                            <Badge variant="outline">{allFixtures.length} {t('Fixtures')}</Badge>
-                        </div>
-                        <Card className="overflow-hidden border-border shadow-sm">
-                            <div className="divide-y divide-border">
-                                {allFixtures.map((fixture) => (
-                                    <article
-                                        key={fixture.id}
-                                        className="grid gap-3 p-4 transition-colors hover:bg-muted/40 lg:grid-cols-[9rem_minmax(18rem,1fr)_12rem] lg:items-center lg:px-5"
-                                    >
-                                        <div className="flex items-center justify-between gap-3 lg:block">
-                                            <div className="flex items-center gap-2">
-                                                <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-xs font-bold text-primary-foreground">
-                                                    {fixture.match_number}
-                                                </span>
-                                                <div>
-                                                    <p className="text-sm font-semibold text-foreground">{fixture.poolName}</p>
-                                                    <p className="text-xs text-muted-foreground">{t('Round')} {fixture.round ?? '-'}</p>
-                                                </div>
-                                            </div>
-                                            <div className="lg:hidden">{statusBadge(fixture.status, t)}</div>
-                                        </div>
-
-                                        <div className="rounded-xl border border-border bg-card px-2 py-3 sm:px-4">
-                                            <Matchup home={fixture.home_participant} away={fixture.away_participant} result={fixture.result} />
-                                        </div>
-
-                                        <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground lg:block lg:text-right">
-                                            <div className="hidden lg:mb-1 lg:block">{statusBadge(fixture.status, t)}</div>
-                                            <p>{fixture.scheduled_at ? formatDateTime(fixture.scheduled_at, locale) : t('Time TBD')}</p>
-                                            <p className="mt-0.5 font-medium text-muted-foreground">{fixture.venue || t('Venue TBD')}</p>
-                                        </div>
-                                    </article>
-                                ))}
-                            </div>
-                        </Card>
-                    </section>
-                )}
-
                 <div className="grid gap-5 xl:grid-cols-2">
                     {pools.map((pool, index) => {
                         const poolCompleted = pool.fixtures.filter(f => f.status === 'completed').length;
@@ -638,6 +593,51 @@ export default function DrawResult({ event, pools: initialPools, canEdit, drawVe
                         );
                     })}
                 </div>
+
+                {allFixtures.length > 0 && (
+                    <section aria-labelledby="full-schedule-title">
+                        <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+                            <div>
+                                <h3 id="full-schedule-title" className="text-lg font-semibold text-foreground">{t('Full match schedule')}</h3>
+                                <p className="text-sm text-muted-foreground">{t('All groups in official match order for shared venue scheduling.')}</p>
+                            </div>
+                            <Badge variant="outline">{allFixtures.length} {t('Fixtures')}</Badge>
+                        </div>
+                        <Card className="overflow-hidden border-border shadow-sm">
+                            <div className="divide-y divide-border">
+                                {allFixtures.map((fixture) => (
+                                    <article
+                                        key={fixture.id}
+                                        className="grid gap-3 p-4 transition-colors hover:bg-muted/40 lg:grid-cols-[9rem_minmax(18rem,1fr)_12rem] lg:items-center lg:px-5"
+                                    >
+                                        <div className="flex items-center justify-between gap-3 lg:block">
+                                            <div className="flex items-center gap-2">
+                                                <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-xs font-bold text-primary-foreground">
+                                                    {fixture.match_number}
+                                                </span>
+                                                <div>
+                                                    <p className="text-sm font-semibold text-foreground">{fixture.poolName}</p>
+                                                    <p className="text-xs text-muted-foreground">{t('Round')} {fixture.round ?? '-'}</p>
+                                                </div>
+                                            </div>
+                                            <div className="lg:hidden">{statusBadge(fixture.status, t)}</div>
+                                        </div>
+
+                                        <div className="rounded-xl border border-border bg-card px-2 py-3 sm:px-4">
+                                            <Matchup home={fixture.home_participant} away={fixture.away_participant} result={fixture.result} />
+                                        </div>
+
+                                        <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground lg:block lg:text-right">
+                                            <div className="hidden lg:mb-1 lg:block">{statusBadge(fixture.status, t)}</div>
+                                            <p>{fixture.scheduled_at ? formatDateTime(fixture.scheduled_at, locale) : t('Time TBD')}</p>
+                                            <p className="mt-0.5 font-medium text-muted-foreground">{fixture.venue || t('Venue TBD')}</p>
+                                        </div>
+                                    </article>
+                                ))}
+                            </div>
+                        </Card>
+                    </section>
+                )}
 
                 <Card className="border-border shadow-sm">
                     <details>
