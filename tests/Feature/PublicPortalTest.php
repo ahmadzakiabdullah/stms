@@ -8,6 +8,7 @@ use App\Models\Fixture;
 use App\Models\MatchScoringEvent;
 use App\Models\Organization;
 use App\Models\Participant;
+use App\Models\Pool;
 use App\Models\Result;
 use App\Models\Session;
 use App\Models\Setting;
@@ -670,5 +671,85 @@ class PublicPortalTest extends TestCase
         $this->assertNull(Cache::get('public-portal:v6:'.$sessionA->id.':12'));
         $this->assertNull(Cache::get('public-portal:v6:'.$sessionA->id.':all'));
         $this->assertSame(['keep' => true], Cache::get('public-portal:v4:'.$sessionB->id.':12'));
+    }
+
+    public function test_public_sport_page_shows_groups_in_draw_order_with_official_standings_only(): void
+    {
+        $organization = Organization::factory()->create(['is_active' => true]);
+        $session = Session::factory()->create(['organization_id' => $organization->id, 'is_active' => true]);
+        config(['app.public_org_slug' => $organization->slug, 'app.public_session_slug' => $session->slug]);
+        $tournament = Tournament::factory()->forSession($session)->create();
+        $sport = Sport::factory()->create(['organization_id' => $organization->id, 'name' => 'Badminton', 'slug' => 'badminton']);
+        $category = SportCategory::factory()->forSport($sport)->create(['name' => 'Campuran']);
+        $event = Event::factory()->forTournament($tournament)->create(['sport_id' => $sport->id, 'sport_category_id' => $category->id, 'name' => 'Badminton Campuran']);
+        $pool = Pool::factory()->create(['organization_id' => $organization->id, 'event_id' => $event->id, 'name' => 'Group A', 'sort_order' => 1]);
+
+        $faculties = collect(['FTKE' => 1, 'FTKM' => 2, 'FTKIP' => 3, 'FAIX' => 4])->map(function (int $seed, string $name) use ($organization, $session, $event, $pool) {
+            $participant = Participant::factory()->create(['organization_id' => $organization->id, 'session_id' => $session->id, 'name' => $name, 'is_active' => true]);
+            EventParticipant::factory()->create(['organization_id' => $organization->id, 'event_id' => $event->id, 'pool_id' => $pool->id, 'participant_id' => $participant->id, 'status' => 'confirmed', 'seed_number' => $seed]);
+
+            return $participant;
+        });
+        // A withdrawn entry left in the pool must not be listed.
+        EventParticipant::factory()->create(['organization_id' => $organization->id, 'event_id' => $event->id, 'pool_id' => $pool->id, 'status' => 'withdrawn', 'seed_number' => 5]);
+
+        $official = Fixture::factory()->create(['organization_id' => $organization->id, 'event_id' => $event->id, 'pool_id' => $pool->id, 'round' => 1, 'match_number' => 1, 'status' => 'completed',
+            'home_participant_id' => $faculties['FAIX']->id, 'away_participant_id' => $faculties['FTKE']->id]);
+        Result::factory()->forOrganization($organization)->create(['match_id' => $official->id, 'score_home' => 2, 'score_away' => 0, 'status' => Result::STATUS_APPROVED]);
+        $pending = Fixture::factory()->create(['organization_id' => $organization->id, 'event_id' => $event->id, 'pool_id' => $pool->id, 'round' => 1, 'match_number' => 2, 'status' => 'completed',
+            'home_participant_id' => $faculties['FTKM']->id, 'away_participant_id' => $faculties['FTKIP']->id]);
+        Result::factory()->forOrganization($organization)->create(['match_id' => $pending->id, 'score_home' => 2, 'score_away' => 1, 'status' => Result::STATUS_SUBMITTED]);
+
+        $response = $this->get(route('public.sports.show', 'badminton'));
+        $response->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('Public/Sport')
+            ->where('sport.name', 'Badminton')
+            ->has('events', 1)
+            ->where('events.0.category', 'Campuran')
+            ->has('events.0.groups', 1)
+            ->has('events.0.groups.0.teams', 4)
+            ->where('events.0.groups.0.teams.0.slot', 'A1')
+            ->where('events.0.groups.0.teams.0.team.name', 'FTKE')
+            ->where('events.0.groups.0.teams.3.slot', 'A4')
+            ->where('events.0.groups.0.teams.3.team.name', 'FAIX')
+            // Only the approved result counts: FAIX leads with 3 points.
+            ->where('events.0.groups.0.standings.0.team.name', 'FAIX')
+            ->where('events.0.groups.0.standings.0.points', 3)
+            ->where('events.0.groups.0.standings.0.played', 1)
+            ->has('events.0.groups.0.fixtures', 2)
+            ->where('events.0.groups.0.fixtures.0.score_home', 2)
+            ->where('events.0.groups.0.fixtures.1.score_home', null)
+            ->has('events.0.knockout', 0));
+
+        // The unverified FTKM v FTKIP result must not count.
+        $standings = collect($response->viewData('page')['props']['events'][0]['groups'][0]['standings']);
+        $this->assertSame(0, $standings->firstWhere('team.name', 'FTKM')['played']);
+        $this->assertSame(0, $standings->firstWhere('team.name', 'FTKIP')['played']);
+    }
+
+    public function test_public_sport_page_returns_404_for_unknown_or_unscheduled_sport(): void
+    {
+        $organization = Organization::factory()->create(['is_active' => true]);
+        $session = Session::factory()->create(['organization_id' => $organization->id, 'is_active' => true]);
+        config(['app.public_org_slug' => $organization->slug, 'app.public_session_slug' => $session->slug]);
+        Sport::factory()->create(['organization_id' => $organization->id, 'slug' => 'catur']);
+
+        $this->get(route('public.sports.show', 'tiada-sukan'))->assertNotFound();
+        $this->get(route('public.sports.show', 'catur'))->assertNotFound();
+    }
+
+    public function test_sports_directory_links_to_sport_page_and_sitemap_lists_it(): void
+    {
+        $organization = Organization::factory()->create(['is_active' => true]);
+        $session = Session::factory()->create(['organization_id' => $organization->id, 'is_active' => true]);
+        config(['app.public_org_slug' => $organization->slug, 'app.public_session_slug' => $session->slug]);
+        $tournament = Tournament::factory()->forSession($session)->create();
+        $sport = Sport::factory()->create(['organization_id' => $organization->id, 'slug' => 'badminton']);
+        Event::factory()->forTournament($tournament)->create(['sport_id' => $sport->id]);
+
+        $this->get(route('public.sports'))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('sports_catalog.0.slug', 'badminton'));
+
+        $this->get(route('public.sitemap'))->assertOk()->assertSee(route('public.sports.show', 'badminton'), false);
     }
 }

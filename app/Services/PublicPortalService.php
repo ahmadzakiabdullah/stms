@@ -2,12 +2,16 @@
 
 namespace App\Services;
 
+use App\Models\Event;
 use App\Models\EventParticipant;
 use App\Models\Fixture;
 use App\Models\Organization;
 use App\Models\Participant;
+use App\Models\Pool;
+use App\Models\Result;
 use App\Models\Session;
 use App\Models\Setting;
+use App\Models\Sport;
 use App\Models\SquadMember;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Cache;
@@ -21,6 +25,7 @@ class PublicPortalService
     public function __construct(
         private readonly RankingService $rankingService,
         private readonly PublicWeatherService $weatherService,
+        private readonly LeagueTableService $leagueTableService,
     ) {}
 
     public function data(?int $limit = 12): array
@@ -30,7 +35,7 @@ class PublicPortalService
             return $this->emptyData();
         }
 
-        $cacheKey = 'public-portal:v14:'.$session->id.':'.($limit ?? 'all');
+        $cacheKey = 'public-portal:v15:'.$session->id.':'.($limit ?? 'all');
 
         return Cache::flexible($cacheKey, [120, 600], function () use ($session, $limit): array {
             return $this->buildData($session, $limit);
@@ -89,10 +94,16 @@ class PublicPortalService
                 Cache::forget('public-portal:v12:'.$sessionId.':'.$limit);
                 Cache::forget('public-portal:v13:'.$sessionId.':'.$limit);
                 Cache::forget('public-portal:v14:'.$sessionId.':'.$limit);
+                Cache::forget('public-portal:v15:'.$sessionId.':'.$limit);
             }
             Cache::forget('public-athletes:v1:'.$sessionId);
             Cache::forget('public-athletes:v2:'.$sessionId);
             Cache::forget('public-athletes:v3:'.$sessionId);
+            $organizationId = Session::query()->whereKey($sessionId)->value('organization_id');
+            if ($organizationId) {
+                Sport::query()->where('organization_id', $organizationId)->pluck('slug')
+                    ->each(fn (string $slug) => Cache::forget('public-sport:v1:'.$sessionId.':'.$slug));
+            }
 
             return;
         }
@@ -539,6 +550,170 @@ class PublicPortalService
         ];
     }
 
+    /**
+     * Public page for one sport: every event of that sport in the public
+     * session, with its groups (teams in draw position order A1, A2, ...),
+     * official standings, group fixtures and knockout fixtures.
+     * Returns null when the sport has no event in the public session.
+     */
+    public function sportPage(string $sportSlug): ?array
+    {
+        $session = $this->publicSession();
+        if (! $session) {
+            return null;
+        }
+
+        return Cache::flexible(
+            'public-sport:v1:'.$session->id.':'.$sportSlug,
+            [60, 300],
+            fn (): ?array => $this->buildSportPage($session, $sportSlug),
+        );
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function publicSportSlugs(): array
+    {
+        $session = $this->publicSession();
+        if (! $session) {
+            return [];
+        }
+
+        return $session->events()
+            ->where('events.organization_id', $session->organization_id)
+            ->with('sport:id,slug')
+            ->get()
+            ->pluck('sport.slug')
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+    }
+
+    private function buildSportPage(Session $session, string $sportSlug): ?array
+    {
+        $organizationId = $session->organization_id;
+        $sport = Sport::query()
+            ->where('organization_id', $organizationId)
+            ->where('slug', $sportSlug)
+            ->first(['id', 'name', 'slug', 'icon']);
+
+        if (! $sport) {
+            return null;
+        }
+
+        $events = $session->events()
+            ->where('events.organization_id', $organizationId)
+            ->where('events.sport_id', $sport->id)
+            ->with([
+                'sportCategory:id,name',
+                'pools' => fn ($query) => $query->orderBy('sort_order')->orderBy('name'),
+                'pools.eventParticipants' => fn ($query) => $query
+                    ->where('status', EventParticipant::STATUS_CONFIRMED)
+                    ->orderByRaw('CASE WHEN seed_number IS NULL THEN 1 ELSE 0 END')
+                    ->orderBy('seed_number')
+                    ->orderBy('created_at'),
+                'pools.eventParticipants.participant:id,name,name_ms,logo_path,inverse_logo_path',
+            ])
+            ->get();
+
+        if ($events->isEmpty()) {
+            return null;
+        }
+
+        $fixturesByEvent = Fixture::query()
+            ->where('organization_id', $organizationId)
+            ->whereIn('event_id', $events->pluck('id'))
+            ->with(['event.sport', 'event.sportCategory', 'pool:id,name', 'homeParticipant:id,name,name_ms,team_name,logo_path,inverse_logo_path', 'awayParticipant:id,name,name_ms,team_name,logo_path,inverse_logo_path', 'result.scoringEvents.squadMember'])
+            ->orderBy('match_number')
+            ->get()
+            ->groupBy('event_id');
+
+        $team = fn (?Participant $participant) => $participant ? [
+            'id' => $participant->id,
+            'name' => $participant->name,
+            'name_ms' => $participant->name_ms,
+            'logo_url' => $participant->logo_url,
+            'inverse_logo_url' => $participant->inverse_logo_url,
+        ] : null;
+
+        $eventRows = $events->map(function (Event $event) use ($fixturesByEvent, $team) {
+            $fixtures = ($fixturesByEvent->get($event->id) ?? collect())
+                ->map(fn (Fixture $fixture) => $this->publicFixtureData($fixture));
+            $participantsById = $event->pools
+                ->flatMap(fn (Pool $pool) => $pool->eventParticipants->pluck('participant'))
+                ->filter()
+                ->keyBy('id');
+
+            $groups = $event->pools->map(function (Pool $pool) use ($fixtures, $participantsById, $team) {
+                $standings = $this->leagueTableService->standings($pool, officialOnly: true);
+                $hasResults = $standings->contains(fn (array $row) => $row['played'] > 0);
+
+                return [
+                    'id' => $pool->id,
+                    'name' => $pool->name,
+                    'teams' => $pool->eventParticipants->values()->map(fn (EventParticipant $entry, int $index) => [
+                        'slot' => $this->slotLabel($pool->name, $index + 1),
+                        'team' => $team($entry->participant),
+                    ])->filter(fn (array $row) => $row['team'] !== null)->values()->all(),
+                    'standings' => $hasResults ? $standings->values()->map(fn (array $row, int $index) => [
+                        'rank' => $index + 1,
+                        'team' => $team($participantsById->get($row['participant_id'])),
+                        ...collect($row)->only(['played', 'won', 'drawn', 'lost', 'goals_for', 'goals_against', 'goal_difference', 'points'])->all(),
+                    ])->filter(fn (array $row) => $row['team'] !== null)->values()->all() : [],
+                    'fixtures' => $fixtures->filter(fn (array $match) => $match['pool_id'] === $pool->id)->values()->all(),
+                ];
+            })->values()->all();
+
+            return [
+                'id' => $event->id,
+                'name' => $event->name,
+                'category' => $event->sportCategory?->name,
+                'format' => $event->format,
+                'start_date' => $event->start_date?->toDateString(),
+                'end_date' => $event->end_date?->toDateString(),
+                'venues' => collect($event->venues ?? [])->filter()->values()->all(),
+                'groups' => $groups,
+                'knockout' => $fixtures->filter(fn (array $match) => $match['pool_id'] === null || ($match['stage'] ?? 'group') !== 'group')->values()->all(),
+            ];
+        })->sortBy([['category', 'asc'], ['name', 'asc']])->values()->all();
+
+        return [
+            ...$this->publicContext(),
+            'sport' => ['name' => $sport->name, 'slug' => $sport->slug, 'icon' => $sport->icon],
+            'events' => $eventRows,
+            'updated_at' => now()->toIso8601String(),
+        ];
+    }
+
+    /**
+     * Fixture payload for public pages. Scores of results that are not yet
+     * approved stay hidden, matching the public schedule.
+     */
+    private function publicFixtureData(Fixture $fixture): array
+    {
+        $data = $this->matchData($fixture);
+        $isOfficial = $fixture->result && in_array($fixture->result->status, [Result::STATUS_APPROVED, Result::STATUS_LOCKED], true);
+
+        if ($fixture->status === 'completed' && ! $isOfficial) {
+            $data['score_home'] = null;
+            $data['score_away'] = null;
+            $data['scoring_events'] = [];
+        }
+
+        return [...$data, 'pool_id' => $fixture->pool_id];
+    }
+
+    /** "Group A" + 2 → "A2"; other group names fall back to "#2". */
+    private function slotLabel(string $poolName, int $position): string
+    {
+        return preg_match('/(?:^|\s)([A-Za-z])$/', trim($poolName), $match)
+            ? mb_strtoupper($match[1]).$position
+            : '#'.$position;
+    }
+
     private function buildData(Session $session, ?int $limit): array
     {
         $organizationId = $session->organization_id;
@@ -588,7 +763,7 @@ class PublicPortalService
 
         // Reuse the catalog for counts, names and venues instead of querying events repeatedly.
         $catalogEvents = (clone $eventQuery)->with([
-            'sport:id,name,icon',
+            'sport:id,name,slug,icon',
             'sportCategory:id,name,quota_mode,max_athletes_total,max_male_athletes,max_female_athletes,min_male_athletes,min_female_athletes,max_officials',
             'sport.documents' => fn ($query) => $query
                 ->where('organization_id', $organizationId)
@@ -615,6 +790,7 @@ class PublicPortalService
             'sports_catalog' => $catalogEvents
                 ->groupBy('sport_id')->map(fn ($events) => [
                     'name' => $events->first()->sport?->name,
+                    'slug' => $events->first()->sport?->slug,
                     'icon' => $events->first()->sport?->icon,
                     'categories' => $events->map(fn ($event) => $event->sportCategory?->name)->filter()->unique()->sort()->values()->all(),
                     'events' => $events->map(fn ($event) => [

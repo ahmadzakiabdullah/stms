@@ -47,6 +47,14 @@ class PublicPortalController extends Controller
         return Inertia::render('Public/Directory', [...$service->data(null), 'section' => $section]);
     }
 
+    public function sport(string $sport, PublicPortalService $service): Response
+    {
+        $data = $service->sportPage($sport);
+        abort_if($data === null, 404);
+
+        return Inertia::render('Public/Sport', $data);
+    }
+
     public function schedule(PublicPortalService $service): Response
     {
         $data = $service->data(null);
@@ -81,7 +89,7 @@ class PublicPortalController extends Controller
         return Inertia::render('Public/Info', [...$service->data(), 'section' => $section]);
     }
 
-    public function sitemap(): HttpResponse
+    public function sitemap(PublicPortalService $service): HttpResponse
     {
         $urls = [
             ['location' => route('public.index'), 'priority' => '1.0'],
@@ -100,6 +108,10 @@ class PublicPortalController extends Controller
             ['location' => route('public.game-chairpersons'), 'priority' => '0.4'],
             ['location' => route('public.important-dates'), 'priority' => '0.4'],
             ['location' => route('public.contact'), 'priority' => '0.6'],
+            ...array_map(
+                fn (string $slug) => ['location' => route('public.sports.show', $slug), 'priority' => '0.6'],
+                $service->publicSportSlugs(),
+            ),
         ];
 
         $xml = view('sitemap', ['urls' => $urls])->render();

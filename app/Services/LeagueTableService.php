@@ -20,13 +20,17 @@ class LeagueTableService
      * completed fixture (they appear with zeroed stats). Fixtures with a
      * recorded result contribute to the table. Rows are sorted by points,
      * then goal difference, then goals scored.
+     *
+     * With $officialOnly, only approved/locked results count, so public pages
+     * never reflect a score that is still awaiting verification.
      */
-    public function standings(Pool $pool): Collection
+    public function standings(Pool $pool, bool $officialOnly = false): Collection
     {
         $rows = $this->seedParticipantRows($pool);
 
         $pool->fixtures()
             ->where('status', 'completed')
+            ->when($officialOnly, fn ($query) => $query->whereHas('result', fn ($result) => $result->publiclyVisible()))
             ->with('result')
             ->get()
             ->each(function ($fixture) use ($rows) {

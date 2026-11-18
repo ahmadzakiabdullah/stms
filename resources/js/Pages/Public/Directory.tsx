@@ -20,7 +20,7 @@ type Team = { name: string; name_ms: string | null; logo_url: string | null; inv
 type SportDocument = { title: string; url: string; file_name: string; mime_type: string; file_size: number };
 type SportQuota = { mode: string | null; total: number | null; male: number | null; female: number | null; officials: number | null; min_male: number | null; min_female: number | null };
 type SportEvent = { name: string; category: string | null; start_date: string | null; end_date: string | null; venues: string[]; quota: SportQuota };
-type SportCatalogEntry = { name: string; icon: string | null; categories: string[]; events: SportEvent[]; documents?: SportDocument[] };
+type SportCatalogEntry = { name: string; slug?: string | null; icon: string | null; categories: string[]; events: SportEvent[]; documents?: SportDocument[] };
 type Props = { section: 'sports' | 'faculties' | 'venues'; app_name: string; competition: { name: string; description: string | null; organization: string | null } | null; sports_catalog: SportCatalogEntry[]; faculties: Team[]; venues: string[]; updated_at?: string; error?: string | null };
 
 const labels: Record<Props['section'], { title: string; intro: string; icon: ComponentType<{ className?: string }> }> = {
@@ -308,12 +308,14 @@ function SportCard({ sport, t, locale }: { sport: SportCatalogEntry; t: (key: st
         ? sport.categories
         : Array.from(new Set(sport.events.map(event => event.category).filter((category): category is string => Boolean(category))));
     const documents = sport.documents ?? [];
+    const href = sport.slug ? route('public.sports.show', sport.slug) : route('public.schedule', { sport: sport.name });
+    const actionLabel = sport.slug ? t('View groups & standings') : t('View fixtures');
 
     return (
         <article className="public-card group flex h-full flex-col p-5">
             <Link
-                href={route('public.schedule', { sport: sport.name })}
-                aria-label={`${sport.name} — ${t('View fixtures')}`}
+                href={href}
+                aria-label={`${sport.name} — ${actionLabel}`}
                 className="absolute inset-0 z-0 rounded-3xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--public-primary)]/40"
             />
             <div className="relative flex min-h-40 items-center justify-center">
@@ -369,7 +371,7 @@ function SportCard({ sport, t, locale }: { sport: SportCatalogEntry; t: (key: st
             ) : null}
             <div className="mt-auto flex items-center justify-between gap-3 pt-4">
                 <p className="text-xs text-[var(--public-dark-faint)]">{sport.events.length > 1 ? `${sport.events.length} ${t('events')} ${t('scheduled')}` : `1 ${t('event')} ${t('scheduled')}`}</p>
-                <span className="inline-flex items-center gap-1 text-xs font-black text-[var(--public-primary)]">{t('View fixtures')}<ArrowRight className="size-3.5 transition group-hover:translate-x-0.5" /></span>
+                <span className="inline-flex items-center gap-1 text-xs font-black text-[var(--public-primary)]">{actionLabel}<ArrowRight className="size-3.5 transition group-hover:translate-x-0.5" /></span>
             </div>
         </article>
     );
