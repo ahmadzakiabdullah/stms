@@ -240,7 +240,9 @@ class DrawService
     /**
      * Renumber all fixtures of an event so match numbers run continuously
      * from 1 to the last match, ordered by stage (group → semi-final →
-     * bronze → final), then pool order, round and match number.
+     * bronze → final), then round, pool order and match number. Group
+     * rounds are interleaved (A R1, B R1, A R2, B R2, ...) so every group
+     * progresses together and teams rest between their matches.
      * Prevents gaps after fixtures are regenerated for individual pools.
      */
     public function renumberEventFixtures(Event $event): int
@@ -257,8 +259,8 @@ class DrawService
         // comparator, so build one explicit comparator over the sort key.
         $sortKey = fn ($fixture) => [
             $stageOrder[$fixture->stage ?? 'group'] ?? 0,
-            $fixture->pools_sort_order ?? PHP_INT_MAX,
             $fixture->round ?? 0,
+            $fixture->pools_sort_order ?? PHP_INT_MAX,
             $fixture->match_number ?? 0,
         ];
         $fixtures = $fixtures
@@ -281,6 +283,28 @@ class DrawService
         }
 
         return $number - 1;
+    }
+
+    /**
+     * Renumber an event's existing fixtures into the current match order
+     * without touching groups or pairings. Only allowed before any match
+     * has started, so printed match sheets and results never shift.
+     */
+    public function resequenceFixtures(Event $event): int
+    {
+        return DB::transaction(function () use ($event) {
+            $event = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
+            if (Fixture::where('event_id', $event->id)->whereIn('status', ['in_progress', 'completed'])->exists()) {
+                throw new \InvalidArgumentException('Cannot renumber fixtures after a match has started.');
+            }
+
+            $renumbered = $this->renumberEventFixtures($event);
+            if ($renumbered > 0) {
+                $this->recordSnapshot($event, 'fixtures_renumbered');
+            }
+
+            return $renumbered;
+        });
     }
 
     /**
