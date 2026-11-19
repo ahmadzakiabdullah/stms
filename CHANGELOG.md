@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Halaman Hubungi Kami (`/contact-us`) direka semula: butang tindakan pantas dalam hero (e-mel, telefon, cari pegawai acara), kad saluran hubungan dengan butang salin dan pautan Google Maps, status waktu pejabat langsung (waktu Malaysia), serta direktori 23 penyelaras dan pengerusi acara dalam grid kad responsif dengan carian mengikut acara, nama atau nombor telefon (menggantikan jadual desktop dan senarai mudah alih berasingan). Data urus setia dan helper nama sukan dipindahkan ke `resources/js/data/secretariatGames.ts` dan dikongsi dengan halaman Pengerusi Permainan.
 - Hero homepage kini menunjukkan tarikh Fasa 1 dan Fasa 2 SAF 20 pada kad responsif, dengan kira detik ke fasa seterusnya.
 - Kad acara pada `/sports` kini memaparkan tarikh pertandingan daripada rekod event dalam gaya ringkas dengan ikon kalendar dan julat tarikh tempatan.
 - Header portal awam kini memaparkan Dashboard untuk pengguna yang sudah log masuk dan Log in untuk tetamu, termasuk dalam menu mobile.

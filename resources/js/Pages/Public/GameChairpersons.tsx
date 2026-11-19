@@ -5,7 +5,7 @@ import SafeImage from '@/components/SafeImage';
 import { useI18n } from '@/lib/i18n';
 import { SportIcon } from '@/lib/sportIcons';
 import { Phone, Search, Trophy, X } from 'lucide-react';
-import { secretariatGames } from './Contact';
+import { secretariatGames, sportDisplayName, sportIconName } from '@/data/secretariatGames';
 import { useState } from 'react';
 
 type Props = {
@@ -98,27 +98,6 @@ export default function PublicGameChairpersons({ app_name, competition, sports_c
     );
 }
 
-function sportIconName(event: string): string {
-    const normalized = event.toLowerCase();
-
-    if (normalized.includes('mobile legends')) return 'e-sport mobile legend';
-    if (normalized.includes('valorant')) return 'e-sport valorant';
-    if (normalized.includes('hoki')) return 'hoki';
-    if (normalized.includes('takraw')) return 'sepak takraw';
-    if (normalized.includes('ragbi')) return 'ragbi';
-    if (normalized.includes('basikal')) return 'berbasikal';
-    if (normalized.includes('tenpin')) return 'tenpin bowling';
-    if (normalized.includes('ping pong')) return 'ping pong';
-    if (normalized.includes('bola tampar')) return 'bola tampar';
-    if (normalized.includes('bola jaring')) return 'bola jaring';
-    if (normalized.includes('bola keranjang')) return 'bola keranjang';
-    if (normalized.includes('bola baling')) return 'bola baling';
-    if (normalized.includes('bola sepak')) return 'bola sepak';
-    if (normalized.includes('sofbol')) return 'sofbol';
-
-    return sportDisplayName(event);
-}
-
 function sportMascot(event: string, sportsCatalog: Array<{ name: string | null; icon: string | null }>): string | null {
     const target = sportDisplayName(event).toLowerCase();
     const sport = sportsCatalog.find((candidate) => {
@@ -130,27 +109,3 @@ function sportMascot(event: string, sportsCatalog: Array<{ name: string | null; 
     return sport?.icon ?? null;
 }
 
-function sportDisplayName(event: string): string {
-    const normalized = event.toLowerCase();
-
-    if (normalized.includes('e-sport')) return 'E-Sport';
-    if (normalized.includes('hoki')) return 'Hoki';
-    if (normalized.includes('takraw')) return 'Sepak Takraw';
-    if (normalized.includes('ragbi')) return 'Ragbi';
-    if (normalized.includes('basikal')) return 'Basikal';
-    if (normalized.includes('tenpin')) return 'Tenpin Bowling';
-    if (normalized.includes('ping pong')) return 'Ping Pong';
-    if (normalized.includes('bola tampar')) return 'Bola Tampar';
-    if (normalized.includes('bola jaring')) return 'Bola Jaring';
-    if (normalized.includes('bola keranjang')) return 'Bola Keranjang';
-    if (normalized.includes('bola baling')) return 'Bola Baling';
-    if (normalized.includes('bola sepak')) return 'Bola Sepak';
-    if (normalized.includes('sofbol')) return 'Sofbol';
-
-    return event
-        .replace(/\s+Campuran$/i, '')
-        .replace(/\s+Berpasukan$/i, '')
-        .replace(/\s+\([^)]*\)$/i, '')
-        .replace(/\s+\d+\s+Sebelah$/i, '')
-        .trim();
-}
