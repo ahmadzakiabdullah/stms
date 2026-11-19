@@ -2755,46 +2755,6 @@ Object.assign(en, {
     'athlete_directory_unavailable': 'The athlete directory is unavailable. Please try again.',
 });
 
-// Public contact page
-Object.assign(en, {
-    'Email the secretariat': 'Email the secretariat',
-    'Call the secretariat': 'Call the secretariat',
-    'Find an event contact': 'Find an event contact',
-    'Send email': 'Send email',
-    'Call now': 'Call now',
-    'Open in Google Maps': 'Open in Google Maps',
-    'Copy': 'Copy',
-    'Copied': 'Copied',
-    'Open now': 'Open now',
-    'Closed now': 'Closed now',
-    'Malaysia time (GMT+8)': 'Malaysia time (GMT+8)',
-    'Event contacts': 'Event contacts',
-    'Contact the coordinator or chairperson directly for questions about a specific event.': 'Contact the coordinator or chairperson directly for questions about a specific event.',
-    'Search event, name or phone...': 'Search event, name or phone...',
-    'No event contacts match your search.': 'No event contacts match your search.',
-    'Not assigned yet': 'Not assigned yet',
-    'Call': 'Call',
-});
-Object.assign(ms, {
-    'Email the secretariat': 'E-mel urus setia',
-    'Call the secretariat': 'Hubungi urus setia',
-    'Find an event contact': 'Cari pegawai acara',
-    'Send email': 'Hantar e-mel',
-    'Call now': 'Hubungi sekarang',
-    'Open in Google Maps': 'Buka di Google Maps',
-    'Copy': 'Salin',
-    'Copied': 'Disalin',
-    'Open now': 'Dibuka sekarang',
-    'Closed now': 'Ditutup sekarang',
-    'Malaysia time (GMT+8)': 'Waktu Malaysia (GMT+8)',
-    'Event contacts': 'Hubungan acara',
-    'Contact the coordinator or chairperson directly for questions about a specific event.': 'Hubungi penyelaras atau pengerusi secara terus untuk pertanyaan mengenai acara tertentu.',
-    'Search event, name or phone...': 'Cari acara, nama atau telefon...',
-    'No event contacts match your search.': 'Tiada pegawai acara sepadan dengan carian anda.',
-    'Not assigned yet': 'Belum ditetapkan',
-    'Call': 'Hubungi',
-});
-
 const dictionaries: Record<string, Translations> = { en, ms };
 
 export function translate(locale: string, key: string): string {
