@@ -218,6 +218,8 @@ test('public images and external links have accessible and resilient contracts',
     }));
 
     await page.goto('/');
+    // During and after the competition the banner sits lower on the page and loads lazily.
+    await page.locator('img[src*="banner-saf-20-2026"], [data-image-fallback="official-banner"]').first().scrollIntoViewIfNeeded();
     await expect(page.locator('[data-image-fallback="official-banner"]')).toBeVisible();
 
     const imageAudit = await page.locator('img').evaluateAll((images) => images.map((image) => ({
