@@ -125,9 +125,11 @@ Route::middleware(config('app.email_verification_required') ? ['auth', 'verified
         Route::delete('/faculty/squad/{squadMember}', [FacultyDashboardController::class, 'destroySquad'])->name('faculty.squad.destroy');
     });
 
+    // NOTE: plain throttle:N,M keys the counter by user only, so every group
+    // MUST pass its own prefix (3rd arg) or all groups share one counter.
     // Dean Verification Dashboard (rate limited for approvals)
     Route::get('/dean', [DeanVerificationController::class, 'index'])->name('dean.dashboard');
-    Route::middleware('throttle:30,1')->group(function () {
+    Route::middleware('throttle:30,1,dean')->group(function () {
         Route::post('/dean/approve/{eventParticipant}', [DeanVerificationController::class, 'approve'])->name('dean.approve');
         Route::post('/dean/approve-bulk', [DeanVerificationController::class, 'approveBulk'])->name('dean.approve-bulk');
         Route::post('/dean/reject/{eventParticipant}', [DeanVerificationController::class, 'reject'])->name('dean.reject');
@@ -191,19 +193,19 @@ Route::middleware(config('app.email_verification_required') ? ['auth', 'verified
     Route::put('/events/{event}', [EventController::class, 'update'])->name('events.update');
     Route::delete('/events/{event}', [EventController::class, 'destroy'])->name('events.destroy');
     Route::get('/events/{event}/draw-result', [DrawController::class, 'show'])->name('events.draw-result');
-    Route::middleware('throttle:10,1')->group(function () {
+    Route::middleware('throttle:10,1,draw')->group(function () {
         Route::post('/events/{event}/draw', [DrawController::class, 'draw'])->name('events.draw');
         Route::post('/events/{event}/draw/generate-fixtures', [DrawController::class, 'generateFixtures'])->name('events.generate-fixtures');
         Route::post('/events/{event}/draw/reset', [DrawController::class, 'resetDraw'])->name('events.reset-draw');
         Route::post('/events/{event}/draw/versions/{drawVersion}/rollback', [DrawController::class, 'rollback'])->name('events.draw.rollback');
-        Route::post('/events/{event}/draw/move-participant', [DrawController::class, 'moveParticipant'])->name('events.draw.move-participant');
         Route::post('/events/batch-delete', [EventController::class, 'batchDestroy'])->name('events.batch-destroy');
     });
-    // Reordering only rewrites group positions (no fixtures), and the UI
-    // batches clicks per group, so it gets a looser limit than draw actions.
-    Route::post('/events/{event}/draw/reorder-pool', [DrawController::class, 'reorderPool'])
-        ->middleware('throttle:60,1')
-        ->name('events.draw.reorder-pool');
+    // Group edits (reorder clicks, and "Save" sending one move per participant)
+    // get their own looser bucket so they cannot use up the draw/fixture limit.
+    Route::middleware('throttle:60,1,draw-edit')->group(function () {
+        Route::post('/events/{event}/draw/reorder-pool', [DrawController::class, 'reorderPool'])->name('events.draw.reorder-pool');
+        Route::post('/events/{event}/draw/move-participant', [DrawController::class, 'moveParticipant'])->name('events.draw.move-participant');
+    });
 
     // M3: Participant & Registration
     Route::get('/participants', [ParticipantController::class, 'index'])->name('participants.index');
@@ -211,7 +213,7 @@ Route::middleware(config('app.email_verification_required') ? ['auth', 'verified
     Route::post('/participants', [ParticipantController::class, 'store'])->name('participants.store');
     Route::put('/participants/{participant}', [ParticipantController::class, 'update'])->name('participants.update');
     Route::delete('/participants/{participant}', [ParticipantController::class, 'destroy'])->name('participants.destroy');
-    Route::middleware('throttle:10,1')->group(function () {
+    Route::middleware('throttle:10,1,participant-import')->group(function () {
         Route::post('/participants/import/preview', [ParticipantController::class, 'previewImport'])->name('participants.import.preview');
         Route::post('/participants/import/confirm', [ParticipantController::class, 'confirmImport'])->name('participants.import.confirm');
         Route::post('/participants/import/queue', [ParticipantController::class, 'queueImport'])->name('participants.import.queue');
@@ -227,7 +229,7 @@ Route::middleware(config('app.email_verification_required') ? ['auth', 'verified
     Route::get('/participation-confirmations', [ParticipationConfirmationController::class, 'index'])->name('participation-confirmations.index');
     Route::get('/event-participants/{eventParticipant}/team-form', [TeamRegistrationFormController::class, 'show'])->name('event-participants.team-form');
     Route::get('/event-participants/import/template', [EventParticipantController::class, 'downloadImportTemplate'])->name('event-participants.import.template');
-    Route::middleware('throttle:30,1')->group(function () {
+    Route::middleware('throttle:30,1,event-participants')->group(function () {
         Route::post('/event-participants', [EventParticipantController::class, 'store'])->name('event-participants.store');
         Route::post('/event-participants/import', [EventParticipantController::class, 'import'])->name('event-participants.import');
         Route::post('/event-participants/import/queue', [EventParticipantController::class, 'queueImport'])->name('event-participants.import.queue');
@@ -246,7 +248,7 @@ Route::middleware(config('app.email_verification_required') ? ['auth', 'verified
 
     // M4: Match Scheduling (rate limited for mutations)
     Route::get('/manage/matches', [MatchController::class, 'index'])->name('matches.index');
-    Route::middleware('throttle:30,1')->group(function () {
+    Route::middleware('throttle:30,1,matches')->group(function () {
         Route::post('/manage/matches', [MatchController::class, 'store'])->name('matches.store');
         Route::put('/manage/matches/{match}', [MatchController::class, 'update'])->name('matches.update');
         Route::delete('/manage/matches/{match}', [MatchController::class, 'destroy'])->name('matches.destroy');
@@ -255,7 +257,7 @@ Route::middleware(config('app.email_verification_required') ? ['auth', 'verified
 
     // M4: Result Entry (rate limited for mutations)
     Route::get('/results/manage', [ResultController::class, 'index'])->name('results.index');
-    Route::middleware('throttle:30,1')->group(function () {
+    Route::middleware('throttle:30,1,results')->group(function () {
         Route::post('/results', [ResultController::class, 'store'])->name('results.store');
         Route::put('/results/{result}', [ResultController::class, 'update'])->name('results.update');
         Route::delete('/results/{result}', [ResultController::class, 'destroy'])->name('results.destroy');
@@ -267,13 +269,13 @@ Route::middleware(config('app.email_verification_required') ? ['auth', 'verified
 
     // M5: Rankings (rate limited for strategy updates)
     Route::get('/rankings', [RankingController::class, 'index'])->name('rankings.index');
-    Route::middleware('throttle:10,1')->group(function () {
+    Route::middleware('throttle:10,1,rankings')->group(function () {
         Route::put('/rankings/{tournament}/strategy', [RankingController::class, 'updateStrategy'])->name('rankings.updateStrategy');
         Route::put('/rankings/session/{session}/strategy', [RankingController::class, 'updateSessionStrategy'])->name('rankings.updateSessionStrategy');
     });
 
     // M6: Exports (rate limited — resource intensive)
-    Route::middleware('throttle:10,1')->group(function () {
+    Route::middleware('throttle:10,1,exports')->group(function () {
         Route::post('/exports/queue', [ExportController::class, 'queueExcel'])->name('exports.queue');
         Route::get('/exports/fixtures/pdf', [ExportController::class, 'fixturesPdf'])->name('exports.fixtures.pdf');
         Route::get('/exports/fixtures/excel', [ExportController::class, 'fixturesExcel'])->name('exports.fixtures.excel');

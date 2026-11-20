@@ -536,4 +536,23 @@ class DrawControllerTest extends TestCase
             ])->assertRedirect(route('events.draw-result', $event));
         }
     }
+
+    public function test_group_edits_do_not_use_up_the_fixture_generation_limit(): void
+    {
+        [$org, $event, $pool, $regs] = $this->poolWithSeeds([1, 2]);
+        $manager = $this->createOrgAdmin($org);
+
+        // Plain throttle:N,M counts every throttled route against one per-user
+        // key, so reorder/move requests used to push Create Fixtures into 429.
+        foreach (range(1, 15) as $attempt) {
+            $order = $attempt % 2 === 0 ? [$regs[0]->id, $regs[1]->id] : [$regs[1]->id, $regs[0]->id];
+            $this->actingAs($manager)->post(route('events.draw.reorder-pool', $event), [
+                'pool_id' => $pool->id,
+                'ordered_ids' => $order,
+            ]);
+        }
+
+        $response = $this->actingAs($manager)->post(route('events.generate-fixtures', $event));
+        $this->assertNotSame(429, $response->getStatusCode());
+    }
 }
