@@ -66,17 +66,17 @@ export default function PublicMatchRow({ match, variant, href, eyebrow, hideMeta
         <>
             <div className="flex flex-col items-center justify-center self-stretch rounded-xl border border-[var(--public-dark-border)] bg-[var(--public-background)] px-1 py-2 text-center">
                 {mode === 'live' ? (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-black uppercase tracking-wider text-red-600"><span className="size-1.5 animate-pulse rounded-full bg-red-500 motion-reduce:animate-none" aria-hidden="true" />{t('Live')}</span>
+                    <span className="inline-flex items-center gap-1 text-xs font-black uppercase tracking-wider text-red-600"><span className="size-1.5 animate-pulse rounded-full bg-red-500 motion-reduce:animate-none" aria-hidden="true" />{t('Live')}</span>
                 ) : mode === 'result' ? (
-                    <span className="text-[11px] font-black uppercase tracking-wider text-emerald-700">{t('Final')}</span>
+                    <span className="text-xs font-black uppercase tracking-wider text-emerald-700">{t('Final')}</span>
                 ) : (
                     <span className="text-sm font-black tabular-nums text-[var(--public-text)]">{time ?? t('TBD')}</span>
                 )}
-                <span className="mt-0.5 text-[11px] font-semibold tabular-nums text-[var(--public-dark-faint)]">{mode === 'live' ? time ?? '' : day ?? '—'}</span>
+                <span className="mt-0.5 text-xs font-semibold tabular-nums text-[var(--public-dark-faint)]">{mode === 'live' ? time ?? '' : day ?? '—'}</span>
             </div>
 
             <div className="min-w-0">
-                <p className="flex min-w-0 items-center gap-1.5 text-[11px] font-black uppercase tracking-[.1em] text-[var(--public-primary)]">
+                <p className="flex min-w-0 items-center gap-1.5 text-xs font-black uppercase tracking-[.1em] text-[var(--public-primary)]">
                     {eyebrow ?? <>
                         <SportIcon name={match.sport || ''} className="shrink-0 text-xs leading-none" />
                         <span className="truncate">{[match.sport, match.event].filter(Boolean).join(' · ') || t('Competition')}</span>

@@ -89,7 +89,7 @@ export default function PublicLiveUpdates({ upcoming, results, completedMatches,
 function SummaryStat({ label, value, tone = 'default' }: { label: string; value: ReactNode; tone?: 'default' | 'live' | 'muted' }) {
     return (
         <div className="min-w-0 px-3 py-4 text-center sm:px-6 sm:text-left">
-            <dt className="flex items-center justify-center gap-1.5 truncate text-[11px] font-black uppercase tracking-[.14em] text-[var(--public-dark-faint)] sm:justify-start">
+            <dt className="flex items-center justify-center gap-1.5 truncate text-xs font-black uppercase tracking-[.14em] text-[var(--public-dark-faint)] sm:justify-start">
                 {tone === 'live' && <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-red-500 motion-reduce:animate-none" aria-hidden="true" />}
                 {label}
             </dt>

@@ -105,6 +105,7 @@ class PublicPortalService
             Cache::forget('public-faculties:v1:'.$sessionId);
             Cache::forget('public-venues:v1:'.$sessionId);
             Cache::forget('public-sports:v1:'.$sessionId);
+            Cache::forget('public-medals:v1:'.$sessionId);
             $organizationId = Session::query()->whereKey($sessionId)->value('organization_id');
             if ($organizationId) {
                 Sport::query()->where('organization_id', $organizationId)->pluck('slug')
@@ -197,6 +198,140 @@ class PublicPortalService
             'categories' => $base['categories'],
             'stats' => $base['stats'],
             'updated_at' => $base['updated_at'],
+        ];
+    }
+
+    /**
+     * Public medal standings: the full official tally (every active faculty,
+     * including those without medals) plus the medallists of each event.
+     */
+    public function medalsDirectory(): array
+    {
+        $session = $this->publicSession();
+        if (! $session) {
+            return $this->emptyMedalsDirectory();
+        }
+
+        try {
+            return Cache::flexible('public-medals:v1:'.$session->id, [60, 300], fn (): array => $this->buildMedalsDirectory($session));
+        } catch (\Throwable $e) {
+            report($e);
+
+            return [...$this->emptyMedalsDirectory(), 'error' => 'medals_directory_unavailable'];
+        }
+    }
+
+    private function buildMedalsDirectory(Session $session): array
+    {
+        $organizationId = $session->organization_id;
+        $tally = $this->rankingService->calculateMedalTallyForSession($session)->keyBy('participant_id');
+
+        $standings = Participant::query()
+            ->where('organization_id', $organizationId)
+            ->where('session_id', $session->id)
+            ->active()
+            ->get(['id', 'name', 'name_ms', 'logo_path', 'inverse_logo_path'])
+            ->map(function (Participant $participant) use ($tally): array {
+                $row = $tally->get($participant->id);
+                $total = (int) ($row['total_medals'] ?? 0);
+
+                return [
+                    'id' => $participant->id,
+                    'name' => $participant->name,
+                    'name_ms' => $participant->name_ms,
+                    'logo_url' => $participant->logo_url,
+                    'inverse_logo_url' => $participant->inverse_logo_url,
+                    // Faculties without a medal are listed unranked at the bottom.
+                    'rank' => $total > 0 ? ($row['rank'] ?? null) : null,
+                    'gold' => (int) ($row['gold'] ?? 0),
+                    'silver' => (int) ($row['silver'] ?? 0),
+                    'bronze' => (int) ($row['bronze'] ?? 0),
+                    'total' => $total,
+                ];
+            })
+            ->sort(fn (array $a, array $b): int => [$a['rank'] ?? PHP_INT_MAX, $a['name']] <=> [$b['rank'] ?? PHP_INT_MAX, $b['name']])
+            ->values();
+
+        $events = $session->events()
+            ->where('events.organization_id', $organizationId)
+            ->with(['sport:id,name,name_ms,slug', 'sportCategory:id,name'])
+            ->get();
+
+        // Same rule as the tally: completed final/bronze matches with an official result.
+        $medalMatches = Fixture::query()
+            ->where('organization_id', $organizationId)
+            ->whereIn('event_id', $events->pluck('id'))
+            ->whereIn('stage', [KnockoutStageService::STAGE_FINAL, KnockoutStageService::STAGE_BRONZE])
+            ->where('status', 'completed')
+            ->whereHas('result', fn ($query) => $query->publiclyVisible())
+            ->with(['result', 'homeParticipant:id,name,name_ms,logo_path,inverse_logo_path', 'awayParticipant:id,name,name_ms,logo_path,inverse_logo_path'])
+            ->get()
+            ->groupBy('event_id');
+
+        $medallist = fn (?Participant $participant): ?array => $participant ? [
+            'id' => $participant->id,
+            'name' => $participant->name,
+            'name_ms' => $participant->name_ms,
+            'logo_url' => $participant->logo_url,
+            'inverse_logo_url' => $participant->inverse_logo_url,
+        ] : null;
+        $winner = fn (?Fixture $match): ?Participant => match (true) {
+            ! $match?->result?->winner_participant_id => null,
+            $match->result->winner_participant_id === $match->home_participant_id => $match->homeParticipant,
+            $match->result->winner_participant_id === $match->away_participant_id => $match->awayParticipant,
+            default => null,
+        };
+        $runnerUp = fn (?Fixture $match): ?Participant => match (true) {
+            ! $match?->result?->winner_participant_id => null,
+            $match->result->winner_participant_id === $match->home_participant_id => $match->awayParticipant,
+            $match->result->winner_participant_id === $match->away_participant_id => $match->homeParticipant,
+            default => null,
+        };
+
+        $eventRows = $events
+            ->filter(fn (Event $event) => filled($event->sport?->name))
+            ->map(function (Event $event) use ($medalMatches, $medallist, $winner, $runnerUp): array {
+                $matches = $medalMatches->get($event->id) ?? collect();
+                $final = $matches->firstWhere('stage', KnockoutStageService::STAGE_FINAL);
+                $bronze = $matches->firstWhere('stage', KnockoutStageService::STAGE_BRONZE);
+
+                return [
+                    'id' => $event->id,
+                    'name' => $event->name,
+                    'category' => $event->sportCategory?->name,
+                    'sport' => $event->sport->name,
+                    'sport_ms' => $event->sport->name_ms,
+                    'sport_slug' => $event->sport->slug,
+                    'end_date' => ($event->end_date ?? $event->start_date)?->toDateString(),
+                    'gold' => $medallist($winner($final)),
+                    'silver' => $medallist($runnerUp($final)),
+                    'bronze' => $medallist($winner($bronze)),
+                ];
+            })
+            ->sortBy([['sport', 'asc'], ['name', 'asc']])
+            ->values();
+
+        return [
+            'standings' => $standings->all(),
+            'events' => $eventRows->all(),
+            'stats' => [
+                'events' => $eventRows->count(),
+                'decided' => $eventRows->filter(fn (array $event) => $event['gold'] !== null)->count(),
+                'gold' => $standings->sum('gold'),
+                'silver' => $standings->sum('silver'),
+                'bronze' => $standings->sum('bronze'),
+            ],
+            'updated_at' => now()->toIso8601String(),
+        ];
+    }
+
+    private function emptyMedalsDirectory(): array
+    {
+        return [
+            'standings' => [],
+            'events' => [],
+            'stats' => ['events' => 0, 'decided' => 0, 'gold' => 0, 'silver' => 0, 'bronze' => 0],
+            'updated_at' => now()->toIso8601String(),
         ];
     }
 

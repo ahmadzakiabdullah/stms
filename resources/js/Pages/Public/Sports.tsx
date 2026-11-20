@@ -76,7 +76,7 @@ function HeroStats({ stats, t }: { stats: Stats; t: Translate }) {
         <dl className="mt-8 grid max-w-3xl grid-cols-2 gap-px overflow-hidden rounded-2xl border border-white/10 bg-white/10 sm:grid-cols-4">
             {items.map(item => (
                 <div key={item.label} className="bg-[var(--public-dark)] px-4 py-4 sm:px-5">
-                    <dt className="text-[11px] font-black uppercase tracking-[.16em] text-white/55">{item.label}</dt>
+                    <dt className="text-xs font-black uppercase tracking-[.16em] text-white/75">{item.label}</dt>
                     <dd className="mt-1 text-2xl font-black tabular-nums tracking-[-.03em] text-white sm:text-3xl">{item.value}</dd>
                 </div>
             ))}

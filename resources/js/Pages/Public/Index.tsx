@@ -248,7 +248,7 @@ export default function PublicIndex({ app_name, competition, stats, sports_catal
                         <span className="relative z-10 flex aspect-square w-full max-h-56 items-center justify-center overflow-hidden rounded-2xl bg-[var(--public-primary-soft)]">
                             <SafeImage src={sport.icon} alt={`${sport.name} mascot`} className="size-full object-contain p-1 drop-shadow-lg transition-transform duration-300 group-hover:scale-105" fallback={<SportIcon name={sport.name} className="text-6xl leading-none" />} />
                             {sport.has_groups ? (
-                                <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide text-white shadow-sm sm:text-xs">
+                                <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2 py-0.5 text-xs font-black uppercase tracking-wide text-white shadow-sm sm:text-xs">
                                     <span aria-hidden="true" className="size-1.5 rounded-full bg-white" />
                                     {t('Groups ready')}
                                 </span>
@@ -297,10 +297,10 @@ export default function PublicIndex({ app_name, competition, stats, sports_catal
                         <div className="rounded-[1.75rem] border border-white/10 bg-[var(--public-dark)] p-5 text-white shadow-[0_24px_70px_-48px_rgba(0,0,0,.9)] sm:p-7">
                             <div className="flex items-start justify-between gap-4"><div><p className="text-xs font-black uppercase tracking-[.18em] text-[var(--public-accent)]">{t('Current table')}</p><h3 className="mt-2 text-2xl font-black tracking-tight">{t('Medal tally')}</h3></div><Medal className="size-5 text-[var(--public-highlight)]" /></div>
                             <div className="mt-7 divide-y divide-white/10">{medals.slice(3, 6).map(row => <MedalListRow key={row.participant_name} row={row} t={t} locale={locale} />)}</div>
-                            {medals.length > 6 && <p className="mt-5 text-xs font-semibold text-white/55">{t('Showing the top six standings')}</p>}
+                            <Link href={route('public.medals')} className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/15 px-4 text-sm font-bold text-white transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--public-highlight)]">{t('View full standings')}<ArrowRight className="size-4" aria-hidden="true" /></Link>
                         </div>
                     </div>
-                ) : <div className="mt-12"><PublicEmptyState text={t('Medal standings will be updated after the final events are completed.')} /></div>}
+                ) : <div className="mt-12"><PublicEmptyState text={t('Medal standings will be updated after the final events are completed.')}><Link href={route('public.medals')} className="inline-flex min-h-11 items-center gap-2 text-sm font-bold text-[var(--public-primary)] hover:underline">{t('View medal table')}<ArrowRight className="size-4" aria-hidden="true" /></Link></PublicEmptyState></div>}
             </div>
         </section>
     );
@@ -338,7 +338,7 @@ export default function PublicIndex({ app_name, competition, stats, sports_catal
                             <div className="mt-5 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
                                 <section aria-label={t('Competition dates')} className="min-w-0 rounded-2xl border border-white/10 bg-white/5 p-4 text-left">
                                     <div className="flex items-center gap-2.5"><span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-white/10 text-[var(--public-highlight)]"><CalendarDays className="size-4" aria-hidden="true" /></span><h2 className="text-xs font-black uppercase tracking-[.16em] text-white/80">{t('Competition dates')}</h2></div>
-                                    <div className="mt-3 grid gap-2 sm:grid-cols-2">{competitionPhases.map((phase) => <div key={phase.id} className="min-w-0 rounded-xl border border-white/10 bg-slate-950/40 px-3 py-2.5"><p className="truncate text-[11px] font-black uppercase tracking-[.12em] text-[var(--public-highlight)]">{t(phase.label)}</p><p className="mt-1 text-sm font-bold tabular-nums text-white">{formatDateRange(phase.start_date, phase.end_date, locale, t)}</p></div>)}</div>
+                                    <div className="mt-3 grid gap-2 sm:grid-cols-2">{competitionPhases.map((phase) => <div key={phase.id} className="min-w-0 rounded-xl border border-white/10 bg-slate-950/40 px-3 py-2.5"><p className="truncate text-xs font-black uppercase tracking-[.12em] text-[var(--public-highlight)]">{t(phase.label)}</p><p className="mt-1 text-sm font-bold tabular-nums text-white">{formatDateRange(phase.start_date, phase.end_date, locale, t)}</p></div>)}</div>
                                 </section>
                                 {countdown && <div className="inline-flex items-center gap-3 rounded-xl border border-[var(--public-highlight)]/25 bg-[var(--public-highlight)]/10 px-4 py-3 text-sm text-white/75"><span className="flex size-8 items-center justify-center rounded-lg bg-[var(--public-highlight)]/15 text-[var(--public-highlight)]"><Clock3 className="size-4" /></span><span><small className="block text-xs font-black uppercase tracking-[.12em] text-[var(--public-highlight)]">{t('Starts in')} · {t(countdownPhase.label)}</small><b className="font-black tabular-nums text-white">{countdown.days}d {countdown.hours}h {countdown.minutes}m</b></span></div>}
                             </div>
@@ -377,8 +377,8 @@ function RegistrationWindow({ label, detail, start, end, status, locale, t }: {
 
     return <div className="rounded-xl border border-white/10 bg-white/[.06] p-3 sm:p-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-            <div><p className="text-xs font-black uppercase tracking-[.12em] text-white">{label}</p><p className="mt-0.5 text-[11px] text-white/55">{detail}</p></div>
-            <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${statusIsOpen ? 'bg-emerald-400/15 text-emerald-200' : 'bg-white/10 text-white/70'}`}>{t(registrationLabels[status])}</span>
+            <div><p className="text-xs font-black uppercase tracking-[.12em] text-white">{label}</p><p className="mt-0.5 text-xs text-white/75">{detail}</p></div>
+            <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${statusIsOpen ? 'bg-emerald-400/15 text-emerald-200' : 'bg-white/10 text-white/70'}`}>{t(registrationLabels[status])}</span>
         </div>
         <p className="mt-3 flex items-center gap-2 text-sm font-bold tabular-nums text-white/90">
             <CalendarDays className="size-3.5 shrink-0 text-[var(--public-highlight)]" aria-hidden="true" />
@@ -405,7 +405,7 @@ function PodiumCard({ row, t, locale }: { row: MedalRow; t: Translate; locale: s
 
 function MedalListRow({ row, t, locale }: { row: MedalRow; t: Translate; locale: string }) {
     const displayName = locale === 'ms' ? (row.participant_name_ms || row.participant_name) : row.participant_name;
-    return <div className="flex items-center gap-3 py-4 first:pt-0 last:pb-0"><span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-white/10 text-xs font-black text-[var(--public-highlight)]">{row.rank}</span><ParticipantLogo participant={{ name: displayName, logo_url: row.logo_url, inverse_logo_url: row.inverse_logo_url }} surface="dark" size="sm" alt="" /><div className="min-w-0 flex-1"><p className="truncate text-sm font-black">{displayName}</p><p className="mt-0.5 text-xs text-white/55">{row.gold}G · {row.silver}S · {row.bronze}B</p></div><b className="text-xl text-white">{row.total_medals}</b></div>;
+    return <div className="flex items-center gap-3 py-4 first:pt-0 last:pb-0"><span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-white/10 text-xs font-black text-[var(--public-highlight)]">{row.rank}</span><ParticipantLogo participant={{ name: displayName, logo_url: row.logo_url, inverse_logo_url: row.inverse_logo_url }} surface="dark" size="sm" alt="" /><div className="min-w-0 flex-1"><p className="truncate text-sm font-black">{displayName}</p><p className="mt-0.5 text-xs text-white/75">{row.gold}G · {row.silver}S · {row.bronze}B</p></div><b className="text-xl text-white">{row.total_medals}</b></div>;
 }
 
 function ProgressMetric({ value, label, icon: Icon }: { value: number; label: string; icon: ComponentType<{ className?: string }> }) { return <div className="rounded-2xl border border-[var(--public-dark-border)] bg-[var(--public-background)] p-4"><Icon className="size-4 text-[var(--public-primary)]" /><b className="public-display mt-4 block text-3xl font-extrabold text-[var(--public-text)]">{value}</b><span className="text-xs text-[var(--public-dark-faint)]">{label}</span></div>; }

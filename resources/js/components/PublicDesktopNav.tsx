@@ -43,7 +43,7 @@ export default function PublicDesktopNav({ items }: Props) {
                             size="sm"
                             key={`${item.link.href}-${item.link.label}`}
                         >
-                            <Link href={item.link.href} aria-current={item.link.current ? 'page' : undefined} className={`relative min-h-11 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-black transition sm:min-h-0 ${item.link.current ? 'bg-white/10 text-white' : 'text-white/60 hover:bg-white/5 hover:text-white'}`}>
+                            <Link href={item.link.href} aria-current={item.link.current ? 'page' : undefined} className={`relative min-h-11 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-black transition sm:min-h-0 ${item.link.current ? 'bg-white/10 text-white' : 'text-white/75 hover:bg-white/5 hover:text-white'}`}>
                                 {item.link.label}
                                 {item.link.current && <span aria-hidden="true" className="absolute inset-x-3 -bottom-1 h-0.5 rounded-full bg-[var(--public-highlight)]" />}
                             </Link>
@@ -63,7 +63,7 @@ export default function PublicDesktopNav({ items }: Props) {
                             aria-haspopup="true"
                             aria-expanded={openGroup === group.label}
                             onClick={() => setOpenGroup(current => current === group.label ? null : group.label)}
-                            className={`min-h-11 gap-1 rounded-lg px-3 text-xs font-black sm:min-h-0 ${active ? 'bg-white/10 text-white' : 'text-white/60 hover:bg-white/5 hover:text-white'}`}
+                            className={`min-h-11 gap-1 rounded-lg px-3 text-xs font-black sm:min-h-0 ${active ? 'bg-white/10 text-white' : 'text-white/75 hover:bg-white/5 hover:text-white'}`}
                         >
                             {group.label}
                             <ChevronDown aria-hidden="true" className="size-3.5 transition-transform group-hover:rotate-180 group-focus-within:rotate-180" />

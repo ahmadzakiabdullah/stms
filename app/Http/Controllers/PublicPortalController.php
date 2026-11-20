@@ -40,6 +40,14 @@ class PublicPortalController extends Controller
         return Inertia::render('Public/ImportantDates', $service->data());
     }
 
+    public function medals(PublicPortalService $service): Response
+    {
+        return Inertia::render('Public/Medals', [
+            ...$service->publicContext(),
+            ...$service->medalsDirectory(),
+        ]);
+    }
+
     public function sports(PublicPortalService $service): Response
     {
         return Inertia::render('Public/Sports', [
@@ -110,6 +118,7 @@ class PublicPortalController extends Controller
     {
         $urls = [
             ['location' => route('public.index'), 'priority' => '1.0'],
+            ['location' => route('public.medals'), 'priority' => '0.8'],
             ['location' => route('public.sports'), 'priority' => '0.7'],
             ['location' => route('public.schedule'), 'priority' => '0.7'],
             ['location' => route('public.athletes'), 'priority' => '0.6'],

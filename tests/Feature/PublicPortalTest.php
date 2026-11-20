@@ -905,4 +905,43 @@ class PublicPortalTest extends TestCase
             ->where('stats.completed_matches', 14)
             ->where('stats.total_matches', 15));
     }
+
+    public function test_medals_page_lists_every_faculty_and_only_counts_official_medal_results(): void
+    {
+        $organization = Organization::factory()->create(['is_active' => true]);
+        $session = Session::factory()->create(['organization_id' => $organization->id, 'is_active' => true]);
+        config(['app.public_org_slug' => $organization->slug, 'app.public_session_slug' => $session->slug]);
+        $tournament = Tournament::factory()->forSession($session)->create();
+        $sport = Sport::factory()->create(['organization_id' => $organization->id, 'name' => 'Badminton', 'slug' => 'badminton']);
+        $event = Event::factory()->forTournament($tournament)->create(['sport_id' => $sport->id, 'name' => 'Badminton Campuran']);
+        Event::factory()->forTournament($tournament)->create(['sport_id' => $sport->id, 'name' => 'Badminton Lelaki']);
+        $faculty = fn (string $name) => Participant::factory()->create(['organization_id' => $organization->id, 'session_id' => $session->id, 'is_active' => true, 'name' => $name]);
+        [$alpha, $beta, $gamma, $delta, $idle] = [$faculty('Fakulti A'), $faculty('Fakulti B'), $faculty('Fakulti C'), $faculty('Fakulti D'), $faculty('Fakulti E')];
+
+        $final = Fixture::factory()->completed()->create(['organization_id' => $organization->id, 'event_id' => $event->id, 'stage' => 'final', 'home_participant_id' => $alpha->id, 'away_participant_id' => $beta->id]);
+        Result::factory()->forOrganization($organization)->create(['match_id' => $final->id, 'score_home' => 2, 'score_away' => 1, 'winner_participant_id' => $alpha->id, 'status' => Result::STATUS_APPROVED]);
+        // C and D also have an official group match, so both appear in the tally rows.
+        $group = Fixture::factory()->completed()->create(['organization_id' => $organization->id, 'event_id' => $event->id, 'stage' => 'group', 'home_participant_id' => $gamma->id, 'away_participant_id' => $delta->id]);
+        Result::factory()->forOrganization($organization)->create(['match_id' => $group->id, 'score_home' => 1, 'score_away' => 0, 'winner_participant_id' => $gamma->id, 'status' => Result::STATUS_APPROVED]);
+        // A bronze result still awaiting approval must not award a medal publicly.
+        $bronze = Fixture::factory()->completed()->create(['organization_id' => $organization->id, 'event_id' => $event->id, 'stage' => 'bronze', 'home_participant_id' => $gamma->id, 'away_participant_id' => $delta->id]);
+        Result::factory()->forOrganization($organization)->create(['match_id' => $bronze->id, 'score_home' => 3, 'score_away' => 0, 'winner_participant_id' => $gamma->id, 'status' => Result::STATUS_SUBMITTED]);
+
+        $this->get(route('public.medals'))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('Public/Medals')
+            ->has('standings', 5)
+            ->where('standings.0.name', 'Fakulti A')->where('standings.0.rank', 1)->where('standings.0.gold', 1)
+            ->where('standings.1.name', 'Fakulti B')->where('standings.1.rank', 2)->where('standings.1.silver', 1)
+            ->where('standings.2.name', 'Fakulti C')->where('standings.2.rank', null)->where('standings.2.bronze', 0)
+            ->where('standings.4.name', $idle->name)->where('standings.4.total', 0)
+            ->has('events', 2)
+            ->where('events.0.name', 'Badminton Campuran')
+            ->where('events.0.gold.name', 'Fakulti A')
+            ->where('events.0.silver.name', 'Fakulti B')
+            ->where('events.0.bronze', null)
+            ->where('events.1.gold', null)
+            ->where('stats', ['events' => 2, 'decided' => 1, 'gold' => 1, 'silver' => 1, 'bronze' => 0]));
+
+        $this->get(route('public.sitemap'))->assertOk()->assertSee(route('public.medals'), false);
+    }
 }

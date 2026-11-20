@@ -76,7 +76,7 @@ function HeroStats({ stats, t }: { stats: Stats; t: Translate }) {
         <dl className="mt-8 grid max-w-3xl grid-cols-2 gap-px overflow-hidden rounded-2xl border border-white/10 bg-white/10 sm:grid-cols-4">
             {items.map(item => (
                 <div key={item.label} className="bg-[var(--public-dark)] px-4 py-4 sm:px-5">
-                    <dt className="text-[11px] font-black uppercase tracking-[.16em] text-white/55">{item.label}</dt>
+                    <dt className="text-xs font-black uppercase tracking-[.16em] text-white/75">{item.label}</dt>
                     <dd className="mt-1 text-2xl font-black tabular-nums tracking-[-.03em] text-white sm:text-3xl">{item.value}</dd>
                 </div>
             ))}
@@ -178,7 +178,7 @@ function FacultyCard({ faculty, t, locale }: { faculty: Faculty; t: Translate; l
             <div className="mt-5">
                 {hasEntries ? (
                     <>
-                        <p className="text-[11px] font-black uppercase tracking-[.16em] text-[var(--public-dark-faint)]">{t('Competing in')}</p>
+                        <p className="text-xs font-black uppercase tracking-[.16em] text-[var(--public-dark-faint)]">{t('Competing in')}</p>
                         <ul className="mt-2 flex flex-wrap gap-1.5">
                             {shownSports.map(sport => <li key={sport.name} className="rounded-md border border-[var(--public-primary-border)] bg-[var(--public-primary-soft)] px-2 py-0.5 text-xs font-bold text-[var(--public-primary)]">{locale === 'ms' ? (sport.name_ms || sport.name) : sport.name}</li>)}
                             {hiddenSports > 0 ? <li className="rounded-md bg-[var(--public-dark-soft)] px-2 py-0.5 text-xs font-bold text-[var(--public-dark-faint)]">+{hiddenSports} {t('more')}</li> : null}
@@ -205,7 +205,7 @@ function FacultyCard({ faculty, t, locale }: { faculty: Faculty; t: Translate; l
 function CardStat({ label, value }: { label: string; value: number }) {
     return (
         <div className="px-2 py-3">
-            <dt className="text-[10px] font-black uppercase tracking-wider text-[var(--public-dark-faint)]">{label}</dt>
+            <dt className="text-xs font-black uppercase tracking-wider text-[var(--public-dark-faint)]">{label}</dt>
             <dd className="mt-0.5 text-lg font-black tabular-nums text-[var(--public-text)]">{value}</dd>
         </div>
     );
@@ -220,7 +220,7 @@ function MedalStrip({ medals, t }: { medals: MedalSummary; t: Translate }) {
 
     return (
         <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-[var(--public-dark)] px-4 py-2.5 text-white">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-[.16em] text-white/60"><Medal className="size-3.5" aria-hidden="true" />{t('Medals')}</span>
+            <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-[.16em] text-white/75"><Medal className="size-3.5" aria-hidden="true" />{t('Medals')}</span>
             <ul className="flex items-center gap-3">
                 {items.map(item => (
                     <li key={item.key} className="inline-flex items-center gap-1.5 text-sm font-black tabular-nums">

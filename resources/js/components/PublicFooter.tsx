@@ -18,6 +18,7 @@ export default function PublicFooter({ appName, settings, sessionBranding }: Pro
                 <nav aria-label={t('Competition')} className="flex flex-col items-start gap-1">
                     <h2 className="mb-1 text-xs font-bold uppercase tracking-wider text-white">{t('Competition')}</h2>
                     <Link href={route('public.schedule')} className={linkClass}>{t('Public Schedule & Results')}</Link>
+                    <Link href={route('public.medals')} className={linkClass}>{t('Medals')}</Link>
                     <Link href={route('public.sports')} className={linkClass}>{t('Sports')}</Link>
                     <Link href={route('public.faculties')} className={linkClass}>{t('Faculties')}</Link>
                     <Link href={route('public.venues')} className={linkClass}>{t('Venues')}</Link>

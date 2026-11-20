@@ -3216,6 +3216,37 @@ Object.assign(ms, {
     'sports_directory_unavailable': 'Direktori sukan tidak dapat dimuatkan. Sila cuba lagi.',
 });
 
+Object.assign(en, {
+    'Events decided': 'Events decided',
+    'Decided': 'Decided',
+    'To be decided': 'To be decided',
+    'Medallists by event': 'Medallists by event',
+    'Filter events': 'Filter events',
+    'Search sport, event or faculty': 'Search sport, event or faculty',
+    'View sport': 'View sport',
+    'Final by': 'Final by',
+    'Ranked by gold, then silver, then bronze. Open a faculty to see its contingent.': 'Ranked by gold, then silver, then bronze. Open a faculty to see its contingent.',
+    'Gold and silver come from the final, bronze from the third-place match.': 'Gold and silver come from the final, bronze from the third-place match.',
+    'View medal table': 'View medal table',
+    'medals_directory_unavailable': 'The medal standings could not be loaded. Please try again.',
+    'Quick navigation': 'Quick navigation',
+});
+Object.assign(ms, {
+    'Events decided': 'Acara selesai',
+    'Decided': 'Selesai',
+    'To be decided': 'Belum ditentukan',
+    'Medallists by event': 'Pemenang pingat mengikut acara',
+    'Filter events': 'Tapis acara',
+    'Search sport, event or faculty': 'Cari sukan, acara atau fakulti',
+    'View sport': 'Lihat sukan',
+    'Final by': 'Final sebelum',
+    'Ranked by gold, then silver, then bronze. Open a faculty to see its contingent.': 'Disusun mengikut emas, kemudian perak, kemudian gangsa. Buka fakulti untuk melihat kontinjennya.',
+    'Gold and silver come from the final, bronze from the third-place match.': 'Emas dan perak ditentukan oleh perlawanan akhir, gangsa oleh perlawanan tempat ketiga.',
+    'View medal table': 'Lihat jadual pingat',
+    'medals_directory_unavailable': 'Kedudukan pingat tidak dapat dimuatkan. Sila cuba lagi.',
+    'Quick navigation': 'Navigasi pantas',
+});
+
 export function useI18n() {
     const { locale = 'en' } = usePage<PageProps>().props;
     return {

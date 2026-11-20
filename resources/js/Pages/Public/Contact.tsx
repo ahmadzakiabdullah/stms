@@ -85,7 +85,7 @@ export default function PublicContact({ app_name, contact, updated_at, error = n
                 <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:py-20">
                     <div className="grid gap-6 lg:grid-cols-[1.2fr_.8fr]">
                         <div className="public-card p-7 sm:p-10">
-                            <p className="text-[10px] font-black uppercase tracking-[.22em] text-[var(--public-primary)]">{t('Secretariat')}</p>
+                            <p className="text-xs font-black uppercase tracking-[.22em] text-[var(--public-primary)]">{t('Secretariat')}</p>
                             <h2 className="mt-2 text-2xl font-black tracking-[-.02em] text-[var(--public-text)]">{t('SAF UTeM Secretariat')}</h2>
                             <p className="mt-3 max-w-md text-sm leading-6 text-[var(--public-dark-faint)]">{t('Official channels for competition, schedule and contingent management enquiries.')}</p>
 
@@ -94,7 +94,7 @@ export default function PublicContact({ app_name, contact, updated_at, error = n
                                     <a href={`mailto:${contact.email}`} className="group flex items-center gap-4 rounded-2xl border border-[var(--public-dark-border)] bg-[var(--public-background)] p-4 transition hover:border-[var(--public-primary-border)] hover:shadow-md">
                                         <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[var(--public-primary-soft)] text-[var(--public-primary)] transition group-hover:bg-[var(--public-primary)] group-hover:text-white"><Mail className="size-5" /></span>
                                         <span className="min-w-0">
-                                            <span className="block text-[11px] font-black uppercase tracking-wider text-[var(--public-dark-faint)]">{t('Email')}</span>
+                                            <span className="block text-xs font-black uppercase tracking-wider text-[var(--public-dark-faint)]">{t('Email')}</span>
                                             <span className="block truncate text-sm font-bold text-[var(--public-text)]">{contact.email}</span>
                                         </span>
                                     </a>
@@ -103,7 +103,7 @@ export default function PublicContact({ app_name, contact, updated_at, error = n
                                     <a href={phoneHref} className="group flex items-center gap-4 rounded-2xl border border-[var(--public-dark-border)] bg-[var(--public-background)] p-4 transition hover:border-[var(--public-primary-border)] hover:shadow-md">
                                         <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[var(--public-primary-soft)] text-[var(--public-primary)] transition group-hover:bg-[var(--public-primary)] group-hover:text-white"><Phone className="size-5" /></span>
                                         <span className="min-w-0">
-                                            <span className="block text-[11px] font-black uppercase tracking-wider text-[var(--public-dark-faint)]">{t('Phone')}</span>
+                                            <span className="block text-xs font-black uppercase tracking-wider text-[var(--public-dark-faint)]">{t('Phone')}</span>
                                             <span className="block text-sm font-bold text-[var(--public-text)]">{contact.phone}</span>
                                         </span>
                                     </a>
@@ -112,7 +112,7 @@ export default function PublicContact({ app_name, contact, updated_at, error = n
                                     <div className="flex items-start gap-4 rounded-2xl border border-[var(--public-dark-border)] bg-[var(--public-background)] p-4">
                                         <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[var(--public-primary-soft)] text-[var(--public-primary)]"><MapPin className="size-5" /></span>
                                         <span className="min-w-0">
-                                            <span className="block text-[11px] font-black uppercase tracking-wider text-[var(--public-dark-faint)]">{t('Address')}</span>
+                                            <span className="block text-xs font-black uppercase tracking-wider text-[var(--public-dark-faint)]">{t('Address')}</span>
                                             <span className="block whitespace-pre-line text-sm font-bold leading-6 text-[var(--public-text)]">{contact.address}</span>
                                         </span>
                                     </div>
@@ -126,12 +126,12 @@ export default function PublicContact({ app_name, contact, updated_at, error = n
                         <aside className="flex flex-col gap-6">
                             <div className="relative overflow-hidden rounded-[2rem] bg-[var(--public-dark)] p-7 text-white shadow-xl sm:p-8">
                                 <div aria-hidden="true" className="absolute -right-16 -top-16 size-48 rounded-full bg-[var(--public-accent-soft)] blur-3xl" />
-                                <p className="relative text-[10px] font-black uppercase tracking-[.22em] text-[var(--public-highlight)]">{t('UTeM Sports Centre')}</p>
+                                <p className="relative text-xs font-black uppercase tracking-[.22em] text-[var(--public-highlight)]">{t('UTeM Sports Centre')}</p>
                                 <h2 className="relative mt-3 text-xl font-black leading-snug">{t('Universiti Teknikal Malaysia Melaka')}</h2>
                                 <a href="https://www.utem.edu.my/" target="_blank" rel="noopener noreferrer" className="relative mt-6 inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--public-highlight)] px-4 text-sm font-black text-[var(--public-dark)] transition hover:-translate-y-0.5 hover:brightness-105">{t('Visit UTeM website')}<ExternalLink className="size-4" /></a>
                                 {socialLinks.length > 0 && (
                                     <div className="relative mt-7 border-t border-white/10 pt-6">
-                                        <p className="flex items-center gap-2 text-[11px] font-black uppercase tracking-wider text-white/75"><Share2 className="size-3.5 text-[var(--public-highlight)]" />{t('Official social media')}</p>
+                                        <p className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-white/75"><Share2 className="size-3.5 text-[var(--public-highlight)]" />{t('Official social media')}</p>
                                         <div className="mt-3 flex flex-wrap gap-2">
                                             {socialLinks.map(link => (
                                                 <a key={link.label} href={link.href} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 text-xs font-bold text-white transition hover:bg-white/10">
@@ -163,7 +163,7 @@ export default function PublicContact({ app_name, contact, updated_at, error = n
 
                 <section aria-labelledby="secretariat-games" className="mx-auto max-w-7xl px-4 pb-16 sm:px-6 lg:pb-20">
                     <div className="mb-6">
-                        <p className="text-[10px] font-black uppercase tracking-[.22em] text-[var(--public-primary)]">{t('Secretariat')}</p>
+                        <p className="text-xs font-black uppercase tracking-[.22em] text-[var(--public-primary)]">{t('Secretariat')}</p>
                         <h2 id="secretariat-games" className="mt-2 text-2xl font-black tracking-[-.02em] text-[var(--public-text)]">{t('Coordinators & Game Chairpersons')}</h2>
                     </div>
                     <div className="grid gap-3 lg:hidden">

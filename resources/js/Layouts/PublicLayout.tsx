@@ -1,3 +1,4 @@
+import PublicBottomNav from '@/components/PublicBottomNav';
 import PublicFooter from '@/components/PublicFooter';
 import PublicHeader, { type PublicHeaderCurrent } from '@/components/PublicHeader';
 import { publicThemeStyle, type PublicThemeSettings } from '@/lib/publicTheme';
@@ -53,6 +54,9 @@ export default function PublicLayout({ children, title, appName, current, descri
                 {children}
             </div>
             <PublicFooter appName={appName} settings={settings} sessionBranding={session_branding} />
+            {/* Reserve room so the fixed bottom nav never covers the footer on phones. */}
+            <div aria-hidden="true" className="h-[calc(4rem+env(safe-area-inset-bottom))] bg-[var(--public-dark)] xl:hidden" />
+            <PublicBottomNav current={current} />
         </div>
     </>;
 }

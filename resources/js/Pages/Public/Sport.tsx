@@ -86,7 +86,7 @@ export default function PublicSport({ app_name, competition, sport, events, docu
                             { label: t('Completed'), value: totals.matches ? `${totals.completed}/${totals.matches}` : 0 },
                         ].map(stat => (
                             <div key={stat.label} className="bg-[var(--public-dark)]/60 px-4 py-3 text-left">
-                                <dt className="text-[11px] font-black uppercase tracking-[.14em] text-white/60">{stat.label}</dt>
+                                <dt className="text-xs font-black uppercase tracking-[.14em] text-white/75">{stat.label}</dt>
                                 <dd className="public-display mt-1 text-2xl font-extrabold tabular-nums text-white">{stat.value}</dd>
                             </div>
                         ))}
@@ -185,7 +185,7 @@ function EventSection({ event, documents, teamName, t, locale, updatedLabel }: {
                             >
                                 <Icon className="size-4" />
                                 {label}
-                                {count !== undefined && <span className={`rounded-full px-1.5 text-[11px] tabular-nums ${selected ? 'bg-[var(--public-primary-soft)]' : 'bg-[var(--public-dark-soft)]'}`}>{count}</span>}
+                                {count !== undefined && <span className={`rounded-full px-1.5 text-xs tabular-nums ${selected ? 'bg-[var(--public-primary-soft)]' : 'bg-[var(--public-dark-soft)]'}`}>{count}</span>}
                             </button>
                         );
                     })}
@@ -219,7 +219,7 @@ function InfoView({ event, documents, t, locale }: { event: SportEvent; document
                 <dl className={`mt-4 grid grid-cols-2 gap-3 ${hasTotal ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
                     {quotaItems.map(item => (
                         <div key={item.label} className="rounded-xl border border-[var(--public-dark-border)] bg-[var(--public-background)] px-4 py-3">
-                            <dt className="text-[11px] font-black uppercase tracking-wider text-[var(--public-dark-faint)]">{item.label}</dt>
+                            <dt className="text-xs font-black uppercase tracking-wider text-[var(--public-dark-faint)]">{item.label}</dt>
                             <dd className="mt-1 text-2xl font-black tabular-nums text-[var(--public-text)]">{item.value ?? '—'}</dd>
                             {item.hint ? <dd className="text-xs font-bold text-[var(--public-dark-faint)]">{item.hint}</dd> : null}
                         </div>
@@ -319,7 +319,7 @@ function GroupTable({ group, teamName, t }: { group: Group; teamName: (team: Tea
             ) : (
                 <table className="w-full text-sm">
                     <thead className="bg-[var(--public-background)]">
-                        <tr className="text-[11px] font-black uppercase tracking-wider text-[var(--public-dark-faint)]">
+                        <tr className="text-xs font-black uppercase tracking-wider text-[var(--public-dark-faint)]">
                             <th scope="col" className="w-10 py-2.5 pl-4 text-left sm:pl-5">#</th>
                             <th scope="col" className="py-2.5 pr-2 text-left">{t('Team')}</th>
                             <th scope="col" className="w-9 px-1 py-2.5 text-center"><abbr title={t('Played')} className="no-underline">P</abbr></th>
@@ -337,7 +337,7 @@ function GroupTable({ group, teamName, t }: { group: Group; teamName: (team: Tea
                                         <ParticipantLogo participant={{ ...row.team, name: teamName(row.team) }} size="sm" alt="" />
                                         <span className="min-w-0">
                                             <span className="line-clamp-2 font-bold leading-snug text-[var(--public-text)]">{teamName(row.team)}</span>
-                                            {row.slot && <span className="mt-0.5 inline-block rounded bg-[var(--public-dark-soft)] px-1.5 text-[10px] font-black tabular-nums text-[var(--public-dark-faint)]">{row.slot}</span>}
+                                            {row.slot && <span className="mt-0.5 inline-block rounded bg-[var(--public-dark-soft)] px-1.5 text-xs font-black tabular-nums text-[var(--public-dark-faint)]">{row.slot}</span>}
                                         </span>
                                     </span>
                                 </td>
