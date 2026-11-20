@@ -5,6 +5,7 @@ import PublicErrorState from '@/components/PublicErrorState';
 import PublicPageHero from '@/components/PublicPageHero';
 import PublicStaleDataNotice from '@/components/PublicStaleDataNotice';
 import { useI18n } from '@/lib/i18n';
+import { formatPersonName } from '@/lib/formatPersonName';
 import { Link, router } from '@inertiajs/react';
 import { ArrowLeft, CalendarDays, CheckCircle2, Clock3, MapPin, Trophy, Users, XCircle } from 'lucide-react';
 
@@ -16,7 +17,7 @@ export default function PublicAthlete({ app_name, competition, athlete, stats, m
     const { t, locale } = useI18n();
 
     return (
-        <PublicLayout title={`${athlete.name} | ${competition?.name || app_name}`} appName={app_name} current="athletes" description={t('View the official athlete profile, competition participation and performance record.')} canonical={route('public.athletes.show', athlete.id)}>
+        <PublicLayout title={`${formatPersonName(athlete.name, locale)} | ${competition?.name || app_name}`} appName={app_name} current="athletes" description={t('View the official athlete profile, competition participation and performance record.')} canonical={route('public.athletes.show', athlete.id)}>
             <main>
                 {error && <div className="mx-auto max-w-7xl px-4 pt-8 sm:px-6"><PublicErrorState title={t('Athlete profile unavailable')} description={error} onRetry={() => router.reload()} /></div>}
                 <PublicPageHero eyebrow={competition?.organization || t('Official competition')} title={t('Athlete Profile')} breadcrumbParent={{ href: route('public.athletes'), label: t('Athletes & Teams') }} intro={t('Official participation and performance record.')} icon={<Users className="size-4" />} />
@@ -26,7 +27,7 @@ export default function PublicAthlete({ app_name, competition, athlete, stats, m
                     <section className="public-card mt-6 p-6 sm:p-8">
                         <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
                             <ParticipantLogo participant={athlete} size="xl" />
-                            <div className="min-w-0 flex-1"><h1 className="text-2xl font-black tracking-[-.03em] text-[var(--public-text)] sm:text-3xl">{athlete.name}</h1><p className="mt-2 text-sm font-bold text-[var(--public-dark-faint)]">{(locale === 'ms' ? athlete.faculty_ms : athlete.faculty) || athlete.faculty || t('Faculty')}</p><div className="mt-3 flex flex-wrap gap-2">{athlete.sport && <span className="rounded-full bg-[var(--public-primary-soft)] px-3 py-1 text-xs font-black text-[var(--public-primary)]">{athlete.sport}</span>}{athlete.category && <span className="rounded-full border border-[var(--public-dark-border)] px-3 py-1 text-xs font-black text-[var(--public-dark-faint)]">{athlete.category}</span>}</div></div>
+                            <div className="min-w-0 flex-1"><h1 className="text-2xl font-black tracking-[-.03em] text-[var(--public-text)] sm:text-3xl">{formatPersonName(athlete.name, locale)}</h1><p className="mt-2 text-sm font-bold text-[var(--public-dark-faint)]">{(locale === 'ms' ? athlete.faculty_ms : athlete.faculty) || athlete.faculty || t('Faculty')}</p><div className="mt-3 flex flex-wrap gap-2">{athlete.sport && <span className="rounded-full bg-[var(--public-primary-soft)] px-3 py-1 text-xs font-black text-[var(--public-primary)]">{athlete.sport}</span>}{athlete.category && <span className="rounded-full border border-[var(--public-dark-border)] px-3 py-1 text-xs font-black text-[var(--public-dark-faint)]">{athlete.category}</span>}</div></div>
                         </div>
                         <div className="mt-8 grid grid-cols-2 gap-3 border-t border-[var(--public-dark-border)] pt-6 sm:grid-cols-4"><PerformanceStat value={stats.matches} label={t('matches')} /><PerformanceStat value={stats.wins} label={t('Wins')} tone="text-emerald-600" /><PerformanceStat value={stats.draws} label={t('Draws')} /><PerformanceStat value={stats.losses} label={t('Losses')} tone="text-rose-600" /></div>
                     </section>

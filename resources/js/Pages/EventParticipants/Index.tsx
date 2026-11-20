@@ -40,6 +40,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent, ReactNode } from 'react';
 import { useI18n } from '@/lib/i18n';
 import { displayName } from '@/lib/displayName';
+import { formatPersonName } from '@/lib/formatPersonName';
 import axios from 'axios';
 import type {
     Event as EventType,
@@ -1360,7 +1361,7 @@ export default function EventParticipantsIndex({
                                                                             return (
                                                                                 <div key={m.id} className="group flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
                                                                                     <span className={`w-28 shrink-0 rounded-full px-2 py-0.5 text-center text-xs font-semibold ${rc.class}`}>{rc.label}</span>
-                                                                                    <span className="text-sm font-medium">{m.name}</span>
+                                                                                    <span className="text-sm font-medium">{formatPersonName(m.name, locale)}</span>
                                                                                     {m.matrix_no && <span className="tabular-nums text-xs text-muted-foreground">{m.matrix_no}</span>}
                                                                                     {m.phone && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Phone className="size-3" />{m.phone}</span>}
                                                                                     {canManageThisSquad && (

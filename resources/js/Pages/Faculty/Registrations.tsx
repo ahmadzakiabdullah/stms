@@ -15,6 +15,7 @@ import { ArrowLeft, Download, FileText, Plus, Trash2, Upload, Users } from 'luci
 import { useState } from 'react';
 import { useI18n } from '@/lib/i18n';
 import { displayName } from '@/lib/displayName';
+import { formatPersonName } from '@/lib/formatPersonName';
 import type { Event, EventParticipant, Participant, SquadMember } from '@/types';
 
 type Registration = EventParticipant & {
@@ -105,7 +106,7 @@ export default function FacultyRegistrations({ participant, registrations, squad
                                                     <div className="overflow-x-auto">
                                                         <Table>
                                                             <TableHeader><TableRow><TableHead>{t('Name')}</TableHead><TableHead>{t('Role')}</TableHead><TableHead>{t('Matrix No.')}</TableHead><TableHead>{t('IC / Passport')}</TableHead><TableHead>{t('Phone')}</TableHead><TableHead /></TableRow></TableHeader>
-                                                            <TableBody>{members.length === 0 ? <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground">{t('No squad members yet.')}</TableCell></TableRow> : members.map((member) => <TableRow key={member.id}><TableCell className="font-medium">{member.name}</TableCell><TableCell>{t(roleLabels[member.role])}</TableCell><TableCell>{member.matrix_no || '—'}</TableCell><TableCell>{member.identification_no || '—'}</TableCell><TableCell>{member.phone || '—'}</TableCell><TableCell><Button variant="ghost" size="icon" aria-label={t('Remove member')} onClick={() => setDeleteMember(member)} disabled={!squadWindowOpen}><Trash2 className="size-4 text-destructive" /></Button></TableCell></TableRow>)}</TableBody>
+                                                            <TableBody>{members.length === 0 ? <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground">{t('No squad members yet.')}</TableCell></TableRow> : members.map((member) => <TableRow key={member.id}><TableCell className="font-medium">{formatPersonName(member.name, locale)}</TableCell><TableCell>{t(roleLabels[member.role])}</TableCell><TableCell>{member.matrix_no || '—'}</TableCell><TableCell>{member.identification_no || '—'}</TableCell><TableCell>{member.phone || '—'}</TableCell><TableCell><Button variant="ghost" size="icon" aria-label={t('Remove member')} onClick={() => setDeleteMember(member)} disabled={!squadWindowOpen}><Trash2 className="size-4 text-destructive" /></Button></TableCell></TableRow>)}</TableBody>
                                                         </Table>
                                                     </div>
                                                 </>}

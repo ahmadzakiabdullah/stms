@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } 
 import PublicPageHero from '@/components/PublicPageHero';
 import { useI18n } from '@/lib/i18n';
 import { SportIcon } from '@/lib/sportIcons';
+import { formatPersonName } from '@/lib/formatPersonName';
 import { Link, router } from '@inertiajs/react';
 import { ChevronLeft, ChevronRight, Search, Users, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -206,7 +207,7 @@ function AthleteCard({ athlete, t, locale }: { athlete: Athlete; t: (key: string
     return <article className="public-card p-4">
         <div className="flex items-center gap-3">
             <ParticipantLogo participant={{ name: facultyName, logo_url: athlete.faculty_logo_url, inverse_logo_url: athlete.faculty_inverse_logo_url }} size="md" />
-            <div className="min-w-0"><h2 className="truncate text-sm font-black">{athlete.name}</h2><p className="mt-1 truncate text-xs font-semibold text-[var(--public-dark-faint)]">{facultyName || t('Faculty')}</p></div>
+            <div className="min-w-0"><h2 className="truncate text-sm font-black">{formatPersonName(athlete.name, locale)}</h2><p className="mt-1 truncate text-xs font-semibold text-[var(--public-dark-faint)]">{facultyName || t('Faculty')}</p></div>
         </div>
         <div className="mt-4 flex flex-wrap gap-1.5">{athlete.events.map(event => <span key={`${event.name}-${event.category}`} className="rounded-md bg-[var(--public-primary-soft)] px-2 py-1 text-xs font-bold text-[var(--public-primary)]">{event.sport}{event.category ? ` · ${event.category}` : ''}</span>)}</div>
         <Link href={route('public.athletes.show', athlete.id)} className="mt-4 inline-flex min-h-10 items-center text-xs font-black text-[var(--public-primary)] hover:underline">{t('View athlete profile')} →</Link>
@@ -261,7 +262,7 @@ function RosterCard({ roster, t }: { roster: Roster; t: (key: string) => string 
                         </div>
                     </div>
                     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6" aria-live="polite">
-                        {visibleMembers.length ? <div className="space-y-2">{visibleMembers.map((member, index) => <div key={`${member.name}-${member.role}-${index}`} className="flex min-h-12 items-center justify-between gap-3 rounded-xl bg-[var(--public-dark-soft)] px-3.5 py-2.5 sm:px-4"><span className="min-w-0 text-sm font-bold">{member.name}</span><span className="shrink-0 text-xs font-semibold text-[var(--public-dark-faint)]">{roleLabel(member.role, t)}</span></div>)}</div> : <p className="py-10 text-center text-sm font-semibold text-[var(--public-dark-faint)]">{t('No results match your search.')}</p>}
+                        {visibleMembers.length ? <div className="space-y-2">{visibleMembers.map((member, index) => <div key={`${member.name}-${member.role}-${index}`} className="flex min-h-12 items-center justify-between gap-3 rounded-xl bg-[var(--public-dark-soft)] px-3.5 py-2.5 sm:px-4"><span className="min-w-0 text-sm font-bold">{formatPersonName(member.name, locale)}</span><span className="shrink-0 text-xs font-semibold text-[var(--public-dark-faint)]">{roleLabel(member.role, t)}</span></div>)}</div> : <p className="py-10 text-center text-sm font-semibold text-[var(--public-dark-faint)]">{t('No results match your search.')}</p>}
                     </div>
                 </DialogContent>
             </Dialog>
