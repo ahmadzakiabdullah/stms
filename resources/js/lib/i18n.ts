@@ -2755,6 +2755,19 @@ Object.assign(en, {
     'athlete_directory_unavailable': 'The athlete directory is unavailable. Please try again.',
 });
 
+Object.assign(ms, {
+    'Live now': 'Sedang berlangsung',
+    'Coming up': 'Akan datang',
+    'Recent results': 'Keputusan terkini',
+    'Fixtures and results update automatically throughout the competition.': 'Jadual dan keputusan dikemas kini secara automatik sepanjang pertandingan.',
+    'Teams': 'Pasukan',
+    'Groups & standings': 'Kumpulan & kedudukan',
+    'Event progress': 'Kemajuan acara',
+    'Points': 'Mata',
+    'Goal difference': 'Beza jaringan',
+    'Quarter Final': 'Suku Akhir',
+});
+
 const dictionaries: Record<string, Translations> = { en, ms };
 
 export function translate(locale: string, key: string): string {
@@ -3120,6 +3133,87 @@ Object.assign(ms, {
     'Success': 'Berjaya',
     'Warning': 'Amaran',
     'Critical': 'Kritikal',
+});
+
+Object.assign(en, {
+    'Event entries': 'Event entries',
+    'Entries': 'Entries',
+    'Most athletes': 'Most athletes',
+    'Most event entries': 'Most event entries',
+    'Medal standing': 'Medal standing',
+    'Competing in': 'Competing in',
+    'View contingent': 'View contingent',
+    'Search faculty or sport': 'Search faculty or sport',
+    'Search by faculty or sport, then open a contingent to see its teams and athletes.': 'Search by faculty or sport, then open a contingent to see its teams and athletes.',
+    'Event entries have not been confirmed yet.': 'Event entries have not been confirmed yet.',
+    'faculty_directory_unavailable': 'The faculty directory could not be loaded. Please try again.',
+});
+Object.assign(ms, {
+    'Event entries': 'Penyertaan acara',
+    'Entries': 'Penyertaan',
+    'Most athletes': 'Atlet terbanyak',
+    'Most event entries': 'Penyertaan acara terbanyak',
+    'Medal standing': 'Kedudukan pingat',
+    'Competing in': 'Bertanding dalam',
+    'View contingent': 'Lihat kontinjen',
+    'Search faculty or sport': 'Cari fakulti atau sukan',
+    'Search by faculty or sport, then open a contingent to see its teams and athletes.': 'Cari mengikut fakulti atau sukan, kemudian buka kontinjen untuk melihat pasukan dan atletnya.',
+    'Event entries have not been confirmed yet.': 'Penyertaan acara belum disahkan.',
+    'faculty_directory_unavailable': 'Direktori fakulti tidak dapat dimuatkan. Sila cuba lagi.',
+});
+
+Object.assign(en, {
+    'Live now': 'Live now',
+    'Next match': 'Next match',
+    'Most fixtures': 'Most fixtures',
+    'Open map': 'Open map',
+    'Search venue or sport': 'Search venue or sport',
+    'Search by venue or sport, then open the fixtures played there.': 'Search by venue or sport, then open the fixtures played there.',
+    'No upcoming fixtures scheduled.': 'No upcoming fixtures scheduled.',
+    'venue_directory_unavailable': 'The venue directory could not be loaded. Please try again.',
+});
+Object.assign(ms, {
+    'Live now': 'Sedang berlangsung',
+    'Next match': 'Perlawanan seterusnya',
+    'Most fixtures': 'Perlawanan terbanyak',
+    'Open map': 'Buka peta',
+    'Search venue or sport': 'Cari lokasi atau sukan',
+    'Search by venue or sport, then open the fixtures played there.': 'Cari mengikut lokasi atau sukan, kemudian buka perlawanan di lokasi tersebut.',
+    'No upcoming fixtures scheduled.': 'Tiada perlawanan akan datang dijadualkan.',
+    'venue_directory_unavailable': 'Direktori lokasi tidak dapat dimuatkan. Sila cuba lagi.',
+});
+
+Object.assign(en, {
+    'No sports published yet.': 'No sports published yet.',
+    'Competition days': 'Competition days',
+    'Starting soonest': 'Starting soonest',
+    'Most events': 'Most events',
+    'Open a sport to see its events, groups, fixtures and rules.': 'Open a sport to see its events, groups, fixtures and rules.',
+    'Search sport, category or venue': 'Search sport, category or venue',
+    'View events': 'View events',
+    'Rules': 'Rules',
+    'Event info': 'Event info',
+    'Min': 'Min',
+    'Squad quota per faculty': 'Squad quota per faculty',
+    'Rules & documents': 'Rules & documents',
+    'No documents published yet.': 'No documents published yet.',
+    'sports_directory_unavailable': 'The sports directory could not be loaded. Please try again.',
+});
+Object.assign(ms, {
+    'No sports published yet.': 'Tiada sukan diterbitkan lagi.',
+    'Competition days': 'Hari pertandingan',
+    'Starting soonest': 'Bermula paling awal',
+    'Most events': 'Acara terbanyak',
+    'Open a sport to see its events, groups, fixtures and rules.': 'Buka sukan untuk melihat acara, kumpulan, perlawanan dan peraturannya.',
+    'Search sport, category or venue': 'Cari sukan, kategori atau lokasi',
+    'View events': 'Lihat acara',
+    'Rules': 'Peraturan',
+    'Event info': 'Maklumat acara',
+    'Min': 'Min',
+    'Squad quota per faculty': 'Kuota skuad setiap fakulti',
+    'Rules & documents': 'Peraturan & dokumen',
+    'No documents published yet.': 'Tiada dokumen diterbitkan lagi.',
+    'sports_directory_unavailable': 'Direktori sukan tidak dapat dimuatkan. Sila cuba lagi.',
 });
 
 export function useI18n() {

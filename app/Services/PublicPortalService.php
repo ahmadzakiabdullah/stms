@@ -12,6 +12,7 @@ use App\Models\Result;
 use App\Models\Session;
 use App\Models\Setting;
 use App\Models\Sport;
+use App\Models\SportDocument;
 use App\Models\SquadMember;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Cache;
@@ -100,10 +101,17 @@ class PublicPortalService
             Cache::forget('public-athletes:v1:'.$sessionId);
             Cache::forget('public-athletes:v2:'.$sessionId);
             Cache::forget('public-athletes:v3:'.$sessionId);
+            Cache::forget('public-faculties:v1:'.$sessionId);
+            Cache::forget('public-venues:v1:'.$sessionId);
+            Cache::forget('public-sports:v1:'.$sessionId);
             $organizationId = Session::query()->whereKey($sessionId)->value('organization_id');
             if ($organizationId) {
                 Sport::query()->where('organization_id', $organizationId)->pluck('slug')
-                    ->each(fn (string $slug) => Cache::forget('public-sport:v1:'.$sessionId.':'.$slug));
+                    ->filter()
+                    ->each(function (string $slug) use ($sessionId): void {
+                        Cache::forget('public-sport:v1:'.$sessionId.':'.$slug);
+                        Cache::forget('public-sport:v2:'.$sessionId.':'.$slug);
+                    });
             }
 
             return;
@@ -188,6 +196,312 @@ class PublicPortalService
             'categories' => $base['categories'],
             'stats' => $base['stats'],
             'updated_at' => $base['updated_at'],
+        ];
+    }
+
+    /**
+     * Public sports directory: one compact summary per sport in the public
+     * session. Per-event detail (quotas, groups, documents) lives on the
+     * sport page so this payload stays small.
+     */
+    public function sportsDirectory(): array
+    {
+        $session = $this->publicSession();
+        if (! $session) {
+            return $this->emptySportsDirectory();
+        }
+
+        try {
+            return Cache::flexible('public-sports:v1:'.$session->id, [120, 600], fn (): array => $this->buildSportsDirectory($session));
+        } catch (\Throwable $e) {
+            report($e);
+
+            return [...$this->emptySportsDirectory(), 'error' => 'sports_directory_unavailable'];
+        }
+    }
+
+    private function buildSportsDirectory(Session $session): array
+    {
+        $events = $session->events()
+            ->where('events.organization_id', $session->organization_id)
+            ->with(['sport:id,name,name_ms,slug,icon', 'sportCategory:id,name'])
+            ->withCount('pools')
+            ->get()
+            ->filter(fn (Event $event) => filled($event->sport?->name));
+
+        $documentCounts = SportDocument::query()
+            ->where('organization_id', $session->organization_id)
+            ->where('session_id', $session->id)
+            ->where('is_published', true)
+            ->whereIn('sport_id', $events->pluck('sport_id')->unique()->values())
+            ->selectRaw('sport_id, COUNT(*) as aggregate')
+            ->groupBy('sport_id')
+            ->pluck('aggregate', 'sport_id');
+
+        $sports = $events->groupBy('sport_id')->map(function ($sportEvents) use ($documentCounts): array {
+            $sport = $sportEvents->first()->sport;
+            $starts = $sportEvents->map(fn (Event $event) => $event->start_date ?? $event->end_date)->filter();
+            $ends = $sportEvents->map(fn (Event $event) => $event->end_date ?? $event->start_date)->filter();
+
+            return [
+                'name' => $sport->name,
+                'name_ms' => $sport->name_ms,
+                'slug' => $sport->slug,
+                'icon' => $sport->icon,
+                'categories' => $sportEvents->map(fn (Event $event) => $event->sportCategory?->name)->filter()->unique()->sort()->values()->all(),
+                'events' => $sportEvents->count(),
+                'start_date' => $starts->min()?->toDateString(),
+                'end_date' => $ends->max()?->toDateString(),
+                'venues' => $sportEvents->pluck('venues')->flatten()->filter()->unique()->sort()->values()->all(),
+                'has_groups' => $sportEvents->sum('pools_count') > 0,
+                'documents' => (int) ($documentCounts[$sport->id] ?? 0),
+            ];
+        })->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values();
+
+        return [
+            'sports' => $sports->all(),
+            'stats' => [
+                'sports' => $sports->count(),
+                'events' => $events->count(),
+                'venues' => $sports->pluck('venues')->flatten()->unique()->count(),
+                'days' => $this->competitionDayCount($events),
+            ],
+            'updated_at' => ($events->max('updated_at') ?? now())->toIso8601String(),
+        ];
+    }
+
+    /** Distinct calendar days covered by the events' date ranges. */
+    private function competitionDayCount($events): int
+    {
+        $days = [];
+        foreach ($events as $event) {
+            $start = $event->start_date ?? $event->end_date;
+            $end = $event->end_date ?? $event->start_date;
+            if (! $start || $end->lt($start) || $start->diffInDays($end) > 366) {
+                continue;
+            }
+            for ($day = $start->copy(); $day->lte($end); $day->addDay()) {
+                $days[$day->toDateString()] = true;
+            }
+        }
+
+        return count($days);
+    }
+
+    private function emptySportsDirectory(): array
+    {
+        return [
+            'sports' => [],
+            'stats' => ['sports' => 0, 'events' => 0, 'venues' => 0, 'days' => 0],
+            'updated_at' => now()->toIso8601String(),
+        ];
+    }
+
+    /**
+     * Public faculty directory: every active faculty in the public session with
+     * its contingent size, entries, sports and medal standing.
+     */
+    public function facultyDirectory(): array
+    {
+        $session = $this->publicSession();
+        if (! $session) {
+            return $this->emptyFacultyDirectory();
+        }
+
+        try {
+            return Cache::flexible('public-faculties:v1:'.$session->id, [120, 600], fn (): array => $this->buildFacultyDirectory($session));
+        } catch (\Throwable $e) {
+            report($e);
+
+            return [...$this->emptyFacultyDirectory(), 'error' => 'faculty_directory_unavailable'];
+        }
+    }
+
+    private function buildFacultyDirectory(Session $session): array
+    {
+        $rosters = collect(Cache::flexible('public-athletes:v3:'.$session->id, [120, 600], fn (): array => $this->buildAthleteDirectory($session))['rosters'])
+            ->keyBy('id');
+        $medals = $this->rankingService->calculateMedalTallyForSession($session)
+            ->filter(fn (array $row) => ($row['total_medals'] ?? 0) > 0)
+            ->keyBy('participant_id');
+
+        $faculties = Participant::query()
+            ->where('organization_id', $session->organization_id)
+            ->where('session_id', $session->id)
+            ->active()
+            ->orderBy('name')
+            ->get(['id', 'name', 'name_ms', 'logo_path', 'inverse_logo_path', 'updated_at'])
+            ->map(function (Participant $participant) use ($rosters, $medals): array {
+                $roster = $rosters->get($participant->id);
+                $members = collect($roster['members'] ?? []);
+                $events = collect($roster['events'] ?? []);
+                $medal = $medals->get($participant->id);
+
+                return [
+                    'id' => $participant->id,
+                    'name' => $participant->name,
+                    'name_ms' => $participant->name_ms,
+                    'logo_url' => $participant->logo_url,
+                    'inverse_logo_url' => $participant->inverse_logo_url,
+                    'athletes' => $members->whereIn('role', SquadMember::ATHLETE_ROLES)->unique('name')->count(),
+                    'officials' => $members->whereIn('role', SquadMember::OFFICIAL_ROLES)->unique('name')->count(),
+                    'events' => $events->count(),
+                    'sports' => $events->map(fn (array $event) => ['name' => $event['sport'], 'name_ms' => $event['sport_ms']])
+                        ->filter(fn (array $sport) => filled($sport['name']))->unique('name')->sortBy('name')->values()->all(),
+                    'medals' => $medal ? [
+                        'rank' => $medal['rank'] ?? null,
+                        'gold' => (int) ($medal['gold'] ?? 0),
+                        'silver' => (int) ($medal['silver'] ?? 0),
+                        'bronze' => (int) ($medal['bronze'] ?? 0),
+                        'total' => (int) ($medal['total_medals'] ?? 0),
+                    ] : null,
+                ];
+            })->values();
+
+        return [
+            'faculties' => $faculties->all(),
+            'stats' => [
+                'faculties' => $faculties->count(),
+                'athletes' => $faculties->sum('athletes'),
+                'entries' => $faculties->sum('events'),
+                'sports' => $faculties->flatMap(fn (array $faculty) => array_column($faculty['sports'], 'name'))->unique()->count(),
+            ],
+            'updated_at' => now()->toIso8601String(),
+        ];
+    }
+
+    private function emptyFacultyDirectory(): array
+    {
+        return [
+            'faculties' => [],
+            'stats' => ['faculties' => 0, 'athletes' => 0, 'entries' => 0, 'sports' => 0],
+            'updated_at' => now()->toIso8601String(),
+        ];
+    }
+
+    /**
+     * Public venue directory: every venue named on an event or fixture in the
+     * public session, with the sports it hosts and its fixture workload.
+     */
+    public function venueDirectory(): array
+    {
+        $session = $this->publicSession();
+        if (! $session) {
+            return $this->emptyVenueDirectory();
+        }
+
+        try {
+            return Cache::flexible('public-venues:v1:'.$session->id, [120, 600], fn (): array => $this->buildVenueDirectory($session));
+        } catch (\Throwable $e) {
+            report($e);
+
+            return [...$this->emptyVenueDirectory(), 'error' => 'venue_directory_unavailable'];
+        }
+    }
+
+    private function buildVenueDirectory(Session $session): array
+    {
+        $organizationId = $session->organization_id;
+        $events = $session->events()
+            ->where('events.organization_id', $organizationId)
+            ->with('sport:id,name,name_ms,slug')
+            ->get(['events.id', 'events.sport_id', 'events.venues']);
+        $fixtures = Fixture::query()
+            ->where('organization_id', $organizationId)
+            ->whereIn('event_id', $events->pluck('id'))
+            ->whereIn('status', ['scheduled', 'in_progress', 'completed'])
+            ->where(function ($query): void {
+                $query->where('status', '!=', 'completed')
+                    ->orWhereDoesntHave('result')
+                    ->orWhereHas('result', fn ($result) => $result->publiclyVisible());
+            })
+            ->get(['id', 'event_id', 'venue', 'status', 'scheduled_at', 'updated_at']);
+
+        $eventsById = $events->keyBy('id');
+        $eventVenues = fn (Event $event): array => collect($event->venues ?? [])
+            ->map(fn ($venue) => trim((string) $venue))->filter()->unique()->values()->all();
+        $venues = [];
+        $touch = function (string $name) use (&$venues): void {
+            $venues[$name] ??= [
+                'name' => $name,
+                'sports' => [],
+                'events' => [],
+                'fixtures' => ['total' => 0, 'upcoming' => 0, 'live' => 0, 'completed' => 0],
+                'next_match_at' => null,
+            ];
+        };
+        $addSport = function (string $name, Event $event) use (&$venues): void {
+            if ($event->sport && filled($event->sport->name)) {
+                $venues[$name]['sports'][$event->sport->name] = [
+                    'name' => $event->sport->name,
+                    'name_ms' => $event->sport->name_ms,
+                    'slug' => $event->sport->slug,
+                ];
+            }
+        };
+
+        foreach ($events as $event) {
+            foreach ($eventVenues($event) as $name) {
+                $touch($name);
+                $venues[$name]['events'][$event->id] = true;
+                $addSport($name, $event);
+            }
+        }
+
+        $now = now();
+        foreach ($fixtures as $fixture) {
+            $event = $eventsById->get($fixture->event_id);
+            // Mirror the schedule page: a fixture without its own venue plays at the event's first venue.
+            $name = trim((string) $fixture->venue) ?: ($event ? ($eventVenues($event)[0] ?? '') : '');
+            if ($name === '') {
+                continue;
+            }
+
+            $touch($name);
+            if ($event) {
+                $addSport($name, $event);
+            }
+            $venues[$name]['fixtures']['total']++;
+            match ($fixture->status) {
+                'in_progress' => $venues[$name]['fixtures']['live']++,
+                'completed' => $venues[$name]['fixtures']['completed']++,
+                default => $venues[$name]['fixtures']['upcoming']++,
+            };
+
+            if ($fixture->status === 'scheduled' && $fixture->scheduled_at && $fixture->scheduled_at->gte($now)) {
+                $current = $venues[$name]['next_match_at'];
+                if ($current === null || $fixture->scheduled_at->lt($current)) {
+                    $venues[$name]['next_match_at'] = $fixture->scheduled_at;
+                }
+            }
+        }
+
+        $rows = collect($venues)->map(fn (array $venue): array => [
+            'name' => $venue['name'],
+            'sports' => collect($venue['sports'])->sortBy('name')->values()->all(),
+            'events' => count($venue['events']),
+            'fixtures' => $venue['fixtures'],
+            'next_match_at' => $venue['next_match_at']?->toIso8601String(),
+        ])->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values();
+
+        return [
+            'venues' => $rows->all(),
+            'stats' => [
+                'venues' => $rows->count(),
+                'sports' => $rows->flatMap(fn (array $venue) => array_column($venue['sports'], 'name'))->unique()->count(),
+                'fixtures' => $rows->sum(fn (array $venue) => $venue['fixtures']['total']),
+                'live' => $rows->sum(fn (array $venue) => $venue['fixtures']['live']),
+            ],
+            'updated_at' => (collect([$session->updated_at, $fixtures->max('updated_at')])->filter()->max() ?? now())->toIso8601String(),
+        ];
+    }
+
+    private function emptyVenueDirectory(): array
+    {
+        return [
+            'venues' => [],
+            'stats' => ['venues' => 0, 'sports' => 0, 'fixtures' => 0, 'live' => 0],
+            'updated_at' => now()->toIso8601String(),
         ];
     }
 
@@ -565,7 +879,7 @@ class PublicPortalService
         }
 
         return Cache::flexible(
-            'public-sport:v1:'.$session->id.':'.$sportSlug,
+            'public-sport:v2:'.$session->id.':'.$sportSlug,
             [60, 300],
             fn (): ?array => $this->buildSportPage($session, $sportSlug),
         );
@@ -599,7 +913,7 @@ class PublicPortalService
         $sport = Sport::query()
             ->where('organization_id', $organizationId)
             ->where('slug', $sportSlug)
-            ->first(['id', 'name', 'slug', 'icon']);
+            ->first(['id', 'name', 'name_ms', 'slug', 'icon']);
 
         if (! $sport) {
             return null;
@@ -609,7 +923,7 @@ class PublicPortalService
             ->where('events.organization_id', $organizationId)
             ->where('events.sport_id', $sport->id)
             ->with([
-                'sportCategory:id,name',
+                'sportCategory:id,name,quota_mode,max_athletes_total,max_male_athletes,max_female_athletes,min_male_athletes,min_female_athletes,max_officials',
                 'pools' => fn ($query) => $query->orderBy('sort_order')->orderBy('name'),
                 'pools.eventParticipants' => fn ($query) => $query
                     ->where('status', EventParticipant::STATUS_CONFIRMED)
@@ -676,6 +990,15 @@ class PublicPortalService
                 'start_date' => $event->start_date?->toDateString(),
                 'end_date' => $event->end_date?->toDateString(),
                 'venues' => collect($event->venues ?? [])->filter()->values()->all(),
+                'quota' => [
+                    'mode' => $event->sportCategory?->quota_mode,
+                    'total' => $event->sportCategory?->max_athletes_total,
+                    'male' => $event->sportCategory?->max_male_athletes,
+                    'female' => $event->sportCategory?->max_female_athletes,
+                    'officials' => $event->sportCategory?->max_officials,
+                    'min_male' => $event->sportCategory?->min_male_athletes,
+                    'min_female' => $event->sportCategory?->min_female_athletes,
+                ],
                 'groups' => $groups,
                 'knockout' => $fixtures->filter(fn (array $match) => $match['pool_id'] === null || ($match['stage'] ?? 'group') !== 'group')->values()->all(),
             ];
@@ -683,8 +1006,20 @@ class PublicPortalService
 
         return [
             ...$this->publicContext(),
-            'sport' => ['name' => $sport->name, 'slug' => $sport->slug, 'icon' => $sport->icon],
+            'sport' => ['name' => $sport->name, 'name_ms' => $sport->name_ms, 'slug' => $sport->slug, 'icon' => $sport->icon],
             'events' => $eventRows,
+            'documents' => $sport->documents()
+                ->where('organization_id', $organizationId)
+                ->where('session_id', $session->id)
+                ->where('is_published', true)
+                ->get()
+                ->map(fn (SportDocument $document) => [
+                    'title' => $document->title,
+                    'url' => $document->url,
+                    'file_name' => $document->file_name,
+                    'mime_type' => $document->mime_type,
+                    'file_size' => $document->file_size,
+                ])->values()->all(),
             'updated_at' => now()->toIso8601String(),
         ];
     }

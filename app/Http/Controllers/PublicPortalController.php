@@ -40,11 +40,28 @@ class PublicPortalController extends Controller
         return Inertia::render('Public/ImportantDates', $service->data());
     }
 
-    public function directory(string $section, PublicPortalService $service): Response
+    public function sports(PublicPortalService $service): Response
     {
-        abort_unless(in_array($section, ['sports', 'faculties', 'venues'], true), 404);
+        return Inertia::render('Public/Sports', [
+            ...$service->publicContext(),
+            ...$service->sportsDirectory(),
+        ]);
+    }
 
-        return Inertia::render('Public/Directory', [...$service->data(null), 'section' => $section]);
+    public function faculties(PublicPortalService $service): Response
+    {
+        return Inertia::render('Public/Faculties', [
+            ...$service->publicContext(),
+            ...$service->facultyDirectory(),
+        ]);
+    }
+
+    public function venues(PublicPortalService $service): Response
+    {
+        return Inertia::render('Public/Venues', [
+            ...$service->publicContext(),
+            ...$service->venueDirectory(),
+        ]);
     }
 
     public function sport(string $sport, PublicPortalService $service): Response

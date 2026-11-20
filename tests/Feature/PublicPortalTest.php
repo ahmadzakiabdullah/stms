@@ -266,11 +266,14 @@ class PublicPortalTest extends TestCase
         SportDocument::create([...$base, 'title' => 'Draf Dalaman', 'is_published' => false]);
 
         $this->get(route('public.sports'))->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->component('Public/Directory')
-            ->where('section', 'sports')
-            ->has('sports_catalog', 1)
-            ->has('sports_catalog.0.documents', 1)
-            ->where('sports_catalog.0.documents.0.title', 'Peraturan Badminton'));
+            ->component('Public/Sports')
+            ->has('sports', 1)
+            ->where('sports.0.documents', 1));
+
+        $this->get(route('public.sports.show', $sport->slug))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('Public/Sport')
+            ->has('documents', 1)
+            ->where('documents.0.title', 'Peraturan Badminton'));
     }
 
     public function test_public_sports_directory_exposes_event_quotas_and_venues(): void
@@ -297,15 +300,26 @@ class PublicPortalTest extends TestCase
         ]);
 
         $this->get(route('public.sports'))->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->component('Public/Directory')
-            ->where('sports_catalog.0.events.0.venues.0', 'Dewan Sukan')
-            ->where('sports_catalog.0.events.0.start_date', '2026-10-22')
-            ->where('sports_catalog.0.events.0.end_date', '2026-10-24')
-            ->where('sports_catalog.0.events.0.quota.male', 6)
-            ->where('sports_catalog.0.events.0.quota.female', 6)
-            ->where('sports_catalog.0.events.0.quota.mode', 'gender_based')
-            ->where('sports_catalog.0.events.0.quota.total', 0)
-            ->where('sports_catalog.0.events.0.quota.officials', 1));
+            ->component('Public/Sports')
+            ->where('sports.0.venues.0', 'Dewan Sukan')
+            ->where('sports.0.start_date', '2026-10-22')
+            ->where('sports.0.end_date', '2026-10-24')
+            ->where('sports.0.events', 1)
+            ->where('stats.days', 3)
+            ->where('stats.venues', 1)
+            ->missing('sports.0.quota')
+            // The directory no longer ships the homepage fixture/medal payload.
+            ->missing('upcoming')
+            ->missing('results')
+            ->missing('medals'));
+
+        $this->get(route('public.sports.show', $sport->slug))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('events.0.venues.0', 'Dewan Sukan')
+            ->where('events.0.quota.male', 6)
+            ->where('events.0.quota.female', 6)
+            ->where('events.0.quota.mode', 'gender_based')
+            ->where('events.0.quota.total', 0)
+            ->where('events.0.quota.officials', 1));
     }
 
     public function test_sport_category_quota_changes_refresh_the_public_sports_directory(): void
@@ -326,8 +340,8 @@ class PublicPortalTest extends TestCase
         ]);
         $admin = $this->createOrgAdmin($organization);
 
-        $this->get(route('public.sports'))->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->where('sports_catalog.0.events.0.quota.total', 6));
+        $this->get(route('public.sports.show', $sport->slug))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('events.0.quota.total', 6));
 
         $this->actingAs($admin)->put(route('sport-categories.update', $category), [
             'sport_id' => $sport->id,
@@ -337,8 +351,8 @@ class PublicPortalTest extends TestCase
             'max_athletes_total' => 8,
         ])->assertRedirect(route('sport-categories.index'));
 
-        $this->get(route('public.sports'))->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->where('sports_catalog.0.events.0.quota.total', 8));
+        $this->get(route('public.sports.show', $sport->slug))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('events.0.quota.total', 8));
     }
 
     public function test_public_schedule_includes_sport_categories_for_filtering(): void
@@ -424,10 +438,109 @@ class PublicPortalTest extends TestCase
         $session = Session::factory()->create(['organization_id' => $organization->id, 'is_active' => true]);
         config(['app.public_org_slug' => $organization->slug, 'app.public_session_slug' => $session->slug]);
 
-        foreach (['public.sports' => 'sports', 'public.faculties' => 'faculties', 'public.venues' => 'venues'] as $routeName => $section) {
-            $this->get(route($routeName))->assertOk()->assertInertia(fn (Assert $page) => $page
-                ->component('Public/Directory')->where('section', $section));
-        }
+        $this->get(route('public.sports'))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('Public/Sports')->has('sports', 0)->where('stats.sports', 0));
+
+        $this->get(route('public.venues'))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('Public/Venues')
+            ->has('venues', 0)
+            ->where('stats.venues', 0));
+
+        $this->get(route('public.faculties'))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('Public/Faculties')
+            ->has('faculties', 0)
+            ->where('stats.faculties', 0));
+    }
+
+    public function test_public_venue_directory_summarises_sports_and_fixtures_per_venue(): void
+    {
+        $this->travelTo(now()->startOfMinute());
+        $organization = Organization::factory()->create(['is_active' => true]);
+        $session = Session::factory()->create(['organization_id' => $organization->id, 'is_active' => true]);
+        config(['app.public_org_slug' => $organization->slug, 'app.public_session_slug' => $session->slug]);
+        $tournament = Tournament::factory()->forSession($session)->create();
+        $sport = Sport::factory()->create(['organization_id' => $organization->id, 'name' => 'Badminton', 'name_ms' => 'Badminton MS']);
+        $event = Event::factory()->forTournament($tournament)->create(['sport_id' => $sport->id, 'venues' => ['Stadium Mini UTeM', 'Padang B']]);
+        $home = Participant::factory()->create(['organization_id' => $organization->id, 'session_id' => $session->id, 'is_active' => true]);
+        $away = Participant::factory()->create(['organization_id' => $organization->id, 'session_id' => $session->id, 'is_active' => true]);
+        $base = ['organization_id' => $organization->id, 'event_id' => $event->id, 'home_participant_id' => $home->id, 'away_participant_id' => $away->id];
+        $soon = now()->addDay();
+
+        // No venue on the fixture: it inherits the event's first venue, like the schedule page.
+        Fixture::factory()->scheduled()->create([...$base, 'venue' => null, 'scheduled_at' => now()->addDays(3)]);
+        Fixture::factory()->scheduled()->create([...$base, 'venue' => 'Stadium Mini UTeM', 'scheduled_at' => $soon]);
+        Fixture::factory()->create([...$base, 'venue' => 'Dewan Besar', 'status' => 'in_progress', 'scheduled_at' => now()]);
+        Fixture::factory()->completed()->create([...$base, 'venue' => 'Dewan Besar', 'scheduled_at' => now()->subDay()]);
+        $hidden = Fixture::factory()->completed()->create([...$base, 'venue' => 'Dewan Besar', 'scheduled_at' => now()->subDays(2)]);
+        Result::factory()->forOrganization($organization)->create(['match_id' => $hidden->id, 'status' => Result::STATUS_DRAFT]);
+
+        $this->get(route('public.venues'))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('Public/Venues')
+            ->has('venues', 3)
+            ->where('venues.0.name', 'Dewan Besar')
+            ->where('venues.0.events', 0)
+            ->where('venues.0.fixtures', ['total' => 2, 'upcoming' => 0, 'live' => 1, 'completed' => 1])
+            ->where('venues.0.next_match_at', null)
+            ->where('venues.0.sports.0.name', 'Badminton')
+            ->where('venues.1.name', 'Padang B')
+            ->where('venues.1.events', 1)
+            ->where('venues.1.fixtures.total', 0)
+            ->where('venues.2.name', 'Stadium Mini UTeM')
+            ->where('venues.2.fixtures', ['total' => 2, 'upcoming' => 2, 'live' => 0, 'completed' => 0])
+            ->where('venues.2.next_match_at', $soon->toIso8601String())
+            ->where('venues.2.sports.0.name_ms', 'Badminton MS')
+            ->where('stats.venues', 3)
+            ->where('stats.sports', 1)
+            ->where('stats.fixtures', 4)
+            ->where('stats.live', 1)
+            ->missing('upcoming')
+            ->missing('medals'));
+    }
+
+    public function test_public_faculty_directory_summarises_contingents_without_sensitive_fields(): void
+    {
+        $organization = Organization::factory()->create(['is_active' => true]);
+        $session = Session::factory()->create(['organization_id' => $organization->id, 'is_active' => true]);
+        config(['app.public_org_slug' => $organization->slug, 'app.public_session_slug' => $session->slug]);
+        $tournament = Tournament::factory()->forSession($session)->create();
+        $sport = Sport::factory()->create(['organization_id' => $organization->id, 'name' => 'Badminton', 'name_ms' => 'Badminton MS']);
+        $event = Event::factory()->forTournament($tournament)->create(['sport_id' => $sport->id]);
+        $faculty = Participant::factory()->create(['organization_id' => $organization->id, 'session_id' => $session->id, 'name' => 'Fakulti Sukan', 'name_ms' => 'Fakulti Sukan MS', 'email' => 'rahsia@example.test', 'is_active' => true]);
+        $idle = Participant::factory()->create(['organization_id' => $organization->id, 'session_id' => $session->id, 'name' => 'Fakulti Akhir', 'is_active' => true]);
+        Participant::factory()->create(['organization_id' => $organization->id, 'session_id' => $session->id, 'name' => 'Fakulti Tidak Aktif', 'is_active' => false]);
+        $registration = EventParticipant::factory()->create(['organization_id' => $organization->id, 'event_id' => $event->id, 'participant_id' => $faculty->id, 'status' => 'confirmed']);
+        SquadMember::factory()->create(['organization_id' => $organization->id, 'event_participant_id' => $registration->id, 'name' => 'Atlet Satu', 'role' => 'athlete_male', 'identification_no' => 'RAHSIA-123', 'is_active' => true]);
+        SquadMember::factory()->create(['organization_id' => $organization->id, 'event_participant_id' => $registration->id, 'name' => 'Atlet Dua', 'role' => 'athlete_female', 'is_active' => true]);
+        SquadMember::factory()->create(['organization_id' => $organization->id, 'event_participant_id' => $registration->id, 'name' => 'Jurulatih', 'role' => 'coach', 'is_active' => true]);
+        SquadMember::factory()->create(['organization_id' => $organization->id, 'event_participant_id' => $registration->id, 'name' => 'Atlet Tidak Aktif', 'role' => 'athlete_male', 'is_active' => false]);
+        $pending = EventParticipant::factory()->create(['organization_id' => $organization->id, 'event_id' => $event->id, 'participant_id' => $idle->id, 'status' => 'pending']);
+        SquadMember::factory()->create(['organization_id' => $organization->id, 'event_participant_id' => $pending->id, 'name' => 'Belum Sah', 'role' => 'athlete_male', 'is_active' => true]);
+
+        $this->get(route('public.faculties'))
+            ->assertOk()
+            ->assertDontSee('rahsia@example.test')
+            ->assertDontSee('RAHSIA-123')
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Public/Faculties')
+                ->has('faculties', 2)
+                ->where('faculties.0.name', 'Fakulti Akhir')
+                ->where('faculties.0.athletes', 0)
+                ->where('faculties.0.events', 0)
+                ->where('faculties.0.sports', [])
+                ->where('faculties.1.name', 'Fakulti Sukan')
+                ->where('faculties.1.name_ms', 'Fakulti Sukan MS')
+                ->where('faculties.1.athletes', 2)
+                ->where('faculties.1.officials', 1)
+                ->where('faculties.1.events', 1)
+                ->where('faculties.1.sports.0.name', 'Badminton')
+                ->where('faculties.1.sports.0.name_ms', 'Badminton MS')
+                ->where('faculties.1.medals', null)
+                ->missing('faculties.1.email')
+                ->where('stats.faculties', 2)
+                ->where('stats.athletes', 2)
+                ->where('stats.entries', 1)
+                ->where('stats.sports', 1)
+                ->missing('upcoming'));
     }
 
     public function test_legacy_match_pages_redirect_to_the_consolidated_schedule(): void
@@ -748,7 +861,7 @@ class PublicPortalTest extends TestCase
         Event::factory()->forTournament($tournament)->create(['sport_id' => $sport->id]);
 
         $this->get(route('public.sports'))->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->where('sports_catalog.0.slug', 'badminton'));
+            ->where('sports.0.slug', 'badminton'));
 
         $this->get(route('public.sitemap'))->assertOk()->assertSee(route('public.sports.show', 'badminton'), false);
     }

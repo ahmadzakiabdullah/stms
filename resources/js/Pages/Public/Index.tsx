@@ -2,25 +2,24 @@ import ParticipantLogo from '@/components/ParticipantLogo';
 import PublicEmptyState from '@/components/PublicEmptyState';
 import PublicErrorState from '@/components/PublicErrorState';
 import PublicLayout from '@/Layouts/PublicLayout';
-import PublicMatchCard, { type PublicMatch } from '@/components/PublicMatchCard';
+import PublicLiveUpdates from '@/components/PublicLiveUpdates';
+import { type PublicMatch } from '@/components/PublicMatchCard';
 import PublicPageHero from '@/components/PublicPageHero';
 import PublicSectionHeading from '@/components/PublicSectionHeading';
-import PublicStaleDataNotice from '@/components/PublicStaleDataNotice';
 import PublicTeamRow from '@/components/PublicTeamRow';
 import SafeImage from '@/components/SafeImage';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
 import { SportIcon } from '@/lib/sportIcons';
 import { useI18n } from '@/lib/i18n';
 import { Head, Link, router } from '@inertiajs/react';
-import { Activity, ArrowRight, BellRing, CalendarDays, CheckCircle2, Clock3, MapPin, Medal, RefreshCw, Trophy, Users } from 'lucide-react';
+import { Activity, ArrowRight, BellRing, CalendarDays, CheckCircle2, Clock3, MapPin, Medal, Trophy, Users } from 'lucide-react';
 import { type ComponentType, useEffect, useState } from 'react';
 
 type Faculty = { name: string; name_ms?: string | null; logo_url?: string | null; inverse_logo_url?: string | null } | null;
 type SportCatalogEntry = { name: string; slug?: string | null; icon: string | null; has_groups?: boolean };
 type MedalRow = { rank: number; participant_name: string; participant_name_ms?: string | null; logo_url?: string | null; inverse_logo_url?: string | null; gold: number; silver: number; bronze: number; total_medals: number };
 const competitionPhases = [
-    { id: 'phase-1', label: 'Phase 1', start_date: '2026-12-03', end_date: '2026-12-04' },
+    { id: 'phase-1', label: 'Phase 1', start_date: '2026-12-04', end_date: '2026-12-06' },
     { id: 'phase-2', label: 'Phase 2', start_date: '2026-12-12', end_date: '2026-12-13' },
 ] as const;
 type Props = {
@@ -214,10 +213,10 @@ export default function PublicIndex({ app_name, competition, stats, sports_catal
 
                 <section aria-label={competition?.name || app_name} className="mx-auto max-w-7xl px-4 pt-14 sm:px-6 sm:pt-16">
                     {liveMatches.length > 0 && (
-                        <Link href={route('public.schedule')} className="mt-4 flex items-center justify-between gap-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-black text-red-700 transition hover:border-red-300 hover:bg-red-100">
+                        <a href="#live-updates" className="mt-4 flex items-center justify-between gap-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-black text-red-700 transition hover:border-red-300 hover:bg-red-100">
                             <span className="inline-flex items-center gap-2"><span className="size-2 animate-pulse rounded-full bg-red-500" />{liveMatches.length} {t('Live')} {t('matches')}</span>
                             <span className="inline-flex items-center gap-1.5">{t('Watch now')}<ArrowRight className="size-4" /></span>
-                        </Link>
+                        </a>
                     )}
                 </section>
 
@@ -273,11 +272,16 @@ export default function PublicIndex({ app_name, competition, stats, sports_catal
                     </div>
                 </div></section>
 
-                <section className="public-below-fold border-y border-[var(--public-dark-border)] bg-white py-20 sm:py-24"><div className="mx-auto max-w-7xl px-4 sm:px-6">
-                    <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end"><div><PublicSectionHeading eyebrow={t('Latest')} title={t('Live competition updates')} description={`${t('Updated')} ${formatDate(updated_at, locale, true)}`} /><div className="mt-3"><PublicStaleDataNotice updatedAt={updated_at} /></div></div><div className="flex flex-col items-start gap-2 sm:items-end"><Button type="button" variant="outline" onClick={() => refresh(true)} disabled={refreshing} className="min-h-11 gap-2 self-start border-[var(--public-dark-border)] bg-white text-sm font-black hover:border-[var(--public-primary-border)] hover:text-[var(--public-primary)] sm:min-h-11 sm:self-auto"><RefreshCw className={`size-4 ${refreshing ? 'animate-spin' : ''}`} />{t(refreshing ? 'Refreshing' : 'Refresh')}</Button><p role="status" aria-live="polite" className={`min-h-5 text-xs font-semibold ${refreshStatus === 'error' ? 'text-red-700' : 'text-[var(--public-primary)]'}`}>{refreshStatus === 'success' ? t('Refresh complete') : refreshStatus === 'error' ? t('Unable to refresh. Please try again.') : ''}</p></div></div>
-                    {liveMatches.length > 0 && <Link href={route('public.schedule')} className="mt-8 flex items-center justify-between gap-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-black text-red-700 transition hover:border-red-300 hover:bg-red-100"><span className="inline-flex items-center gap-2"><span className="size-2 animate-pulse rounded-full bg-red-500" />{liveMatches.length} {t('Live')} {t('matches')}</span><ArrowRight className="size-4" /></Link>}
-                    <div className="mt-12 grid gap-14 lg:grid-cols-2"><MatchColumn id="schedule" title={t('Schedule')} href={route('public.schedule')} matches={upcoming.slice(0, 5)} variant="upcoming" t={t} loading={refreshing} /><MatchColumn id="results" title={t('Results')} href={route('public.schedule')} matches={results.slice(0, 5)} variant="result" t={t} loading={refreshing} /></div>
-                </div></section>
+                <PublicLiveUpdates
+                    upcoming={upcoming}
+                    results={results}
+                    completedMatches={stats.completed_matches}
+                    totalMatches={stats.total_matches}
+                    updatedAt={updated_at}
+                    refreshing={refreshing}
+                    refreshStatus={refreshStatus}
+                    onRefresh={() => refresh(true)}
+                />
 
                 <section className="public-below-fold border-y border-[var(--public-dark-border)] bg-[var(--public-background)] py-20 sm:py-24"><div className="mx-auto max-w-7xl px-4 sm:px-6">
                     <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end"><PublicSectionHeading eyebrow={t('Contingents')} title={t('Participating faculties')} description={t('Meet the faculties taking part in the competition.')} /><Link href={route('public.faculties')} className="inline-flex min-h-11 items-center gap-2 self-start rounded-xl border border-[var(--public-dark-border)] bg-white px-4 text-sm font-black transition hover:border-[var(--public-primary-border)] hover:text-[var(--public-primary)] sm:self-auto">{t('View all')}<ArrowRight className="size-4" /></Link></div>
@@ -359,5 +363,4 @@ function MedalListRow({ row, t, locale }: { row: MedalRow; t: Translate; locale:
 }
 
 function ProgressMetric({ value, label, icon: Icon }: { value: number; label: string; icon: ComponentType<{ className?: string }> }) { return <div className="rounded-2xl border border-[var(--public-dark-border)] bg-[var(--public-background)] p-4"><Icon className="size-4 text-[var(--public-primary)]" /><b className="public-display mt-4 block text-3xl font-extrabold text-[var(--public-text)]">{value}</b><span className="text-xs text-[var(--public-dark-faint)]">{label}</span></div>; }
-function MatchColumn({ id, title, href, matches, variant, t, loading = false }: { id: string; title: string; href: string; matches: PublicMatch[]; variant: 'upcoming' | 'result'; t: Translate; loading?: boolean }) { return <div id={id} className="scroll-mt-24"><div className="mb-5 flex items-center justify-between gap-3"><div className="flex items-center gap-3"><span className="flex size-10 items-center justify-center rounded-xl bg-[var(--public-primary-soft)] text-[var(--public-primary)]">{variant === 'result' ? <CheckCircle2 className="size-5" /> : <Clock3 className="size-5" />}</span><h3 className="text-xl font-black">{title}</h3></div><Link href={href} className="inline-flex items-center gap-1.5 text-xs font-black text-[var(--public-primary)] transition hover:underline">{t('View all')}<ArrowRight className="size-3.5" /></Link></div><div className="grid gap-3">{loading ? [0, 1, 2].map(i => <div key={i} className="public-card p-4"><div className="flex items-center justify-between gap-3"><Skeleton className="h-4 w-24" /><Skeleton className="h-4 w-16" /></div><div className="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-3"><Skeleton className="h-10 w-full" /><Skeleton className="h-6 w-8 rounded-lg" /><Skeleton className="h-10 w-full" /></div></div>) : <>{matches.map(match => <PublicMatchCard key={match.id} match={match} variant={variant} />)}{matches.length === 0 && <PublicEmptyState text={variant === 'result' ? t('No official results recorded yet.') : t('Schedule will be shown after publication.')} />}</>}</div></div>; }
 function MedalCard({ row, t }: { row: MedalRow; t: Translate }) { return <article className="public-card flex items-center gap-4 p-5"><span className="relative z-10 flex size-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--public-dark)] text-lg font-black text-[var(--public-highlight)]">{row.rank}</span><span className="relative z-10"><ParticipantLogo participant={{ name: row.participant_name, logo_url: row.logo_url, inverse_logo_url: row.inverse_logo_url }} size="xl" alt="" /></span><div className="relative z-10 min-w-0 flex-1"><h3 className="truncate font-black">{row.participant_name}</h3><p className="mt-1 text-xs text-[var(--public-dark-faint)]">{row.gold} {t('Gold')} · {row.silver} {t('Silver')} · {row.bronze} {t('Bronze')}</p></div><b className="relative z-10 text-2xl">{row.total_medals}</b></article>; }

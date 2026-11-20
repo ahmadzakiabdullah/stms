@@ -2,7 +2,7 @@
 
 ## Kemas Kini — 12 November 2026
 
-- Tarikh pertandingan SAF 2026 yang disahkan product owner: **Fasa 1: 3–4 Disember 2026** dan **Fasa 2: 12–13 Disember 2026**. Tarikh fasa ini kini di-hardcode dalam `resources/js/Pages/Public/Index.tsx` (penyimpangan diketahui; akan dipindahkan ke data Session selepas SAF).
+- Tarikh pertandingan SAF 2026 yang disahkan product owner: **Fasa 1: 4–6 Disember 2026** dan **Fasa 2: 12–13 Disember 2026**. Tarikh fasa ini kini di-hardcode dalam `resources/js/Pages/Public/Index.tsx` (penyimpangan diketahui; akan dipindahkan ke data Session selepas SAF).
 - Wakil fakulti kini mempunyai page sebenar `/faculty/registrations` (`Faculty/Registrations.tsx`, menu “Managers & Athletes”) untuk mengurus pengurus dan pemain bagi setiap penyertaan yang disahkan; sebelum ini route ini hanya redirect.
 - `docker/supervisord.conf` mempunyai program `data-transfer-worker` khusus (`queue:work data-transfers --queue=data-transfers --timeout=900`) untuk job `ProcessDataTransfer`, berasingan daripada `queue-worker` biasa.
 
@@ -270,7 +270,7 @@ Redis tempatan dikesan tersedia, tetapi menukar session/mail/verification pada s
 
 ## Production Awam Yang Disahkan Semasa Audit Asal
 
-Portal production terdiri daripada homepage berseksyen di `/` plus halaman awam `/matches`, `/sports`, `/schedule`, `/results`, `/faculties`, `/venues`, `/live`, `/news`, `/downloads`, `/faq`, `/about`, `/general-information`, `/jawatankuasa-induk`, `/jawatankuasa-pelaksana`, `/pengerusi-permainan`, `/tarikh-penting` dan `/contact-us`. Product owner mengesahkan SAF 2026 mempunyai satu tournament, 30 acara dan 8 kontinjen. Tarikh 13–25 Oktober 2026 yang direkod pada audit asal telah digantikan; tarikh semasa ialah Fasa 1: 3–4 Disember 2026 dan Fasa 2: 12–13 Disember 2026. Kini `/matches`, `/results` dan `/live` ialah redirect 301 ke `/schedule`. Rekod pertandingan boleh dikemas kini melalui pentadbiran jika maklumat rasmi berubah; pengesahan ini tidak membuktikan deployment release candidate semasa.
+Portal production terdiri daripada homepage berseksyen di `/` plus halaman awam `/matches`, `/sports`, `/schedule`, `/results`, `/faculties`, `/venues`, `/live`, `/news`, `/downloads`, `/faq`, `/about`, `/general-information`, `/jawatankuasa-induk`, `/jawatankuasa-pelaksana`, `/pengerusi-permainan`, `/tarikh-penting` dan `/contact-us`. Product owner mengesahkan SAF 2026 mempunyai satu tournament, 30 acara dan 8 kontinjen. Tarikh 13–25 Oktober 2026 yang direkod pada audit asal telah digantikan; tarikh semasa ialah Fasa 1: 4–6 Disember 2026 dan Fasa 2: 12–13 Disember 2026. Kini `/matches`, `/results` dan `/live` ialah redirect 301 ke `/schedule`. Rekod pertandingan boleh dikemas kini melalui pentadbiran jika maklumat rasmi berubah; pengesahan ini tidak membuktikan deployment release candidate semasa.
 
 ## Baki Sebelum Release Production
 
