@@ -885,4 +885,24 @@ class PublicPortalTest extends TestCase
             ->where('sports_catalog.1.name', 'Catur')
             ->where('sports_catalog.1.has_groups', false));
     }
+
+    public function test_homepage_progress_counts_every_completed_match_not_just_the_listed_ones(): void
+    {
+        $organization = Organization::factory()->create(['is_active' => true]);
+        $session = Session::factory()->create(['organization_id' => $organization->id, 'is_active' => true]);
+        config(['app.public_org_slug' => $organization->slug, 'app.public_session_slug' => $session->slug]);
+        $tournament = Tournament::factory()->forSession($session)->create();
+        $event = Event::factory()->forTournament($tournament)->create();
+        $fixture = ['organization_id' => $organization->id, 'event_id' => $event->id];
+
+        Fixture::factory()->count(14)->completed()->create($fixture);
+        Fixture::factory()->scheduled()->create($fixture);
+
+        // The homepage lists only the latest 12 results, but progress must use the full count.
+        $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('Public/Index')
+            ->has('results', 12)
+            ->where('stats.completed_matches', 14)
+            ->where('stats.total_matches', 15));
+    }
 }

@@ -36,7 +36,7 @@ class PublicPortalService
             return $this->emptyData();
         }
 
-        $cacheKey = 'public-portal:v16:'.$session->id.':'.($limit ?? 'all');
+        $cacheKey = 'public-portal:v17:'.$session->id.':'.($limit ?? 'all');
 
         return Cache::flexible($cacheKey, [120, 600], function () use ($session, $limit): array {
             return $this->buildData($session, $limit);
@@ -97,6 +97,7 @@ class PublicPortalService
                 Cache::forget('public-portal:v14:'.$sessionId.':'.$limit);
                 Cache::forget('public-portal:v15:'.$sessionId.':'.$limit);
                 Cache::forget('public-portal:v16:'.$sessionId.':'.$limit);
+                Cache::forget('public-portal:v17:'.$sessionId.':'.$limit);
             }
             Cache::forget('public-athletes:v1:'.$sessionId);
             Cache::forget('public-athletes:v2:'.$sessionId);
@@ -1080,15 +1081,18 @@ class PublicPortalService
             ->orderBy('match_number')
             ->when($limit !== null, fn ($query) => $query->limit($limit))
             ->get();
-        $completedFixtures = $fixtureQuery()->where('status', 'completed')
+        $publicCompletedQuery = fn () => $fixtureQuery()->where('status', 'completed')
             ->where(function ($query): void {
                 $query->whereDoesntHave('result')
                     ->orWhereHas('result', fn ($result) => $result->publiclyVisible());
-            })
+            });
+        $completedFixtures = $publicCompletedQuery()
             ->orderByDesc('scheduled_at')
             ->orderBy('match_number')
             ->when($limit !== null, fn ($query) => $query->limit($limit))
             ->get();
+        // Count separately: the list above is capped at $limit on the homepage.
+        $completedCount = $publicCompletedQuery()->count();
         $upcoming = $upcomingFixtures->map(fn (Fixture $fixture) => $this->matchData($fixture))->values();
         $completed = $completedFixtures->map(fn (Fixture $fixture) => $this->matchData($fixture))->values();
         // Draw-generated fixtures may exist before the organizer assigns a date.
@@ -1122,7 +1126,7 @@ class PublicPortalService
                 'organization' => $session->organization?->name],
             'stats' => ['sports' => $catalogEvents->pluck('sport_id')->filter()->unique()->count(), 'events' => $catalogEvents->count(),
                 'faculties' => Participant::query()->where('organization_id', $organizationId)->where('session_id', $session->id)->active()->count(),
-                'completed_matches' => $completedFixtures->count(), 'total_matches' => $playableCount],
+                'completed_matches' => $completedCount, 'total_matches' => $playableCount],
             'sports_catalog' => $catalogEvents
                 ->groupBy('sport_id')->map(fn ($events) => [
                     'name' => $events->first()->sport?->name,
