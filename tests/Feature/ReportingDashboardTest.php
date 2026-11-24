@@ -47,7 +47,7 @@ class ReportingDashboardTest extends TestCase
         Fixture::factory()->count(2)->create([
             'organization_id' => $organization->id,
             'event_id' => $event->id,
-            'status' => 'pending',
+            'status' => 'scheduled',
         ]);
         Fixture::factory()->create([
             'organization_id' => $organization->id,
@@ -58,11 +58,52 @@ class ReportingDashboardTest extends TestCase
 
         $response = $this->actingAs($user)->get(route('reports.index'));
 
-        $response->assertOk()->assertInertia(fn ($page) => $page->where('reportMeta.status', 'ok'));
-        $breakdown = collect($response->viewData('page')['props']['fixturesByTournament'][$tournament->name] ?? [])->keyBy('status');
+        $response->assertOk()->assertInertia(fn ($page) => $page
+            ->where('reportMeta.status', 'ok')
+            ->has('fixturesByTournament', 1)
+            ->where('fixturesByTournament.0.id', $tournament->id)
+            ->where('fixturesByTournament.0.name', $tournament->name)
+            ->where('fixturesByTournament.0.scheduled', 2)
+            ->where('fixturesByTournament.0.completed', 1)
+            ->where('fixturesByTournament.0.total', 3));
+    }
 
-        $this->assertSame(2, $breakdown['pending']['count'] ?? null);
-        $this->assertSame(1, $breakdown['completed']['count'] ?? null);
+    public function test_reports_count_every_fixture_status(): void
+    {
+        // Regression: the summary used to count a non-existent 'pending'
+        // status, so scheduled and cancelled fixtures never appeared.
+        $organization = Organization::factory()->create();
+        $otherOrganization = Organization::factory()->create();
+        foreach (['scheduled' => 3, 'in_progress' => 1, 'completed' => 2, 'cancelled' => 1] as $status => $count) {
+            Fixture::factory()->count($count)->create(['organization_id' => $organization->id, 'status' => $status]);
+        }
+        Fixture::factory()->create(['organization_id' => $otherOrganization->id, 'status' => 'scheduled']);
+        $user = $this->createStaffUser($organization);
+
+        $response = $this->actingAs($user)->get(route('reports.index'));
+
+        $response->assertOk()->assertInertia(fn ($page) => $page
+            ->where('stats.total_fixtures', 7)
+            ->where('stats.scheduled_fixtures', 3)
+            ->where('stats.in_progress_fixtures', 1)
+            ->where('stats.completed_fixtures', 2)
+            ->where('stats.cancelled_fixtures', 1)
+            ->missing('fixturesByStatus'));
+    }
+
+    public function test_report_freshness_timestamps_include_a_timezone_offset(): void
+    {
+        // Regression: MAX(updated_at) was sent as a zone-less string, which
+        // browsers parsed as local time and showed hours off.
+        $organization = Organization::factory()->create();
+        Fixture::factory()->create(['organization_id' => $organization->id, 'updated_at' => '2026-11-24 02:25:00']);
+        $user = $this->createStaffUser($organization);
+
+        $response = $this->actingAs($user)->get(route('reports.index'));
+
+        $response->assertOk()->assertInertia(fn ($page) => $page
+            ->where('operations.data_freshness.last_match_update', fn (string $value) => $value === now()->parse('2026-11-24 02:25:00')->toIso8601String())
+            ->where('operations.data_freshness.last_result_update', null));
     }
 
     public function test_reports_surface_data_quality_attention_for_current_tenant_only(): void
