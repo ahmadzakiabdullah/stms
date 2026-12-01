@@ -97,16 +97,16 @@ Aliran utama tersedia: Organization/User/RBAC → Session/Tournament/Sport/Categ
 
 | Item | Nilai |
 |---|---:|
-| Laravel routes | 176 application routes |
-| Migrations | 80 migration files |
+| Laravel routes | 179 application routes |
+| Migrations | 81 migration files |
 | Controllers | 42 controller files |
 | Form Requests | 37 |
 | Policies | 22 fail |
 | Actions | 38 |
 | Services/concerns | 46 fail |
 | Models | 23 (tidak termasuk trait) |
-| Inertia `.tsx` pages | 48 |
-| PHP tests | 104 PHP test files |
+| Inertia `.tsx` pages | 52 |
+| PHP tests | 113 PHP test files |
 | Playwright journeys | 12 dalam 1 spec, desktop + mobile (24 cases) |
 
 ## Tech Stack
