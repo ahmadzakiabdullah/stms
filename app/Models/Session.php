@@ -36,12 +36,12 @@ class Session extends Model
     ];
 
     protected $casts = [
-        'start_date' => 'date',
-        'end_date' => 'date',
-        'event_registration_start_date' => 'date',
-        'event_registration_deadline' => 'date',
-        'squad_registration_start_date' => 'date',
-        'squad_registration_deadline' => 'date',
+        'start_date' => 'date:Y-m-d',
+        'end_date' => 'date:Y-m-d',
+        'event_registration_start_date' => 'date:Y-m-d',
+        'event_registration_deadline' => 'date:Y-m-d',
+        'squad_registration_start_date' => 'date:Y-m-d',
+        'squad_registration_deadline' => 'date:Y-m-d',
         'is_active' => 'boolean',
         'ranking_rules' => 'array',
     ];

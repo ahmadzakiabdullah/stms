@@ -11,7 +11,7 @@ class DashboardMetricSnapshot extends Model
     protected function casts(): array
     {
         return [
-            'snapshot_date' => 'date',
+            'snapshot_date' => 'date:Y-m-d',
             'organizations' => 'integer',
             'users' => 'integer',
             'events' => 'integer',
