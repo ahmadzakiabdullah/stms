@@ -47,7 +47,7 @@ class ReportingDashboardTest extends TestCase
         Fixture::factory()->count(2)->create([
             'organization_id' => $organization->id,
             'event_id' => $event->id,
-            'status' => 'pending',
+            'status' => 'scheduled',
         ]);
         Fixture::factory()->create([
             'organization_id' => $organization->id,
@@ -58,10 +58,12 @@ class ReportingDashboardTest extends TestCase
 
         $response = $this->actingAs($user)->get(route('reports.index'));
 
-        $response->assertOk()->assertInertia(fn ($page) => $page->where('reportMeta.status', 'ok'));
+        $response->assertOk()->assertInertia(fn ($page) => $page
+            ->where('reportMeta.status', 'ok')
+            ->where('stats.pending_fixtures', 2));
         $breakdown = collect($response->viewData('page')['props']['fixturesByTournament'][$tournament->name] ?? [])->keyBy('status');
 
-        $this->assertSame(2, $breakdown['pending']['count'] ?? null);
+        $this->assertSame(2, $breakdown['scheduled']['count'] ?? null);
         $this->assertSame(1, $breakdown['completed']['count'] ?? null);
     }
 

@@ -52,7 +52,8 @@ class ReportingController extends Controller implements HasMiddleware
             $fixtureStats = DB::table('matches')
                 ->selectRaw('COUNT(*) as total_fixtures')
                 ->selectRaw("SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed_fixtures")
-                ->selectRaw("SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pending_fixtures")
+                // matches.status has no 'pending' value; not-yet-played fixtures are 'scheduled'.
+                ->selectRaw("SUM(CASE WHEN status = 'scheduled' THEN 1 ELSE 0 END) as pending_fixtures")
                 ->selectRaw("SUM(CASE WHEN status = 'in_progress' THEN 1 ELSE 0 END) as in_progress_fixtures")
                 ->where('organization_id', $org->id)
                 ->whereNull('deleted_at')

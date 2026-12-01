@@ -114,7 +114,7 @@ export default function ReportsIndex({ stats, fixturesByStatus, recentResults, f
     const completionRate = stats.total_fixtures > 0
         ? Math.round((stats.completed_fixtures / stats.total_fixtures) * 100)
         : 0;
-    const statusLabel = (status: string) => t(status === 'in_progress' || status === 'In Progress' ? 'In Progress' : status === 'completed' || status === 'Completed' ? 'Completed' : status === 'pending' || status === 'Pending' ? 'Pending' : status === 'ok' ? 'Clear' : status);
+    const statusLabel = (status: string) => t(status === 'in_progress' || status === 'In Progress' ? 'In Progress' : status === 'completed' || status === 'Completed' ? 'Completed' : status === 'pending' || status === 'Pending' ? 'Pending' : status === 'scheduled' ? 'Scheduled' : status === 'ok' ? 'Clear' : status);
     const refreshReports = () => {
         setRefreshing(true);
         router.reload({
