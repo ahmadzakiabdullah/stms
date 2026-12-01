@@ -7,11 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- `web.config`: fail dalam root projek tidak lagi dihidangkan/dijalankan terus; hanya fail dalam `public/` yang disenaraikan.
+- Wakil fakulti dan dekan hanya boleh mengubah/memadam/menarik diri penyertaan fakulti sendiri; keputusan status (sahkan/tolak) melalui kebenaran baharu `decideStatus` yang tidak diberi kepada mereka. Dekan mesti mematuhi `canTransitionTo`. Borang pasukan (IC, matrik, telefon) terhad kepada fakulti pemilik dan pengurus.
+- Admin-sport tidak lagi boleh memindahkan keputusan (`match_id`) atau perlawanan (`event_id`) ke sukan yang tidak diurusnya.
+- SVG yang dimuat naik dengan nama bukan `.svg` kini tetap disanitasi; fail bukan imej ditolak. `logo_path_existing` terhad kepada logo organisasi sendiri dan fail hanya dipadam jika tiada rekod lain merujuknya.
+- Pengguna yang dinyahaktifkan/dipadam dilog keluar pada permintaan seterusnya (`EnsureUserIsActive`).
+- Respons `/storage`, `/public-files`, `/portal/storage` tidak lagi menghantar cookie session/XSRF; route `serve` disk `local` dimatikan (ia membayangi `PublicStorageController` dan mendedahkan `PUT storage/{path}`).
+- Pelawat tanpa log masuk hanya menerima tetapan awam (logo, nama, `public_theme_*`, `secretariat_*`).
+- Eksport Excel melindungi daripada formula injection (`App\Support\SpreadsheetCell`).
+- Dependency: Laravel 13.44.1, PhpSpreadsheet 1.30.9 (XXE), svg-sanitize 1.1.1 (XSS), Symfony 7.4.2x/8.2, league/commonmark 2.10.10; `composer audit` bersih.
+
+### Fixed
+- Susun semula/resequence/rollback fixture tidak lagi gagal apabila event mempunyai perlawanan yang dipadam (`Fixture::parkTrashed()`); kod perlawanan yang dipadam boleh digunakan semula; ralat indeks unik dipaparkan sebagai ralat borang.
+- Kod lalai perlawanan dijana di server (`App\Support\MatchCode`, cermin `matchNumber.ts`, vektor bersama `tests/fixtures/match-code-vectors.json`) dan kod tersuai yang bertembung dengan kod lalai perlawanan lain ditolak. Kod dipaparkan secara konsisten pada eksport, helaian perlawanan dan panel keputusan; cache awam dikosongkan selepas susunan berubah.
+- Import skuad fakulti menyimpan fail dahulu sebelum diimport (ralat "Path must not be empty") dan tidak lagi memaparkan mesej exception kepada pengguna; padam ahli skuad mematuhi tetingkap pendaftaran.
+
 ### Added
+- Pada halaman Draw Result, penganjur boleh menyeret perlawanan atau menggunakan anak panah untuk menyusun seluruh jadual; sistem menyimpan susunan dan menetapkan semula nombor turutan secara atomik. Kod manual dikekalkan, sementara kod automatik mengikuti nombor baharu. Perubahan dikunci selepas perlawanan bermula.
+- Kod rasmi perlawanan boleh dijana daripada acara, disunting penganjur dengan semakan unik per acara, dan dipaparkan pada halaman perlawanan awam serta eksport. Medan nombor turutan kekal berasingan; borang perlawanan menyediakan kod, waktu dan gelanggang.
 - Halaman awam `/medals` (`Public/Medals`, `PublicPortalService::medalsDirectory`, cache `public-medals:v1`): statistik hero (acara selesai, emas, perak, gangsa), jadual pingat penuh untuk setiap fakulti aktif (termasuk yang belum mendapat pingat, tanpa kedudukan) dengan pautan ke kontinjen, dan senarai pemenang pingat mengikut acara yang dikumpul ikut sukan dengan penapis (Semua / Selesai / Belum ditentukan) dan carian. Halaman dikemas kini automatik setiap 60 saat. Ditambah ke sitemap, menu dan footer; homepage kini memautkan "Lihat kedudukan penuh".
 - Navigasi bawah untuk telefon (`PublicBottomNav`): Utama, Jadual, Pingat, Sukan.
 
 ### Changed
+- Halaman sukan awam tidak lagi memecahkan senarai fixture mengikut pusingan; perlawanan dipaparkan sekali gus mengikut nombor susunan, dengan penapis kumpulan dikekalkan.
+- Kod lalai perlawanan kini dijana daripada nama sukan dan kategori sebenar (cth. Badminton + Campuran → `BC9`); borang membezakan kod paparan daripada nombor turutan dan memaparkan ralat jika nombor turutan sudah digunakan.
 - Menu awam disusun semula: Utama · Jadual & Keputusan · Pingat · Pertandingan (Sukan, Fakulti, Lokasi, Atlet & Pasukan) · Maklumat · Hubungi.
 - Teks kecil (10–11px) di portal awam dinaikkan ke 12px dan teks putih berkontras rendah (55–60%) dinaikkan ke 75% supaya lebih mudah dibaca di luar.
 - Homepage kini menyusun seksyen mengikut fasa pertandingan (tarikh fasa dalam `competitionPhases`): **sebelum** — banner, kemajuan, gambaran keseluruhan, sukan, kemas kini langsung, fakulti, pingat; **semasa** (atau bila ada perlawanan langsung) — kemas kini langsung terus di bawah hero, kemudian kemajuan, pingat, sukan, fakulti; **selepas** — pingat dahulu, kemudian keputusan. Panel tarikh pendaftaran dalam hero disembunyikan apabila kedua-dua tempoh telah tamat atau pertandingan sudah bermula. Countdown kini dikemas kini setiap 30 saat (bukan setiap saat) dan banner hanya di-preload apabila ia berada di bahagian atas. Komponen `MedalCard` yang tidak digunakan dibuang.
@@ -72,6 +92,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Homepage “Explore the sports” kini memaparkan semua sukan dalam grid responsif dengan maskot besar yang dipusatkan pada kad.
 
 ### Fixed
+- Borang tambah/sunting Event kini mengehadkan tinggi dialog dan menyediakan scroll menegak supaya butang Simpan tidak terpotong apabila senarai venue panjang.
 - Kiraan pingat (`MedalTallyRankingStrategy`) kini hanya mengira keputusan final/gangsa yang rasmi (`approved`/`locked`). Sebelum ini keputusan `draft`/`submitted` sudah memberi pingat di homepage walaupun skornya disembunyikan. Ini juga mempengaruhi halaman ranking pentadbiran dan eksport pingat.
 - Peratus kemajuan pertandingan di homepage tidak lagi terhad kepada 12 perlawanan selesai: `completed_matches` kini dikira dengan query berasingan, bukan daripada senarai keputusan yang dihadkan. Cache homepage dinaikkan ke `public-portal:v17`.
 - Direktori `/sports` kini menghantar locale ke kad sukan dengan betul supaya pemformatan tarikh tidak menghasilkan `ReferenceError: locale is not defined`.

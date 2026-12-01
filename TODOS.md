@@ -106,6 +106,12 @@ Run SQLite in-memory pada `master` (`de576d9e2`) gagal pada ujian berikut. Semua
 
 ## P1 — Public UI/UX dan accessibility
 
+- [x] Satukan fixture pada halaman sukan awam dalam satu senarai mengikut nombor susunan; buang kumpulan tajuk pusingan dan kekalkan penapis kumpulan.
+- [x] Jadikan dialog Event boleh discroll pada viewport pendek supaya venue tambahan tidak menyorokkan butang simpan.
+- [x] Tambah susun semula jadual perlawanan dalam Draw Result (seret-lepas/anak panah), penyimpanan berkelompok dan nombor turutan berterusan; susunan dikunci selepas perlawanan bermula.
+- [ ] Sahkan reorder jadual pada browser/staging dan pastikan sejarah draw memulihkan kod manual serta susunan asal.
+- [ ] Sahkan aliran kod rasmi perlawanan dan penetapan gelanggang pada staging selepas migration `match_code`; pastikan penganjur boleh mengubah kod tanpa menukar nombor turutan.
+
 - [x] Paparkan tarikh Fasa 1 dan Fasa 2 SAF 20 pada hero homepage mengikut tarikh yang ditetapkan; susun kad responsif dan kira detik ke fasa seterusnya.
 - [x] Paparkan tarikh mula/tamat sebenar setiap event pada kad `/sports`, dengan julat tarikh responsif, pemformatan `Asia/Kuala_Lumpur` dan fallback jelas jika tarikh belum direkod.
 - [x] Tukar butang Log in pada header awam kepada Dashboard apabila `auth.user` tersedia; gunakan pautan yang sama pada desktop dan menu mobile.

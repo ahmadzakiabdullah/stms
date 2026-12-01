@@ -1,6 +1,18 @@
 # CURRENT STATE
 
-## Kemas Kini — 12 November 2026
+## Pengukuhan Keselamatan — 1 Disember 2026
+
+- Pembaikan audit keselamatan dideploy ke production (lihat CHANGELOG "Security"). Disahkan live: halaman awam/aset 200, kod perlawanan awam tidak berubah, `/storage/*` 200 tanpa cookie session, fail repo dalam root (cth. `*.md`, `node_modules/*`) 404.
+- Log production kini harian (`LOG_STACK=daily`, `LOG_LEVEL=warning`, 30 hari).
+- Nota operasi keselamatan terperinci dan tindakan susulan disimpan di luar repo awam ini; rujuk penyelenggara.
+- Deploy dari mesin pembangun: `composer` gagal pada laluan UNC (cmd.exe); bina `vendor/` `--no-dev` dalam folder lokal dan `robocopy /MIR` ke server, kemudian `php artisan package:discover` dan `php artisan route:cache` (production menggunakan route cache).
+
+## Kemas Kini — 1 Disember 2026
+
+- Kod rasmi perlawanan mempunyai medan override `match_code` yang unik dalam event; kod lalai dijana daripada sport + kategori (cth. Badminton + Campuran → `BC9`). Penganjur boleh mengubah kod serta menetapkan waktu dan venue/gelanggang melalui pengurusan perlawanan. Migration ditandakan selesai pada production 1 Disember 2026; semakan staging/browser masih diperlukan.
+- Susunan fixture boleh diubah terus dari jadual Draw Result melalui seret-lepas atau anak panah; nombor turutan dikemas kini semula bersama-sama dan kod tersuai dikekalkan. Perubahan hanya dibenarkan sebelum perlawanan bermula.
+- Dialog tambah/sunting Event kini boleh discroll apabila senarai venue memanjangkan borang melebihi tinggi skrin.
+- Halaman sukan awam memaparkan satu senarai fixture mengikut nombor susunan tanpa tajuk pusingan; penapis kumpulan kekal.
 
 - Tarikh pertandingan SAF 2026 yang disahkan product owner: **Fasa 1: 4–6 Disember 2026** dan **Fasa 2: 12–13 Disember 2026**. Tarikh fasa ini kini di-hardcode dalam `resources/js/Pages/Public/Index.tsx` (penyimpangan diketahui; akan dipindahkan ke data Session selepas SAF).
 - Wakil fakulti kini mempunyai page sebenar `/faculty/registrations` (`Faculty/Registrations.tsx`, menu “Managers & Athletes”) untuk mengurus pengurus dan pemain bagi setiap penyertaan yang disahkan; sebelum ini route ini hanya redirect.
