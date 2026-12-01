@@ -106,7 +106,7 @@ Aliran utama tersedia: Organization/User/RBAC → Session/Tournament/Sport/Categ
 | Services/concerns | 46 fail |
 | Models | 23 (tidak termasuk trait) |
 | Inertia `.tsx` pages | 52 |
-| PHP tests | 113 PHP test files |
+| PHP tests | 114 PHP test files |
 | Playwright journeys | 12 dalam 1 spec, desktop + mobile (24 cases) |
 
 ## Tech Stack
