@@ -7,9 +7,13 @@ use App\Models\Fixture;
 use App\Models\Organization;
 use App\Models\Participant;
 use App\Models\Pool;
+use App\Support\MatchCode;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -21,7 +25,9 @@ class MatchService
         return $this->baseQuery($organization)
             ->when($filters['event_id'] ?? null, fn ($q, $eventId) => $q->where('event_id', $eventId))
             ->when($filters['status'] ?? null, fn ($q, $status) => $q->where('status', $status))
-            ->when($filters['search'] ?? null, fn ($q, $search) => $q->where('venue', 'like', "%{$search}%"))
+            ->when($filters['search'] ?? null, fn ($q, $search) => $q->where(fn ($query) => $query
+                ->where('venue', 'like', "%{$search}%")
+                ->orWhere('match_code', 'like', "%{$search}%")))
             ->orderByDesc('scheduled_at')
             ->paginate($filters['per_page'] ?? 15);
     }
@@ -43,11 +49,14 @@ class MatchService
 
     public function create(Organization $organization, array $data): Fixture
     {
-        $match = DB::transaction(function () use ($organization, $data) {
+        $match = $this->translateUniqueViolation(fn () => DB::transaction(function () use ($organization, $data) {
             $this->lockOrganization($organization);
             $data['organization_id'] = $organization->id;
-            $this->ensureRelationsBelongToOrganization($data, $organization->id);
+            $data = $this->normalizeMatchCode($data);
+            $event = $this->ensureRelationsBelongToOrganization($data, $organization->id);
             $this->assertNoScheduleConflict($organization, $data);
+            Fixture::parkTrashed($event->id);
+            $this->assertCodeAvailable($event, isset($data['match_number']) ? (int) $data['match_number'] : null, $data['match_code'] ?? null);
             if (empty($data['slug'])) {
                 $data['slug'] = Str::slug($data['match_number'] ?? Str::random(8));
             }
@@ -58,7 +67,7 @@ class MatchService
             Log::info('Match created', ['id' => $match->id, 'org_id' => $organization->id]);
 
             return $match;
-        });
+        }));
 
         app(PublicPortalService::class)->forgetForOrganization($organization->id);
 
@@ -67,11 +76,15 @@ class MatchService
 
     public function update(Organization $organization, string $id, array $data): Fixture
     {
-        $match = DB::transaction(function () use ($organization, $id, $data) {
+        $match = $this->translateUniqueViolation(fn () => DB::transaction(function () use ($organization, $id, $data) {
             $this->lockOrganization($organization);
             $match = $this->getById($organization, $id);
             $data['organization_id'] = $organization->id;
-            $this->ensureRelationsBelongToOrganization($data, $organization->id, $match);
+            $data = $this->normalizeMatchCode($data);
+            $event = $this->ensureRelationsBelongToOrganization($data, $organization->id, $match);
+            if ($event->id !== $match->event_id && auth()->check() && Gate::denies('moveToEvent', [$match, $event])) {
+                throw new AuthorizationException('You may not move this match into that event.');
+            }
             $this->assertNoScheduleConflict($organization, array_merge([
                 'scheduled_at' => $match->scheduled_at,
                 'venue' => $match->venue,
@@ -81,11 +94,17 @@ class MatchService
             if (isset($data['slug']) && empty($data['slug'])) {
                 $data['slug'] = Str::slug($data['match_number'] ?? Str::random(8));
             }
+            $number = array_key_exists('match_number', $data) ? (int) $data['match_number'] : $match->match_number;
+            $code = array_key_exists('match_code', $data) ? $data['match_code'] : $match->match_code;
+            if ($event->id !== $match->event_id || $number !== $match->match_number || $code !== $match->match_code) {
+                Fixture::parkTrashed($event->id);
+                $this->assertCodeAvailable($event, $number, $code, $match->id);
+            }
             $match->update($data);
             Log::info('Match updated', ['id' => $id, 'org_id' => $organization->id]);
 
             return $match->fresh();
-        });
+        }));
 
         app(PublicPortalService::class)->forgetForOrganization($organization->id);
 
@@ -122,7 +141,67 @@ class MatchService
         return Fixture::where('organization_id', $organization->id);
     }
 
-    private function ensureRelationsBelongToOrganization(array $data, string $organizationId, ?Fixture $match = null): void
+    /**
+     * Blank custom codes mean "use the generated code".
+     */
+    private function normalizeMatchCode(array $data): array
+    {
+        if (array_key_exists('match_code', $data)) {
+            $code = trim((string) $data['match_code']);
+            $data['match_code'] = $code === '' ? null : $code;
+        }
+
+        return $data;
+    }
+
+    /**
+     * A match's printed code (custom, or generated from sport + category +
+     * number) must not equal any other live match's printed code in the
+     * event, case-insensitively.
+     */
+    private function assertCodeAvailable(Event $event, ?int $matchNumber, ?string $matchCode, ?string $exceptId = null): void
+    {
+        if ($matchNumber === null && $matchCode === null) {
+            return;
+        }
+
+        $code = MatchCode::candidate($event, $matchNumber, $matchCode);
+        if (MatchCode::isTaken($event, $code, $exceptId)) {
+            $field = $matchCode !== null ? 'match_code' : 'match_number';
+
+            throw ValidationException::withMessages([
+                $field => ["Match code {$code} is already used by another match in this event."],
+            ]);
+        }
+    }
+
+    /**
+     * Concurrent writes can still race past validation; turn the unique
+     * index failure into a form error instead of a 500.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $write
+     * @return T
+     */
+    private function translateUniqueViolation(callable $write): mixed
+    {
+        try {
+            return $write();
+        } catch (UniqueConstraintViolationException $exception) {
+            // The driver message names the violated index/columns; the full
+            // exception message also contains the SQL, which lists every column.
+            $field = str_contains((string) ($exception->errorInfo[2] ?? ''), 'match_code') ? 'match_code' : 'match_number';
+
+            throw ValidationException::withMessages([
+                $field => [$field === 'match_code'
+                    ? 'This match code is already used by another match in this event.'
+                    : 'This order number is already used by another match in this event.'],
+            ]);
+        }
+    }
+
+    private function ensureRelationsBelongToOrganization(array $data, string $organizationId, ?Fixture $match = null): Event
     {
         $eventId = $data['event_id'] ?? $match?->event_id;
         $event = Event::forOrganization($organizationId)->whereKey($eventId)->first();
@@ -154,6 +233,8 @@ class MatchService
                 ]);
             }
         }
+
+        return $event;
     }
 
     private function lockOrganization(Organization $organization): void

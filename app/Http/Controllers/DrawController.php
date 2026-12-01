@@ -301,4 +301,33 @@ class DrawController extends Controller
                 ->with('error', 'Could not save the group order. Please try again.');
         }
     }
+
+    public function reorderFixtures(Request $request, Event $event, DrawService $drawService): RedirectResponse
+    {
+        Gate::authorize('update', $event);
+
+        $validated = $request->validate([
+            'ordered_ids' => ['required', 'array', 'min:1'],
+            'ordered_ids.*' => ['required', 'uuid', 'distinct'],
+        ]);
+
+        try {
+            $count = $drawService->reorderFixtures($event, $validated['ordered_ids']);
+
+            activity()
+                ->performedOn($event)
+                ->causedBy(Auth::user())
+                ->event('reorder_fixtures')
+                ->withProperties(['ordered_ids' => $validated['ordered_ids'], 'count' => $count])
+                ->log("Fixtures reordered in '{$event->name}'");
+
+            return redirect()->route('events.draw-result', $event)->with('success', 'Match schedule order saved.');
+        } catch (\InvalidArgumentException $e) {
+            return redirect()->route('events.draw-result', $event)->with('error', $e->getMessage());
+        } catch (\Throwable $e) {
+            Log::error('Reorder fixtures failed', ['event_id' => $event->id, 'error' => $e->getMessage()]);
+
+            return redirect()->route('events.draw-result', $event)->with('error', 'Could not save the match order. Please try again.');
+        }
+    }
 }

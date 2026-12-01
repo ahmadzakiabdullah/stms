@@ -226,6 +226,7 @@ Route::middleware(config('app.email_verification_required') ? ['auth', 'verified
     // get their own looser bucket so they cannot use up the draw/fixture limit.
     Route::middleware('throttle:60,1,draw-edit')->group(function () {
         Route::post('/events/{event}/draw/reorder-pool', [DrawController::class, 'reorderPool'])->name('events.draw.reorder-pool');
+        Route::post('/events/{event}/draw/reorder-fixtures', [DrawController::class, 'reorderFixtures'])->name('events.draw.reorder-fixtures');
         Route::post('/events/{event}/draw/move-participant', [DrawController::class, 'moveParticipant'])->name('events.draw.move-participant');
     });
 

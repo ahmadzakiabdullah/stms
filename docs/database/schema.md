@@ -23,7 +23,7 @@
 | `event_participants` | Participant pada event, seed, pool dan status. |
 | `squad_members` | Roster/pegawai bagi event registration. |
 | `pools` | Kumpulan draw event. |
-| `matches` | Fixture; model Eloquent bernama `Fixture`. |
+| `matches` | Fixture; model Eloquent bernama `Fixture`. `match_number` ialah nombor turutan; `match_code` ialah kod paparan opsyenal yang unik bagi event dan boleh diubah penganjur. `venue` menyimpan gelanggang/lokasi fixture. |
 | `results` | Satu result bagi satu match melalui unique `results.match_id`, dengan status approval/lock serta actor timestamps. |
 | `match_scoring_events` | Event jaringan individu yang menghubungkan result, pasukan dan atlet roster. |
 | `draw_versions` | Snapshot draw berversi dengan actor/action/seed. |

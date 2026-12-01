@@ -2,7 +2,7 @@
 <html>
 <head>
     <meta charset="utf-8">
-    <title>{{ app()->getLocale() === 'ms' ? 'Helaian Keputusan' : 'Result Sheet' }} - {{ $fixture->match_number ?? 'N/A' }}</title>
+    <title>{{ app()->getLocale() === 'ms' ? 'Helaian Keputusan' : 'Result Sheet' }} - {{ $fixture->display_code }}</title>
     <style nonce="{{ request()->attributes->get('csp_nonce') }}">
         body { font-family: Arial, sans-serif; font-size: 12px; color: #333; }
         h1 { font-size: 16px; margin-bottom: 5px; }
@@ -35,7 +35,7 @@
         <span><span class="label">{{ $isMalay ? 'Acara:' : 'Event:' }}</span> {{ $fixture->event?->name ?? '-' }}</span>
     </div>
     <div class="info-row">
-        <span><span class="label">{{ $isMalay ? 'Perlawanan #:' : 'Match #:' }}</span> {{ $fixture->match_number ?? '-' }}</span>
+        <span><span class="label">{{ $isMalay ? 'Perlawanan #:' : 'Match #:' }}</span> {{ $fixture->display_code }}</span>
         <span><span class="label">{{ $isMalay ? 'Tarikh:' : 'Date:' }}</span> {{ $fixture->scheduled_at?->format('d M Y') ?? '-' }}</span>
         <span><span class="label">{{ $isMalay ? 'Masa:' : 'Time:' }}</span> {{ $fixture->scheduled_at?->format('H:i') ?? '-' }}</span>
     </div>

@@ -43,6 +43,7 @@ class ResultController extends Controller
                 ->with([
                     'match.event',
                     'match.event.sport:id,name,scoring_mode',
+                    'match.event.sportCategory:id,name',
                     'match.pool:id,name',
                     'match.homeParticipant:id,name,team_name,logo_path,inverse_logo_path',
                     'match.awayParticipant:id,name,team_name,logo_path,inverse_logo_path',
@@ -66,6 +67,7 @@ class ResultController extends Controller
                 $query->where(function ($query) use ($search) {
                     $query->where('results.notes', 'like', "%{$search}%")
                         ->orWhere('matches.match_number', 'like', "%{$search}%")
+                        ->orWhere('matches.match_code', 'like', "%{$search}%")
                         ->orWhere('events.name', 'like', "%{$search}%")
                         ->orWhereHas('match.pool', fn ($pool) => $pool->where('name', 'like', "%{$search}%"))
                         ->orWhereHas('match.homeParticipant', fn ($participant) => $participant->where('name', 'like', "%{$search}%")->orWhere('team_name', 'like', "%{$search}%"))
@@ -82,7 +84,8 @@ class ResultController extends Controller
 
         $matches = Fixture::query()
             ->with([
-                'event:id,name,sport_id',
+                'event:id,name,sport_id,sport_category_id',
+                'event.sportCategory:id,name',
                 'pool:id,name',
                 'homeParticipant:id,name,team_name,logo_path,inverse_logo_path',
                 'awayParticipant:id,name,team_name,logo_path,inverse_logo_path',
@@ -100,7 +103,7 @@ class ResultController extends Controller
             })
             ->orderBy(Event::select('name')->whereColumn('id', 'matches.event_id'))
             ->orderBy('match_number')
-            ->get(['id', 'match_number', 'event_id', 'pool_id', 'round', 'stage', 'home_participant_id', 'away_participant_id', 'status', 'scheduled_at']);
+            ->get(['id', 'match_number', 'match_code', 'event_id', 'pool_id', 'round', 'stage', 'home_participant_id', 'away_participant_id', 'status', 'scheduled_at']);
 
         $scoringMembers = SquadMember::query()
             ->with('eventParticipant:id,event_id,participant_id')

@@ -5,6 +5,7 @@ import PublicMatchRow from '@/components/PublicMatchRow';
 import PublicPageHero from '@/components/PublicPageHero';
 import PublicLayout from '@/Layouts/PublicLayout';
 import { useI18n } from '@/lib/i18n';
+import { matchNumberLabelFromParts } from '@/lib/matchNumber';
 import { CalendarDays, Clock3, FileText, GitBranch, Info, LayoutGrid, ListOrdered, MapPin, Trophy } from 'lucide-react';
 import { type ComponentType, type ReactNode, useEffect, useMemo, useState } from 'react';
 
@@ -356,23 +357,15 @@ function GroupTable({ group, teamName, t }: { group: Group; teamName: (team: Tea
 
 function FixturesView({ event, t }: { event: SportEvent; t: Translate }) {
     const [groupFilter, setGroupFilter] = useState<string>('all');
-    const rounds = useMemo(() => {
-        const matches = event.groups
+    const matches = useMemo(() => event.groups
             .filter(group => groupFilter === 'all' || group.id === groupFilter)
             .flatMap(group => group.fixtures)
-            .sort((a, b) => (a.match_number ?? 0) - (b.match_number ?? 0));
-        const byRound = new Map<string, PublicFixtureCardMatch[]>();
-        matches.forEach(match => {
-            const key = match.round == null || match.round === '' ? '' : String(match.round);
-            byRound.set(key, [...(byRound.get(key) ?? []), match]);
-        });
-        return Array.from(byRound.entries());
-    }, [event.groups, groupFilter]);
+            .sort((a, b) => (a.match_number ?? 0) - (b.match_number ?? 0)), [event.groups, groupFilter]);
 
     if (event.groups.length === 0) return <PublicEmptyState text={t('The draw for this event has not been made yet.')} />;
 
     return (
-        <div className="space-y-8">
+        <div className="space-y-5">
             {event.groups.length > 1 && (
                 <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
                     <div className="flex min-w-max gap-2" role="group" aria-label={t('Groups')}>
@@ -394,16 +387,18 @@ function FixturesView({ event, t }: { event: SportEvent; t: Translate }) {
                 </div>
             )}
 
-            {rounds.length === 0 ? <PublicEmptyState text={t('No fixtures published yet.')} /> : rounds.map(([round, matches]) => (
-                <MatchPanel
-                    key={round || 'unassigned'}
-                    title={round ? `${t('Round')} ${round}` : t('Matches')}
-                    meta={`${matches.filter(isCompleted).length}/${matches.length}`}
-                    matches={matches}
-                    eyebrow={match => [match.match_number ? `${t('Match')} ${match.match_number}` : null, match.group].filter(Boolean).join(' · ')}
-                    t={t}
-                />
-            ))}
+            {matches.length === 0 ? <PublicEmptyState text={t('No fixtures published yet.')} /> : (
+                <ul className="grid gap-px overflow-hidden rounded-2xl border border-[var(--public-dark-border)] bg-[var(--public-dark-border)] shadow-[0_18px_50px_-40px_rgba(7,27,51,.7)] lg:grid-cols-2 [&>li]:bg-white lg:[&>li:last-child:nth-child(odd)]:col-span-2">
+                    {matches.map(match => (
+                        <PublicMatchRow
+                            key={match.id}
+                            match={match}
+                            hideMeta
+                            eyebrow={<span className="truncate">{[match.display_code || match.match_code || (match.match_number ? matchNumberLabelFromParts(match.match_number, match.sport, match.category, match.event) : null), match.group].filter(Boolean).join(' · ')}</span>}
+                        />
+                    ))}
+                </ul>
+            )}
         </div>
     );
 }
@@ -426,7 +421,7 @@ function KnockoutView({ matches, t }: { matches: PublicFixtureCardMatch[]; t: Tr
                     title={stage ? t(stageLabel(stage)) : t('Knockout stage')}
                     meta={`${stageMatches.filter(isCompleted).length}/${stageMatches.length}`}
                     matches={stageMatches}
-                    eyebrow={match => (match.match_number ? `${t('Match')} ${match.match_number}` : t('Match'))}
+                    eyebrow={match => match.display_code || match.match_code || (match.match_number ? matchNumberLabelFromParts(match.match_number, match.sport, match.category, match.event) : t('Match'))}
                     t={t}
                 />
             ))}

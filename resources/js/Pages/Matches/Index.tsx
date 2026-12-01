@@ -22,7 +22,7 @@ import Pagination from '@/components/Pagination';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EmptyState } from '@/components/EmptyState';
 import { PageHeader } from '@/components/PageHeader';
-import { eventCode, matchNumberLabel } from '@/lib/matchNumber';
+import { matchLabel, matchNumberLabelFromParts } from '@/lib/matchNumber';
 import { matchProgress } from '@/lib/matchProgress';
 import { useI18n } from '@/lib/i18n';
 import type { Event, Fixture, Participant, Pool, Result, Paginated } from '@/types';
@@ -82,6 +82,7 @@ interface MatchForm {
     pool_id: string;
     round: number;
     match_number: number;
+    match_code: string;
     home_participant_id: string;
     away_participant_id: string;
     venue: string;
@@ -99,6 +100,9 @@ const eventDisplayName = (event: EventWithRelations) => {
 
     return event.name;
 };
+
+const generatedMatchCode = (matchNumber: number, event?: EventWithRelations) =>
+    matchNumberLabelFromParts(matchNumber, event?.sport?.name, event?.sport_category?.name, event?.name);
 
 type ParticipantSummary = Pick<Participant, 'id' | 'name'> & Partial<Pick<Participant, 'team_name' | 'logo_url' | 'inverse_logo_url'>>;
 
@@ -318,17 +322,16 @@ interface MatchRowViewProps {
     match: MatchRow;
     onEdit: () => void;
     onDelete: () => void;
-    eventCode?: string;
+    /** Event of the match when the row itself carries no event (pool fixtures). */
+    event?: EventWithRelations;
     canManage?: boolean;
 }
 
-function MatchRowView({ match, onEdit, onDelete, eventCode: code = '', canManage = true }: MatchRowViewProps) {
+function MatchRowView({ match, onEdit, onDelete, event, canManage = true }: MatchRowViewProps) {
     const { t } = useI18n();
     const scored = match.result?.score_home !== null && match.result?.score_home !== undefined;
     const detail = match.pool?.name ?? (match.stage ? stageTitle(match.stage, match.round) : `Round ${match.round || 1}`);
-    const label = code
-        ? `${code}${match.match_number}`
-        : matchNumberLabel(match.match_number, match.event?.name);
+    const label = matchLabel(match, event);
 
     return (
         <TableRow key={match.id}>
@@ -363,11 +366,11 @@ function MatchRowView({ match, onEdit, onDelete, eventCode: code = '', canManage
     );
 }
 
-function MatchMobileCard({ match, onEdit, onDelete, eventCode: code = '', canManage = true }: MatchRowViewProps) {
+function MatchMobileCard({ match, onEdit, onDelete, event, canManage = true }: MatchRowViewProps) {
     const { t } = useI18n();
     const scored = match.result?.score_home !== null && match.result?.score_home !== undefined;
     const detail = match.pool?.name ?? (match.stage ? stageTitle(match.stage, match.round) : `Round ${match.round || 1}`);
-    const label = code ? `${code}${match.match_number}` : matchNumberLabel(match.match_number, match.event?.name);
+    const label = matchLabel(match, event);
 
     return (
         <article className="rounded-xl border bg-card p-4 shadow-sm">
@@ -412,6 +415,9 @@ export default function MatchesIndex({ events, drawnEventIds, selectedEventId, p
     const [statusFilter, setStatusFilter] = useState(() => new URLSearchParams(window.location.search).get('status') ?? '');
     const [dialogOpen, setDialogOpen] = useState(false);
     const [editingMatch, setEditingMatch] = useState<MatchRow | null>(null);
+    // The code is only sent when the organizer typed in the field; otherwise
+    // the server keeps the existing custom code or the generated default.
+    const [codeEdited, setCodeEdited] = useState(false);
     const [deleteMatch, setDeleteMatch] = useState<MatchRow | null>(null);
     const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
     const fixtures = useMemo(() => (Array.isArray(allFixtures) ? allFixtures : (allFixtures?.data ?? [])), [allFixtures]);
@@ -423,17 +429,28 @@ export default function MatchesIndex({ events, drawnEventIds, selectedEventId, p
     const selectedCompleted = selectedFixtures.filter((match) => match.status === 'completed').length;
     const selectedProgress = matchProgress(selectedFixtures.length, selectedCompleted);
 
-    const { data, setData, post, put, processing, errors, reset, clearErrors } = useForm<MatchForm>({
+    const { data, setData, post, put, processing, errors, reset, clearErrors, transform } = useForm<MatchForm>({
         event_id: selectedEventId || '',
         pool_id: '',
         round: 1,
         match_number: 1,
+        match_code: '',
         home_participant_id: '',
         away_participant_id: '',
         venue: '',
         scheduled_at: '',
         status: 'scheduled',
         notes: '',
+    });
+    transform((formData) => {
+        const { match_code: rawCode, ...rest } = formData;
+        if (!codeEdited) return rest;
+
+        const selected = events.find((item) => item.id === formData.event_id);
+        const code = rawCode.trim();
+
+        // Typing the generated code back means "use the generated code".
+        return { ...rest, match_code: code === generatedMatchCode(formData.match_number, selected) ? '' : code };
     });
 
     const filteredFixtures = useMemo(() => {
@@ -445,7 +462,8 @@ export default function MatchesIndex({ events, drawnEventIds, selectedEventId, p
 
             const haystack = [
                 String(match.match_number),
-                matchNumberLabel(match.match_number, match.event?.name),
+                match.match_code || '',
+                matchLabel(match),
                 match.venue || '',
                 participantFullName(match.home_participant),
                 participantFullName(match.away_participant),
@@ -502,12 +520,14 @@ export default function MatchesIndex({ events, drawnEventIds, selectedEventId, p
         const eventId = pool?.event_id ?? selectedEventId ?? '';
         const nextMatchNumber = Math.max(0, ...fixtures.filter((f) => f.event_id === eventId).map((f) => f.match_number)) + 1;
         setEditingMatch(null);
+        setCodeEdited(false);
         clearErrors();
         setData({
             event_id: eventId,
             pool_id: pool?.id || '',
             round: Math.max(1, ...(pool?.fixtures ?? []).map((fixture) => fixture.round || 1)),
             match_number: nextMatchNumber,
+            match_code: '',
             home_participant_id: '',
             away_participant_id: '',
             venue: events.find((item) => item.id === eventId)?.venues?.[0] || '',
@@ -520,12 +540,14 @@ export default function MatchesIndex({ events, drawnEventIds, selectedEventId, p
 
     const openEdit = (match: MatchRow) => {
         setEditingMatch(match);
+        setCodeEdited(false);
         clearErrors();
         setData({
             event_id: match.event_id,
             pool_id: match.pool_id || '',
             round: match.round || 1,
             match_number: match.match_number,
+            match_code: match.match_code || '',
             home_participant_id: match.home_participant_id || '',
             away_participant_id: match.away_participant_id || '',
             venue: match.venue || events.find((item) => item.id === match.event_id)?.venues?.[0] || '',
@@ -882,7 +904,7 @@ export default function MatchesIndex({ events, drawnEventIds, selectedEventId, p
                                         <MatchMobileCard
                                             key={fixture.id}
                                             match={fixture}
-                                            eventCode={eventCode(selectedEvent.name)}
+                                            event={selectedEvent}
                                             onEdit={() => openEdit(fixture)}
                                             onDelete={() => setDeleteMatch(fixture)}
                                             canManage={canManage}
@@ -910,7 +932,7 @@ export default function MatchesIndex({ events, drawnEventIds, selectedEventId, p
                                                 <MatchRowView
                                                     key={fixture.id}
                                                     match={fixture}
-                                                    eventCode={eventCode(selectedEvent.name)}
+                                                    event={selectedEvent}
                                                     onEdit={() => openEdit(fixture)}
                                                     onDelete={() => setDeleteMatch(fixture)}
                                                     canManage={canManage}
@@ -964,9 +986,10 @@ export default function MatchesIndex({ events, drawnEventIds, selectedEventId, p
                                 </Select>
                                 {errors.pool_id && <p className="text-sm text-destructive">{errors.pool_id}</p>}
                             </div>
+                            <div className="grid gap-2"><Label htmlFor="match_code">{t('Match code')}</Label><Input id="match_code" value={codeEdited ? data.match_code : (data.match_code || generatedMatchCode(data.match_number, events.find((item) => item.id === data.event_id)))} placeholder={generatedMatchCode(data.match_number, events.find((item) => item.id === data.event_id))} onChange={(event) => { setCodeEdited(true); setData('match_code', event.target.value); }} maxLength={50} /><p className="text-xs text-muted-foreground">{t('Generated automatically; organizers can edit it.')} {t('Match code is the printed label; Order # controls sorting.')}</p>{errors.match_code && <p className="text-sm text-destructive">{errors.match_code}</p>}</div>
                             <div className="grid min-w-0 grid-cols-2 gap-3">
                                 <div className="grid gap-2"><Label htmlFor="round">{t('Round')}</Label><Input id="round" type="number" min="1" value={data.round} onChange={(event) => setData('round', Number(event.target.value))} /></div>
-                                <div className="grid gap-2"><Label htmlFor="match_number">{t('Match #')}</Label><Input id="match_number" type="number" min="1" value={data.match_number} onChange={(event) => setData('match_number', Number(event.target.value))} required /></div>
+                                <div className="grid gap-2"><Label htmlFor="match_number">{t('Order #')}</Label><Input id="match_number" type="number" min="1" value={data.match_number} onChange={(event) => setData('match_number', Number(event.target.value))} required />{errors.match_number && <p className="text-sm text-destructive">{errors.match_number}</p>}</div>
                             </div>
                             <div className="grid gap-2">
                                 <Label htmlFor="home_participant_id">{t('Home')}</Label>
@@ -1014,7 +1037,7 @@ export default function MatchesIndex({ events, drawnEventIds, selectedEventId, p
                 open={!!deleteMatch}
                 onOpenChange={(open) => !open && setDeleteMatch(null)}
                 title={t('Delete Match?')}
-                description={<>Match #{matchNumberLabel(deleteMatch?.match_number, deleteMatch?.event?.name ?? selectedEvent?.name)} {t('will be removed. This action cannot be undone.')}</>}
+                description={<>Match #{matchLabel(deleteMatch, selectedEvent)} {t('will be removed. This action cannot be undone.')}</>}
                 confirmLabel={t('Delete Match')}
                 cancelLabel={t('Cancel')}
                 destructive

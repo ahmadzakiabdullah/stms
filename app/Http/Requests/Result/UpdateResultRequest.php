@@ -19,7 +19,14 @@ class UpdateResultRequest extends FormRequest
         $tenant = fn ($query) => $isSuperAdmin ? $query : $query->where('organization_id', $organizationId);
 
         return [
-            'match_id' => ['sometimes', 'required', 'uuid', Rule::exists('matches', 'id')->where($tenant)],
+            // A result always stays on its match: moving it would bypass the
+            // sport authorization done against the current match.
+            'match_id' => ['sometimes', 'required', 'uuid', function (string $attribute, mixed $value, \Closure $fail) {
+                $current = $this->route('result')?->match_id;
+                if ($current !== null && $value !== $current) {
+                    $fail('The match of an existing result cannot be changed.');
+                }
+            }],
             'score_home' => ['nullable', 'integer', 'min:0'],
             'score_away' => ['nullable', 'integer', 'min:0'],
             'winner_participant_id' => ['nullable', 'uuid', Rule::exists('participants', 'id')->where($tenant)],

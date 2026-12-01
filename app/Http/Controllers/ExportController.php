@@ -20,6 +20,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
+use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
 
 class ExportController extends Controller implements HasMiddleware
@@ -82,7 +83,7 @@ class ExportController extends Controller implements HasMiddleware
         $eventId = $request->query('event_id');
 
         $query = Fixture::where('organization_id', $org->id)
-            ->with(['event.tournament.session', 'homeParticipant', 'awayParticipant']);
+            ->with(['event.tournament.session', 'event.sport', 'event.sportCategory', 'homeParticipant', 'awayParticipant']);
 
         if ($eventId) {
             $query->where('event_id', $eventId);
@@ -90,14 +91,14 @@ class ExportController extends Controller implements HasMiddleware
 
         $fixtures = $query->orderBy('scheduled_at')->get();
 
-        $headings = ['#', 'Tournament', 'Session', 'Event', 'Match No', 'Home', 'Away', 'Venue', 'Date', 'Status'];
+        $headings = ['#', 'Tournament', 'Session', 'Event', 'Match Code', 'Home', 'Away', 'Venue', 'Date', 'Status'];
         $rows = $fixtures->map(function ($f, $i) {
             return [
                 $i + 1,
                 $f->event?->tournament?->name ?? '-',
                 $f->event?->tournament?->session?->name ?? '-',
                 $f->event?->name ?? '-',
-                $f->match_number ?? '-',
+                $f->display_code,
                 $f->homeParticipant?->name ?? 'TBD',
                 $f->awayParticipant?->name ?? 'TBD',
                 $f->venue ?? '-',
@@ -132,7 +133,7 @@ class ExportController extends Controller implements HasMiddleware
         $eventId = $request->query('event_id');
 
         $query = Result::where('organization_id', $org->id)
-            ->with(['match.event.tournament', 'match.homeParticipant', 'match.awayParticipant', 'winner']);
+            ->with(['match.event.tournament', 'match.event.sport', 'match.event.sportCategory', 'match.homeParticipant', 'match.awayParticipant', 'winner']);
 
         if ($eventId) {
             $query->whereHas('match', fn ($q) => $q->where('event_id', $eventId));
@@ -140,13 +141,13 @@ class ExportController extends Controller implements HasMiddleware
 
         $results = $query->orderByDesc('created_at')->get();
 
-        $headings = ['#', 'Tournament', 'Event', 'Match #', 'Home', 'Score', 'Away', 'Winner'];
+        $headings = ['#', 'Tournament', 'Event', 'Match Code', 'Home', 'Score', 'Away', 'Winner'];
         $rows = $results->map(function ($r, $i) {
             return [
                 $i + 1,
                 $r->match?->event?->tournament?->name ?? '-',
                 $r->match?->event?->name ?? '-',
-                $r->match?->match_number ?? '-',
+                $r->match?->display_code ?? '-',
                 $r->match?->homeParticipant?->name ?? '-',
                 ($r->score_home ?? 0).' - '.($r->score_away ?? 0),
                 $r->match?->awayParticipant?->name ?? '-',
@@ -239,7 +240,7 @@ class ExportController extends Controller implements HasMiddleware
         $org = $request->user()->organization;
 
         $fixture = Fixture::where('organization_id', $org->id)
-            ->with(['event.tournament', 'homeParticipant', 'awayParticipant', 'result'])
+            ->with(['event.tournament', 'event.sport', 'event.sportCategory', 'homeParticipant', 'awayParticipant', 'result'])
             ->findOrFail($fixtureId);
 
         $result = $fixture->result;
@@ -249,7 +250,7 @@ class ExportController extends Controller implements HasMiddleware
             'result' => $result,
         ]);
 
-        return $pdf->download('match-sheet-'.($fixture->match_number ?? 'draft').'.pdf');
+        return $pdf->download('match-sheet-'.(Str::slug($fixture->display_code) ?: 'draft').'.pdf');
     }
 
     // ─── RESULT SHEET ───
@@ -259,7 +260,7 @@ class ExportController extends Controller implements HasMiddleware
         $org = $request->user()->organization;
 
         $fixture = Fixture::where('organization_id', $org->id)
-            ->with(['event.tournament', 'homeParticipant', 'awayParticipant', 'result.winner', 'result.submittedBy', 'result.approvedBy'])
+            ->with(['event.tournament', 'event.sport', 'event.sportCategory', 'homeParticipant', 'awayParticipant', 'result.winner', 'result.submittedBy', 'result.approvedBy'])
             ->findOrFail($fixtureId);
 
         $result = $fixture->result;
@@ -269,7 +270,7 @@ class ExportController extends Controller implements HasMiddleware
             'result' => $result,
         ]);
 
-        return $pdf->download('result-sheet-'.($fixture->match_number ?? 'draft').'.pdf');
+        return $pdf->download('result-sheet-'.(Str::slug($fixture->display_code) ?: 'draft').'.pdf');
     }
 
     // ─── MEDAL TALLY ───

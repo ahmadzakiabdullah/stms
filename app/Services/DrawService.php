@@ -7,6 +7,8 @@ use App\Models\Event;
 use App\Models\EventParticipant;
 use App\Models\Fixture;
 use App\Models\Pool;
+use App\Support\MatchCode;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -22,7 +24,7 @@ class DrawService
      */
     public function drawGroups(Event $event): array
     {
-        return DB::transaction(function () use ($event) {
+        return $this->afterPublicChange($event, fn () => DB::transaction(function () use ($event) {
             // Serialize draw/reset/move operations for this event. The event row
             // is the stable lock target even when two requests start together.
             $event = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
@@ -86,7 +88,7 @@ class DrawService
                 'participants' => $total,
                 'seed' => $seed,
             ];
-        });
+        }));
     }
 
     /**
@@ -95,7 +97,7 @@ class DrawService
      */
     public function generateFixtures(Event $event): array
     {
-        return DB::transaction(function () use ($event) {
+        return $this->afterPublicChange($event, fn () => DB::transaction(function () use ($event) {
             $event = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
             $pools = $event->pools()->orderBy('sort_order')->get();
 
@@ -132,7 +134,7 @@ class DrawService
                 'pools' => $pools->count(),
                 'fixtures' => $fixturesCreated,
             ];
-        });
+        }));
     }
 
     /**
@@ -140,13 +142,13 @@ class DrawService
      */
     public function resetDraw(Event $event): void
     {
-        DB::transaction(function () use ($event) {
+        $this->afterPublicChange($event, fn () => DB::transaction(function () use ($event) {
             $event = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
             $this->recordSnapshot($event, 'before_reset');
             Fixture::where('event_id', $event->id)->forceDelete();
             EventParticipant::where('event_id', $event->id)->update(['pool_id' => null]);
             Pool::where('event_id', $event->id)->delete();
-        });
+        }));
     }
 
     /**
@@ -183,6 +185,7 @@ class DrawService
             return 0;
         }
 
+        Fixture::parkTrashed($event->id);
         $existingCount = Fixture::where('event_id', $event->id)->max('match_number') ?? 0;
         $orgId = $event->organization_id ?? Auth::user()->organization_id;
         $fixtures = [];
@@ -248,6 +251,7 @@ class DrawService
     public function renumberEventFixtures(Event $event): int
     {
         $stageOrder = ['group' => 1, 'semi_final' => 2, 'bronze' => 3, 'final' => 4];
+        Fixture::parkTrashed($event->id);
 
         $table = (new Fixture)->getTable();
         $fixtures = Fixture::where($table.'.event_id', $event->id)
@@ -292,19 +296,65 @@ class DrawService
      */
     public function resequenceFixtures(Event $event): int
     {
-        return DB::transaction(function () use ($event) {
+        return $this->afterPublicChange($event, fn () => DB::transaction(function () use ($event) {
             $event = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
             if (Fixture::where('event_id', $event->id)->whereIn('status', ['in_progress', 'completed'])->exists()) {
                 throw new \InvalidArgumentException('Cannot renumber fixtures after a match has started.');
             }
 
-            $renumbered = $this->renumberEventFixtures($event);
+            $codeClashes = MatchCode::duplicates($event);
+            $renumbered = $this->withFriendlyUniqueErrors(fn () => $this->renumberEventFixtures($event));
+            $this->assertNoNewCodeClashes($event, $codeClashes);
             if ($renumbered > 0) {
                 $this->recordSnapshot($event, 'fixtures_renumbered');
             }
 
             return $renumbered;
-        });
+        }));
+    }
+
+    /** Reorder an event's fixtures and assign consecutive match numbers. */
+    public function reorderFixtures(Event $event, array $orderedIds): int
+    {
+        return $this->afterPublicChange($event, fn () => DB::transaction(function () use ($event, $orderedIds) {
+            $event = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
+            if (Fixture::where('event_id', $event->id)->whereIn('status', ['in_progress', 'completed'])->exists()) {
+                throw new \InvalidArgumentException('Cannot reorder fixtures after a match has started.');
+            }
+
+            $fixtures = Fixture::where('event_id', $event->id)->lockForUpdate()->get(['id', 'match_number']);
+            $orderedIds = array_values($orderedIds);
+            $fixtureIds = $fixtures->pluck('id')->all();
+            if (count($orderedIds) !== count(array_unique($orderedIds))
+                || count($orderedIds) !== count($fixtureIds)
+                || array_diff($orderedIds, $fixtureIds) !== []) {
+                throw new \InvalidArgumentException('The fixture list changed. Reload the page and try again.');
+            }
+
+            if ($orderedIds === []) {
+                return 0;
+            }
+
+            $this->recordSnapshot($event, 'before_fixtures_reordered');
+            $codeClashes = MatchCode::duplicates($event);
+
+            $this->withFriendlyUniqueErrors(function () use ($event, $orderedIds) {
+                Fixture::parkTrashed($event->id);
+
+                Fixture::where('event_id', $event->id)
+                    ->whereIn('id', $orderedIds)
+                    ->update(['match_number' => DB::raw('match_number + 1000000000')]);
+
+                foreach ($orderedIds as $index => $id) {
+                    Fixture::where('event_id', $event->id)->whereKey($id)->update(['match_number' => $index + 1]);
+                }
+            });
+            $this->assertNoNewCodeClashes($event, $codeClashes);
+
+            $this->recordSnapshot($event, 'fixtures_reordered');
+
+            return count($orderedIds);
+        }));
     }
 
     /**
@@ -316,7 +366,7 @@ class DrawService
      */
     public function moveParticipantToPool(Event $event, string $eventParticipantId, string $targetPoolId, ?int $seedNumber = null): bool
     {
-        return DB::transaction(function () use ($event, $eventParticipantId, $targetPoolId, $seedNumber) {
+        return $this->afterPublicChange($event, fn () => DB::transaction(function () use ($event, $eventParticipantId, $targetPoolId, $seedNumber) {
             $event = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
             if (Fixture::where('event_id', $event->id)->whereIn('status', ['in_progress', 'completed'])->exists()) {
                 throw new \InvalidArgumentException('Cannot modify pools after a match has started.');
@@ -376,7 +426,7 @@ class DrawService
             $this->recordSnapshot($event, 'participant_moved');
 
             return $hadFixtures;
-        });
+        }));
     }
 
     /**
@@ -390,7 +440,7 @@ class DrawService
      */
     public function reorderPool(Event $event, Pool $pool, array $orderedIds): void
     {
-        DB::transaction(function () use ($event, $pool, $orderedIds) {
+        $this->afterPublicChange($event, fn () => DB::transaction(function () use ($event, $pool, $orderedIds) {
             $event = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
             if (Fixture::where('event_id', $event->id)->exists()) {
                 throw new \InvalidArgumentException('Group order can only be changed before fixtures are created. Reset fixtures first.');
@@ -417,7 +467,7 @@ class DrawService
             }
 
             $this->recordSnapshot($event, 'pool_reordered');
-        });
+        }));
     }
 
     public function rollback(Event $event, DrawVersion $version): void
@@ -430,9 +480,10 @@ class DrawService
             throw new \InvalidArgumentException('Cannot roll back the draw after a match has started.');
         }
 
-        DB::transaction(function () use ($event, $version) {
+        $this->afterPublicChange($event, fn () => DB::transaction(function () use ($event, $version) {
             $this->recordSnapshot($event, 'before_rollback');
             Fixture::where('event_id', $event->id)->forceDelete();
+            Fixture::parkTrashed($event->id);
             EventParticipant::where('event_id', $event->id)->update(['pool_id' => null]);
             Pool::where('event_id', $event->id)->delete();
 
@@ -459,6 +510,7 @@ class DrawService
                     'stage' => $fixture['stage'],
                     'round' => $fixture['round'],
                     'match_number' => $fixture['match_number'],
+                    'match_code' => $fixture['match_code'] ?? null,
                     'home_participant_id' => $fixture['home_participant_id'],
                     'away_participant_id' => $fixture['away_participant_id'],
                     'venue' => $fixture['venue'],
@@ -469,7 +521,58 @@ class DrawService
             }
 
             $this->recordSnapshot($event, 'rollback', $version->seed);
-        });
+        }));
+    }
+
+    /**
+     * Renumbering keeps custom match codes, so a shifted default code may
+     * now equal a kept custom code. Reject orders that create a new clash
+     * (existing clashes never block a reorder).
+     *
+     * @param  array<int, string>  $before
+     */
+    private function assertNoNewCodeClashes(Event $event, array $before): void
+    {
+        $new = array_values(array_diff(MatchCode::duplicates($event), $before));
+        if ($new !== []) {
+            throw new \InvalidArgumentException('This order would give two matches the same code ('
+                .mb_strtoupper(implode(', ', $new)).'). Change the custom match code first.');
+        }
+    }
+
+    /**
+     * @template T
+     *
+     * @param  callable(): T  $write
+     * @return T
+     */
+    private function withFriendlyUniqueErrors(callable $write): mixed
+    {
+        try {
+            return $write();
+        } catch (UniqueConstraintViolationException) {
+            throw new \InvalidArgumentException('The match order could not be saved because a match number or code is already in use. Reload the page and try again.');
+        }
+    }
+
+    /**
+     * Run a write that changes public fixtures/pools, then drop the cached
+     * public pages so the new order or draw is visible immediately.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $write
+     * @return T
+     */
+    private function afterPublicChange(Event $event, callable $write): mixed
+    {
+        $result = $write();
+
+        if ($event->organization_id) {
+            app(PublicPortalService::class)->forgetForOrganization($event->organization_id);
+        }
+
+        return $result;
     }
 
     private function recordSnapshot(Event $event, string $action, ?string $seed = null): DrawVersion
@@ -485,7 +588,7 @@ class DrawService
 
         $fixtures = Fixture::where('event_id', $event->id)->orderBy('match_number')->get()
             ->map(fn (Fixture $fixture) => $fixture->only([
-                'pool_id', 'stage', 'round', 'match_number', 'home_participant_id',
+                'pool_id', 'stage', 'round', 'match_number', 'match_code', 'home_participant_id',
                 'away_participant_id', 'venue', 'scheduled_at', 'status', 'notes',
             ]))->all();
 

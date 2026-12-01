@@ -232,6 +232,7 @@ export interface Fixture {
     stage: 'semi_final' | 'bronze' | 'final' | null;
     round: number | null;
     match_number: number;
+    match_code?: string | null;
     home_participant_id: string | null;
     away_participant_id: string | null;
     venue: string | null;

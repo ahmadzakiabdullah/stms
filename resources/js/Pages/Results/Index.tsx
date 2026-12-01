@@ -39,7 +39,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { CalendarDays, CheckCircle2, CheckCheck, LockKeyhole, Minus, Pencil, Plus, Printer, Save, Search, Swords, Trash2, Trophy, UnlockKeyhole } from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { matchNumberLabel } from '@/lib/matchNumber';
+import { matchLabel as matchCodeLabel } from '@/lib/matchNumber';
 import { useI18n } from '@/lib/i18n';
 import type { Result, Fixture, Participant, Event, Paginated } from '@/types';
 
@@ -126,7 +126,7 @@ const matchDetail = (match?: MatchOption) => {
 
 const matchLabel = (match?: MatchOption) => {
     if (!match) return '';
-    return `#${matchNumberLabel(match.match_number, match.event?.name)} · ${participantName(match.home_participant)} vs ${participantName(match.away_participant)}`;
+    return `#${matchCodeLabel(match)} · ${participantName(match.home_participant)} vs ${participantName(match.away_participant)}`;
 };
 
 function StatCard({ label, value, tone }: { label: string; value: number; tone?: 'default' | 'emerald' | 'destructive' }) {
@@ -238,7 +238,7 @@ function ResultRowView({ result, onEdit, onDelete, canManage = true, onApprove, 
 
     return (
         <TableRow key={result.id}>
-            <TableCell className="w-14 font-medium text-muted-foreground">#{matchNumberLabel(result.match?.match_number, result.match?.event?.name)}</TableCell>
+            <TableCell className="w-14 font-medium text-muted-foreground">#{matchCodeLabel(result.match)}</TableCell>
             <TableCell>
                 <div className="flex min-w-[260px] items-center gap-2">
                     <span className="max-w-[110px] truncate font-medium text-right" title={participantFullName(result.match?.home_participant)}>{participantName(result.match?.home_participant)}</span>
@@ -365,7 +365,7 @@ export default function ResultsIndex({ results: resultsProp, matches: matchesPro
 
             const haystack = [
                 String(result.match?.match_number ?? ''),
-                matchNumberLabel(result.match?.match_number, result.match?.event?.name),
+                matchCodeLabel(result.match),
                 result.match?.event?.name || '',
                 result.match?.pool?.name || '',
                 participantFullName(result.match?.home_participant),
@@ -934,7 +934,7 @@ export default function ResultsIndex({ results: resultsProp, matches: matchesPro
                                     {pendingMatches.map((match) => (
                                         <div key={match.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2">
                                             <div className="flex min-w-0 items-center gap-3">
-                                                <span className="w-14 shrink-0 text-sm font-semibold text-muted-foreground">#{matchNumberLabel(match.match_number, match.event?.name)}</span>
+                                                <span className="w-14 shrink-0 text-sm font-semibold text-muted-foreground">#{matchCodeLabel(match)}</span>
                                                 <span className="max-w-[110px] truncate text-sm font-medium" title={participantFullName(match.home_participant)}>{participantName(match.home_participant)}</span>
                                                 <TeamMark participant={match.home_participant} size="lg" />
                                                 <span className="text-xs font-bold text-muted-foreground">{t('VS')}</span>
@@ -1004,7 +1004,7 @@ export default function ResultsIndex({ results: resultsProp, matches: matchesPro
                 open={!!deleteResult}
                 onOpenChange={(isOpen) => !isOpen && setDeleteResult(null)}
                 title={t('Delete Result?')}
-                description={<>Result for Match #{matchNumberLabel(deleteResult?.match?.match_number, deleteResult?.match?.event?.name)} will be removed. This action cannot be undone.</>}
+                description={<>Result for Match #{matchCodeLabel(deleteResult?.match)} will be removed. This action cannot be undone.</>}
                 confirmLabel="Yes, Delete"
                 cancelLabel="Cancel"
                 destructive

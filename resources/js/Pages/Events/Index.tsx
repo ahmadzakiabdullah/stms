@@ -330,7 +330,7 @@ const formatForDateInput = (dateStr: string | null | undefined) => {
                             </Button>
                         </DialogTrigger>
                         )}
-                        <DialogContent className="max-w-lg">
+                        <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
                             <form onSubmit={handleSubmit(onSubmit)}>
                                 <DialogHeader>
                                     <DialogTitle>{editingEvent ? t('Edit Event') : t('Create New Event')}</DialogTitle>

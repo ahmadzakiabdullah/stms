@@ -118,7 +118,9 @@ export default function SchedulePage({ app_name, competition, upcoming = [], com
                 (m.away?.name || '').toLowerCase().includes(query) ||
                 (m.event || '').toLowerCase().includes(query) ||
                 (m.venue || '').toLowerCase().includes(query) ||
-                String(m.match_number).includes(query)
+                String(m.match_number).includes(query) ||
+                (m.match_code || '').toLowerCase().includes(query) ||
+                (m.display_code || '').toLowerCase().includes(query)
             );
         }
 

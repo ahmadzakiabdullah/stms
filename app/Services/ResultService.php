@@ -103,6 +103,14 @@ class ResultService
                 throw ValidationException::withMessages(['correction_reason' => 'A correction reason is required when updating an approved result.']);
             }
             $data['organization_id'] = $organization->id;
+            // A result never moves to another match: authorization was done
+            // against the current match's sport.
+            if (array_key_exists('match_id', $data) && $data['match_id'] !== $result->match_id) {
+                throw ValidationException::withMessages([
+                    'match_id' => ['The match of an existing result cannot be changed.'],
+                ]);
+            }
+            unset($data['match_id']);
             $this->ensureRelationsBelongToOrganization($data, $organization->id, $result);
             $this->validateScoringProfile($data, $result);
             $scoringEvents = $data['scoring_events'] ?? null;

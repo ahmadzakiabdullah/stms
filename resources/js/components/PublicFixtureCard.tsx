@@ -1,6 +1,7 @@
 import ParticipantLogo, { type ParticipantLogoSource } from '@/components/ParticipantLogo';
 import PublicMatchStatus from '@/components/PublicMatchStatus';
 import { useI18n } from '@/lib/i18n';
+import { matchNumberLabelFromParts } from '@/lib/matchNumber';
 import { CalendarDays, MapPin } from 'lucide-react';
 
 export type PublicFixtureCardMatch = {
@@ -12,6 +13,9 @@ export type PublicFixtureCardMatch = {
     round?: number | string | null;
     group?: string | null;
     match_number?: number | null;
+    match_code?: string | null;
+    /** Server-computed effective code (custom or sport + category default). */
+    display_code?: string | null;
     scheduled_at: string | null;
     venue: string | null;
     status: string;
@@ -41,7 +45,7 @@ export default function PublicFixtureCard({ match, mode }: Props) {
     const parts = dateParts(match.scheduled_at, locale);
     const category = match.category || match.group || match.stage;
     const score = `${match.score_home ?? '—'} – ${match.score_away ?? '—'}`;
-    const matchLabel = match.match_number ? `${t('Match')} ${match.match_number}` : t('Match');
+    const matchLabel = match.display_code || match.match_code || (match.match_number ? matchNumberLabelFromParts(match.match_number, match.sport, match.category, match.event) : t('Match'));
     const secondary = match.group || (isResult ? t('Final') : t('To be determined'));
     const scorers = match.scoring_events || [];
     const scorerLabel = (event: (typeof scorers)[number]) => `${event.name || t('Unknown')}${event.minute != null ? ` ${event.minute}'` : ''}`;

@@ -14,6 +14,7 @@ use App\Models\Setting;
 use App\Models\Sport;
 use App\Models\SportDocument;
 use App\Models\SquadMember;
+use App\Support\MatchCode;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Cache;
 
@@ -36,7 +37,7 @@ class PublicPortalService
             return $this->emptyData();
         }
 
-        $cacheKey = 'public-portal:v17:'.$session->id.':'.($limit ?? 'all');
+        $cacheKey = 'public-portal:v18:'.$session->id.':'.($limit ?? 'all');
 
         return Cache::flexible($cacheKey, [120, 600], function () use ($session, $limit): array {
             return $this->buildData($session, $limit);
@@ -98,6 +99,7 @@ class PublicPortalService
                 Cache::forget('public-portal:v15:'.$sessionId.':'.$limit);
                 Cache::forget('public-portal:v16:'.$sessionId.':'.$limit);
                 Cache::forget('public-portal:v17:'.$sessionId.':'.$limit);
+                Cache::forget('public-portal:v18:'.$sessionId.':'.$limit);
             }
             Cache::forget('public-athletes:v1:'.$sessionId);
             Cache::forget('public-athletes:v2:'.$sessionId);
@@ -113,6 +115,7 @@ class PublicPortalService
                     ->each(function (string $slug) use ($sessionId): void {
                         Cache::forget('public-sport:v1:'.$sessionId.':'.$slug);
                         Cache::forget('public-sport:v2:'.$sessionId.':'.$slug);
+                        Cache::forget('public-sport:v3:'.$sessionId.':'.$slug);
                     });
             }
 
@@ -1015,7 +1018,7 @@ class PublicPortalService
         }
 
         return Cache::flexible(
-            'public-sport:v2:'.$session->id.':'.$sportSlug,
+            'public-sport:v3:'.$session->id.':'.$sportSlug,
             [60, 300],
             fn (): ?array => $this->buildSportPage($session, $sportSlug),
         );
@@ -1360,7 +1363,9 @@ class PublicPortalService
 
         return ['id' => $fixture->id, 'sport' => $fixture->event?->sport?->name, 'event' => $fixture->event?->name,
             'category' => $fixture->event?->sportCategory?->name, 'stage' => $fixture->stage, 'round' => $fixture->round, 'group' => $fixture->pool?->name,
-            'match_number' => $fixture->match_number, 'scheduled_at' => $fixture->scheduled_at?->toIso8601String(),
+            'match_number' => $fixture->match_number, 'match_code' => $fixture->match_code,
+            'display_code' => MatchCode::effective($fixture->match_code, $fixture->match_number, $fixture->event?->sport?->name, $fixture->event?->sportCategory?->name, $fixture->event?->name),
+            'scheduled_at' => $fixture->scheduled_at?->toIso8601String(),
             'venue' => $fixture->venue ?: ($eventVenues[0] ?? null), 'status' => $fixture->status, 'home' => $participant($fixture->homeParticipant),
             'away' => $participant($fixture->awayParticipant), 'score_home' => $fixture->result?->score_home, 'score_away' => $fixture->result?->score_away,
             'scoring_events' => $scorers];
