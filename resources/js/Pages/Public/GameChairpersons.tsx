@@ -70,7 +70,7 @@ export default function PublicGameChairpersons({ app_name, competition, sports_c
                         {visibleGames.map((game) => (
                             <article key={game.bil} className="public-card p-6 sm:p-8">
                                 <div className="relative z-10 flex items-center justify-between gap-4">
-                                    <span className="relative flex size-14 items-center justify-center rounded-2xl bg-[var(--public-primary-soft)]" aria-label={sportDisplayName(game.event)}>
+                                    <span className="relative flex size-14 items-center justify-center rounded-2xl bg-[var(--public-primary-soft)]">
                                         <SafeImage
                                             src={sportMascot(game.event, sports_catalog)}
                                             alt={`${sportDisplayName(game.event)} mascot`}

@@ -147,7 +147,7 @@ function StandingsTable({ standings, hasMedals, t, locale }: { standings: Standi
 }
 
 function RankBadge({ rank }: { rank: number | null }) {
-    if (rank === null) return <span className="text-[var(--public-dark-faint)]" aria-label="—">–</span>;
+    if (rank === null) return <span className="text-[var(--public-dark-faint)]">–</span>;
     const tone = rank === 1 ? 'bg-amber-400 text-[var(--public-dark)]' : rank === 2 ? 'bg-slate-300 text-[var(--public-dark)]' : rank === 3 ? 'bg-orange-400 text-[var(--public-dark)]' : 'bg-[var(--public-dark-soft)] text-[var(--public-text)]';
     return <span className={`inline-flex size-8 items-center justify-center rounded-lg text-sm font-black tabular-nums ${tone}`}>{rank}</span>;
 }
