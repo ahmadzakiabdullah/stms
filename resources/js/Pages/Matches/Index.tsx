@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { BarChart3, CalendarDays, Eye, Pencil, Plus, RefreshCw, Save, Search, Swords, Trash2, Trophy, Users, X } from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import Pagination from '@/components/Pagination';
@@ -418,6 +418,9 @@ export default function MatchesIndex({ events, drawnEventIds, selectedEventId, p
     // The code is only sent when the organizer typed in the field; otherwise
     // the server keeps the existing custom code or the generated default.
     const [codeEdited, setCodeEdited] = useState(false);
+    // Server-side rejections (e.g. a schedule clash) arrive as a flash message; show it inside the dialog.
+    const [serverError, setServerError] = useState<string | null>(null);
+    const flashError = (usePage().props as { flash?: { error?: string | null } }).flash?.error ?? null;
     const [deleteMatch, setDeleteMatch] = useState<MatchRow | null>(null);
     const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
     const fixtures = useMemo(() => (Array.isArray(allFixtures) ? allFixtures : (allFixtures?.data ?? [])), [allFixtures]);
@@ -535,6 +538,7 @@ export default function MatchesIndex({ events, drawnEventIds, selectedEventId, p
             status: 'scheduled',
             notes: '',
         });
+        setServerError(null);
         setDialogOpen(true);
     };
 
@@ -555,10 +559,16 @@ export default function MatchesIndex({ events, drawnEventIds, selectedEventId, p
             status: match.status,
             notes: match.notes || '',
         });
+        setServerError(null);
         setDialogOpen(true);
     };
 
+    useEffect(() => {
+        if (dialogOpen && flashError) setServerError(flashError);
+    }, [dialogOpen, flashError]);
+
     const closeDialog = () => {
+        setServerError(null);
         setDialogOpen(false);
         setEditingMatch(null);
         clearErrors();
@@ -567,6 +577,7 @@ export default function MatchesIndex({ events, drawnEventIds, selectedEventId, p
 
     const submitMatch = (event: FormEvent) => {
         event.preventDefault();
+        setServerError(null);
         const options = { preserveScroll: true, onSuccess: closeDialog };
         if (editingMatch) {
             put(route('matches.update', editingMatch.id), options);
@@ -1023,11 +1034,20 @@ export default function MatchesIndex({ events, drawnEventIds, selectedEventId, p
                                 const start = formEvent?.start_date ? `${toDateInput(formEvent.start_date)}T00:00` : undefined;
                                 const end = formEvent?.end_date ? `${toDateInput(formEvent.end_date)}T23:59` : undefined;
 
-                                return <Input id="scheduled_at" type="datetime-local" value={data.scheduled_at} min={start} max={end} onChange={(event) => setData('scheduled_at', event.target.value)} />;
-                            })()}</div>
+                                return <Input id="scheduled_at" type="datetime-local" value={data.scheduled_at} min={start} max={end} onChange={(event) => setData('scheduled_at', event.target.value)} aria-invalid={errors.scheduled_at ? true : undefined} />;
+                            })()}{errors.scheduled_at && <p className="text-sm text-destructive">{errors.scheduled_at}</p>}</div>
                             <div className="grid gap-2"><Label htmlFor="status">{t('Status')}</Label><Select value={data.status} onValueChange={(v) => setData('status', v as Fixture['status'])}><SelectTrigger id="status" className="h-9 min-w-0 text-sm"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="scheduled">{t('Scheduled')}</SelectItem><SelectItem value="in_progress">{t('In Progress')}</SelectItem><SelectItem value="completed">{t('Completed')}</SelectItem><SelectItem value="cancelled">{t('Cancelled')}</SelectItem></SelectContent></Select></div>
                             <div className="grid gap-2"><Label htmlFor="notes">{t('Notes')}</Label><Input id="notes" value={data.notes} onChange={(event) => setData('notes', event.target.value)} /></div>
                         </div>
+                        {(() => {
+                            const messages = Array.from(new Set([serverError, ...Object.values(errors)].filter((message): message is string => Boolean(message))));
+                            return messages.length > 0 ? (
+                                <div role="alert" className="mt-4 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
+                                    <p className="font-semibold">{t('The match was not saved')}</p>
+                                    <ul className="mt-1 list-disc space-y-1 pl-5">{messages.map((message) => <li key={message}>{message}</li>)}</ul>
+                                </div>
+                            ) : null;
+                        })()}
                         <DialogFooter><Button type="button" variant="outline" onClick={closeDialog}>{t('Cancel')}</Button><Button type="submit" disabled={processing}><Save className="mr-2 size-4" />{editingMatch ? t('Update Match') : t('Save')}</Button></DialogFooter>
                     </form>
                 </DialogContent>
