@@ -45,6 +45,29 @@ class ExampleTest extends TestCase
                 ->where('settings.logo_url', '/storage/settings/logo.svg'));
     }
 
+    public function test_guests_only_receive_public_settings(): void
+    {
+        $organization = Organization::factory()->create(['is_active' => true]);
+        config(['app.public_org_slug' => $organization->slug]);
+        foreach ([
+            'logo_url' => '/storage/settings/logo.svg',
+            'public_theme_primary' => '#3515B8',
+            'secretariat_email' => 'saf@example.test',
+            'internal_api_token' => 'do-not-leak',
+        ] as $key => $value) {
+            Setting::create(['organization_id' => $organization->id, 'key' => $key, 'value' => $value]);
+        }
+
+        $this->get('/')
+            ->assertOk()
+            ->assertDontSee('do-not-leak')
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('settings.logo_url', '/storage/settings/logo.svg')
+                ->where('settings.public_theme_primary', '#3515B8')
+                ->where('settings.secretariat_email', 'saf@example.test')
+                ->missing('settings.internal_api_token'));
+    }
+
     public function test_guest_favicon_is_selected_from_the_configured_public_organization_only(): void
     {
         $publicOrganization = Organization::factory()->create(['slug' => 'public-org', 'is_active' => true]);

@@ -32,9 +32,16 @@ use App\Http\Controllers\SportDocumentController;
 use App\Http\Controllers\TeamRegistrationFormController;
 use App\Http\Controllers\TournamentController;
 use App\Http\Controllers\UserController;
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\HealthEndpointToken;
+use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
+use Illuminate\Cookie\Middleware\EncryptCookies;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Http\Request;
+use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
+use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 Route::get('/health', HealthCheckController::class)
     ->middleware(HealthEndpointToken::class);
@@ -42,11 +49,24 @@ Route::get('/health', HealthCheckController::class)
 // IIS cannot create Laravel's public/storage junction in this deployment.
 // Serve only files from the configured public disk, while keeping legacy
 // /storage URLs functional.
+// Public files are cacheable (Cache-Control: public), so they must never carry
+// session or XSRF cookies that a shared cache could hand to other visitors.
+$statelessPublicFile = [
+    EncryptCookies::class,
+    AddQueuedCookiesToResponse::class,
+    StartSession::class,
+    ShareErrorsFromSession::class,
+    PreventRequestForgery::class,
+    ValidateCsrfToken::class,
+    HandleInertiaRequests::class,
+];
 Route::get('/storage/{path}', PublicStorageController::class)
     ->where('path', '.*')
+    ->withoutMiddleware($statelessPublicFile)
     ->name('public-storage.show');
 Route::get('/public-files/{path}', PublicStorageController::class)
     ->where('path', '.*')
+    ->withoutMiddleware($statelessPublicFile)
     ->name('public-files.show');
 
 // Some IIS deployments send a non-GET method when resolving the application
@@ -98,6 +118,7 @@ Route::redirect('/portal', '/', 301);
 // Keep /portal/storage serving files directly for legacy URLs and IIS compatibility.
 Route::get('/portal/storage/{path}', PublicStorageController::class)
     ->where('path', '.*')
+    ->withoutMiddleware($statelessPublicFile)
     ->name('legacy-public-storage.show');
 
 Route::get('/dashboard', [DashboardController::class, 'index'])

@@ -12,6 +12,8 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -86,13 +88,18 @@ class FacultyDashboardController extends Controller
             ->with('success', 'Squad member added.');
     }
 
-    public function destroySquad(SquadMember $squadMember): RedirectResponse
+    public function destroySquad(SquadMember $squadMember, RegistrationWindowService $registrationWindow): RedirectResponse
     {
         $this->authorizeFacultyRepresentative();
 
-        $squadMember->load('eventParticipant');
-        if ($squadMember->eventParticipant->participant_id !== Auth::user()->participant_id) {
+        $squadMember->load('eventParticipant.event');
+        if ($squadMember->eventParticipant?->participant_id !== Auth::user()->participant_id) {
             abort(403, 'Unauthorized action.');
+        }
+
+        if (! $registrationWindow->isSquadRegistrationOpen($squadMember->eventParticipant)) {
+            return redirect()->route('faculty.registrations')
+                ->with('error', 'Officials and athlete registration is not currently open.');
         }
 
         $squadMember->delete();
@@ -126,10 +133,26 @@ class FacultyDashboardController extends Controller
                 ->with('error', 'Officials and athlete registration is not currently open.');
         }
 
+        // Persist the upload first and import from the stored copy: importing
+        // straight from the UploadedFile fails on the Windows/IIS host with
+        // "Path must not be empty" (empty temp path).
+        $upload = $request->file('file');
+        $extension = strtolower((string) $upload->getClientOriginalExtension());
+        if (! in_array($extension, ['xlsx', 'xls', 'csv'], true)) {
+            $extension = $upload->extension() === 'xls' ? 'xls' : ($upload->extension() === 'csv' ? 'csv' : 'xlsx');
+        }
+        $storedPath = null;
+
         try {
+            $storedPath = $upload->storeAs('imports/squad', Str::uuid()->toString().'.'.$extension, 'local');
+            if (! is_string($storedPath) || $storedPath === '') {
+                throw new \RuntimeException('The uploaded squad file could not be stored.');
+            }
+
             Excel::import(
                 new SquadMembersImport($ep, $ep->event?->organization_id ?? Auth::user()->organization_id),
-                $request->file('file')
+                $storedPath,
+                'local',
             );
 
             return redirect()->route('faculty.registrations')
@@ -138,10 +161,25 @@ class FacultyDashboardController extends Controller
             return redirect()->back()
                 ->withErrors($e->errors());
         } catch (\Throwable $e) {
-            Log::error('Squad import failed', ['error' => $e->getMessage()]);
+            Log::error('Squad import failed', [
+                'error' => $e->getMessage(),
+                'exception' => $e::class,
+                'user_id' => Auth::id(),
+                'event_participant_id' => $ep->id,
+                'original_name' => $upload->getClientOriginalName(),
+                'stored_path' => $storedPath,
+            ]);
 
             return redirect()->route('faculty.registrations')
-                ->with('error', 'Failed to import file: '.$e->getMessage());
+                ->with('error', 'Failed to import the squad file. Please check the file uses the template format and try again.');
+        } finally {
+            if (is_string($storedPath) && $storedPath !== '') {
+                try {
+                    Storage::disk('local')->delete($storedPath);
+                } catch (\Throwable) {
+                    // Best-effort cleanup of the temporary import copy.
+                }
+            }
         }
     }
 

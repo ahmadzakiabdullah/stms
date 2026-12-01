@@ -33,6 +33,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ParticipantController extends Controller
 {
+    private const REUSABLE_LOGO_PATTERN = '/^logos\/[A-Za-z0-9_\-\/]+\.(png|jpe?g|webp|gif|svg)$/i';
+
     public function index(Request $request): Response
     {
         Gate::authorize('viewAny', Participant::class);
@@ -65,8 +67,14 @@ class ParticipantController extends Controller
         $response = Inertia::render('Participants/Index', [
             'participants' => $participants,
             'sessions' => Session::query()->orderBy('name')->get(['id', 'name', 'slug']),
-            'availableLogos' => collect(Storage::disk('public')->files('logos'))
-                ->filter(fn (string $path) => preg_match('/\.(png|jpe?g|gif|webp|svg)$/i', $path) === 1)
+            // Only logos already used by this organization's participants can be
+            // reused (UpdateParticipantRequest enforces the same rule).
+            'availableLogos' => Participant::query()
+                ->get(['logo_path', 'inverse_logo_path'])
+                ->flatMap(fn (Participant $item) => [$item->logo_path, $item->inverse_logo_path])
+                ->filter(fn ($path) => is_string($path) && preg_match(self::REUSABLE_LOGO_PATTERN, $path) === 1)
+                ->unique()
+                ->filter(fn (string $path) => Storage::disk('public')->exists($path))
                 ->map(fn (string $path) => ['path' => $path, 'url' => Storage::disk('public')->url($path)])
                 ->values()
                 ->all(),
@@ -161,10 +169,33 @@ class ParticipantController extends Controller
             throw $exception;
         }
 
-        Storage::disk('public')->delete(array_values(array_unique($pathsToDelete)));
+        $this->deleteUnreferencedLogos($pathsToDelete);
 
         return redirect()->route('participants.index')
             ->with('success', 'Participant updated successfully.');
+    }
+
+    /**
+     * Remove replaced logo files, but only those inside logos/ that no
+     * participant (in any organization, including soft-deleted ones) still uses.
+     *
+     * @param  array<int, string>  $paths
+     */
+    private function deleteUnreferencedLogos(array $paths): void
+    {
+        foreach (array_values(array_unique($paths)) as $path) {
+            if (! is_string($path) || preg_match(self::REUSABLE_LOGO_PATTERN, $path) !== 1) {
+                continue;
+            }
+
+            $stillReferenced = Participant::withoutGlobalScopes()
+                ->where(fn ($query) => $query->where('logo_path', $path)->orWhere('inverse_logo_path', $path))
+                ->exists();
+
+            if (! $stillReferenced) {
+                Storage::disk('public')->delete($path);
+            }
+        }
     }
 
     public function destroy(Participant $participant, DeleteParticipant $action): RedirectResponse

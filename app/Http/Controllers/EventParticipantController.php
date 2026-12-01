@@ -171,7 +171,7 @@ class EventParticipantController extends Controller
         foreach ($ids as $id) {
             $eventParticipant = EventParticipant::find($id);
 
-            if (! $eventParticipant || ! Gate::allows('update', $eventParticipant)) {
+            if (! $eventParticipant || ! Gate::allows('decideStatus', $eventParticipant)) {
                 continue;
             }
 

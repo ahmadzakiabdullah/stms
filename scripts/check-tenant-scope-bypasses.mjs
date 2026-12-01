@@ -6,6 +6,13 @@ const allowedFiles = new Set([
     // System-wide daily metrics snapshot; intentionally iterates every tenant's sessions/tournaments.
     'app/Console/Commands/CaptureDashboardMetrics.php',
     'app/Console/Commands/CreateSuperAdmin.php',
+    // Operator CLI: looks up one event by slug regardless of the (absent) tenant context.
+    'app/Console/Commands/RenumberEventFixtures.php',
+    // Logo files are shared on the public disk: only an exists() check across tenants,
+    // so a file still used by another organization is never deleted.
+    'app/Http/Controllers/ParticipantController.php',
+    // Includes trashed participants but filters organization_id explicitly.
+    'app/Http/Requests/Participant/UpdateParticipantRequest.php',
     'app/Models/Concerns/BelongsToOrganization.php',
     'app/Services/DuplicateSportCategoryCleanupService.php',
     'app/Services/ParticipantService.php',

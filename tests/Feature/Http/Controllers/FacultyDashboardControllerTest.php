@@ -248,7 +248,7 @@ class FacultyDashboardControllerTest extends TestCase
         ]);
 
         $response->assertRedirect(route('faculty.registrations'));
-        $response->assertSessionHas('error', 'Failed to import file: Mocked Excel error');
+        $response->assertSessionHas('error', 'Failed to import the squad file. Please check the file uses the template format and try again.');
     }
 
     private function createFacultyUser(Organization $org): User

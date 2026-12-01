@@ -57,7 +57,14 @@ class DeanVerificationController extends Controller
     {
         Gate::authorize('verify-registration', $eventParticipant);
 
-        $eventParticipant->update(['status' => 'confirmed']);
+        // Deans verify pending entries only (the dashboard lists pending ones);
+        // organizer decisions such as rejection or disqualification stand.
+        if ($eventParticipant->status !== EventParticipant::STATUS_PENDING
+            || ! $eventParticipant->canTransitionTo(EventParticipant::STATUS_CONFIRMED)) {
+            return $this->invalidTransition($eventParticipant, EventParticipant::STATUS_CONFIRMED);
+        }
+
+        $eventParticipant->update(['status' => EventParticipant::STATUS_CONFIRMED]);
 
         if ($eventParticipant->participant?->users) {
             foreach ($eventParticipant->participant->users as $user) {
@@ -79,6 +86,9 @@ class DeanVerificationController extends Controller
 
         foreach ($registrations as $registration) {
             Gate::authorize('verify-registration', $registration);
+            if (! $registration->canTransitionTo(EventParticipant::STATUS_CONFIRMED)) {
+                continue;
+            }
             $registration->update(['status' => EventParticipant::STATUS_CONFIRMED]);
         }
 
@@ -90,7 +100,12 @@ class DeanVerificationController extends Controller
     {
         Gate::authorize('verify-registration', $eventParticipant);
 
-        $eventParticipant->update(['status' => 'rejected']);
+        if ($eventParticipant->status !== EventParticipant::STATUS_PENDING
+            || ! $eventParticipant->canTransitionTo(EventParticipant::STATUS_REJECTED)) {
+            return $this->invalidTransition($eventParticipant, EventParticipant::STATUS_REJECTED);
+        }
+
+        $eventParticipant->update(['status' => EventParticipant::STATUS_REJECTED]);
 
         if ($eventParticipant->participant?->users) {
             foreach ($eventParticipant->participant->users as $user) {
@@ -100,5 +115,11 @@ class DeanVerificationController extends Controller
 
         return redirect()->route('dean.dashboard')
             ->with('success', 'Registration rejected.');
+    }
+
+    private function invalidTransition(EventParticipant $eventParticipant, string $status): RedirectResponse
+    {
+        return redirect()->route('dean.dashboard')
+            ->with('error', "Cannot change registration status from '{$eventParticipant->status}' to '{$status}'.");
     }
 }
