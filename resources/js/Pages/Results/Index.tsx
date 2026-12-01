@@ -306,7 +306,7 @@ export default function ResultsIndex({ results: resultsProp, matches: matchesPro
     const participants = useMemo(() => (Array.isArray(participantsProp) ? participantsProp : []), [participantsProp]);
     const events = useMemo(() => (Array.isArray(eventsProp) ? eventsProp : []), [eventsProp]);
 
-    const { register, handleSubmit, reset, watch, setValue, control, formState: { errors, isSubmitting } } = useForm<ResultForm>({
+    const { register, handleSubmit, reset, watch, setValue, control, formState: { errors, isSubmitting } } = useForm<z.input<typeof resultSchema>, unknown, ResultForm>({
         resolver: zodResolver(resultSchema),
         defaultValues: {
             match_id: '',

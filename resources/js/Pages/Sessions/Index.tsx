@@ -92,7 +92,7 @@ export default function SessionsIndex({ sessions: sessionsProp, organizations = 
     const deleteDocument = (document: SportDocument) => setDeleteDocumentTarget(document);
     const confirmDeleteDocument = () => { if (!deleteDocumentTarget) return; router.delete(route('sessions.documents.destroy', deleteDocumentTarget.id), { preserveScroll: true, onFinish: () => setDeleteDocumentTarget(null) }); };
 
-    const { control, register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm<SessionForm>({
+    const { control, register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm<z.input<typeof sessionSchema>, unknown, SessionForm>({
         resolver: zodResolver(sessionSchema),
         defaultValues: {
             organization_id: '',

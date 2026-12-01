@@ -109,7 +109,7 @@ export default function EventsIndex({ events: eventsProp, tournaments: tournamen
         router.get(route('events.index'), {}, { preserveState: true, preserveScroll: true, replace: true });
     };
 
-    const { register, handleSubmit, reset, watch, setValue, control, formState: { errors, isSubmitting } } = useForm<EventForm>({
+    const { register, handleSubmit, reset, watch, setValue, control, formState: { errors, isSubmitting } } = useForm<z.input<typeof eventSchema>, unknown, EventForm>({
         resolver: zodResolver(eventSchema),
         defaultValues: {
             tournament_id: '',
@@ -129,7 +129,7 @@ export default function EventsIndex({ events: eventsProp, tournaments: tournamen
         },
     });
 
-    const { fields: venueFields, append: appendVenue, remove: removeVenue } = useFieldArray<EventForm>({ control, name: 'venues' });
+    const { fields: venueFields, append: appendVenue, remove: removeVenue } = useFieldArray({ control, name: 'venues' });
 
     const selectedTournamentId = watch('tournament_id');
     const selectedSportId = watch('sport_id');

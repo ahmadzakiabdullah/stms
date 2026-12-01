@@ -89,7 +89,7 @@ function UserFormDialog({
 }) {
     const { t } = useI18n();
     const schema = editingUser ? editUserSchema : createUserSchema;
-    const { register, handleSubmit, reset, watch, setValue, control, formState: { errors, isSubmitting } } = useForm<CreateUserForm>({
+    const { register, handleSubmit, reset, watch, setValue, control, formState: { errors, isSubmitting } } = useForm<z.input<typeof createUserSchema>, unknown, CreateUserForm>({
         defaultValues: editingUser
             ? {
                   name: editingUser.name,
@@ -103,7 +103,9 @@ function UserFormDialog({
                   is_active: editingUser.is_active ?? true,
               }
             : { name: '', username: '', email: '', password: '', password_confirmation: '', roles: [], participant_id: '', sports: [], is_active: true },
-        resolver: zodResolver(schema),
+        // Create and edit schemas share the same fields; the edit schema only relaxes
+        // the password rules, so typing against the create schema is safe.
+        resolver: zodResolver(schema as typeof createUserSchema),
     });
 
     const selectedRoles = watch('roles');

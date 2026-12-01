@@ -79,7 +79,7 @@ export default function SportCategoriesIndex({ categories: categoriesProp, sport
     const slugify = (val: string) =>
         val.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-    const { register, control, handleSubmit, reset, watch, setValue, formState: { errors, isSubmitting } } = useForm<CategoryForm>({
+    const { register, control, handleSubmit, reset, watch, setValue, formState: { errors, isSubmitting } } = useForm<z.input<typeof categorySchema>, unknown, CategoryForm>({
         resolver: zodResolver(categorySchema),
         defaultValues: {
             sport_id: sports.length > 0 ? sports[0].id : '',

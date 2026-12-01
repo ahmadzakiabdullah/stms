@@ -113,7 +113,7 @@ export default function SportsIndex({ sports: sportsProp, sessions = [] }: Sport
     const slugify = (val: string) =>
         val.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-    const sportForm = useForm<SportForm>({
+    const sportForm = useForm<z.input<typeof sportSchema>, unknown, SportForm>({
         resolver: zodResolver(sportSchema),
         defaultValues: { name: '', name_ms: '', slug: '', icon: '', scoring_mode: 'none', score_unit: 'points', max_score: null, allow_draw: true, scoring_event_types: 'goal', is_active: true },
     });
@@ -212,7 +212,7 @@ export default function SportsIndex({ sports: sportsProp, sessions = [] }: Sport
     };
 
     // ── Category form ──
-    const catForm = useForm<CategoryForm>({
+    const catForm = useForm<z.input<typeof categorySchema>, unknown, CategoryForm>({
         resolver: zodResolver(categorySchema),
         defaultValues: {
             name: '',
