@@ -61,7 +61,7 @@ test('public home and contact pages support keyboard navigation and accessibilit
     expect(contactResponse?.status()).toBeLessThan(400);
     await expect(page.locator('main')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Coordinators & Game Chairpersons', exact: true })).toBeVisible();
-    await expect(page.getByText('Catur Campuran', { exact: true })).toBeVisible();
+    await expect(page.getByText('Catur Campuran', { exact: true }).filter({ visible: true }).first()).toBeVisible();
     await expectAccessible(page);
 });
 
@@ -79,7 +79,7 @@ test('all public routes pass serious axe checks and expose a keyboard focus targ
         if (path === '/') await expect(page.locator('[data-slot="button"]:visible').first()).toBeVisible();
         if (path === '/schedule') await expect(page.locator('[data-slot="input"]:visible, [data-slot="button"]:visible').first()).toBeVisible();
         if (path === '/athletes') await expect(page.locator('[data-slot="tabs-list"]')).toBeVisible();
-        if (path === '/sports') await expect(page.locator('[data-slot="input"]')).toBeVisible();
+        if (path === '/sports') await expect(page.getByRole('searchbox', { name: 'Search sport, category or venue' })).toBeVisible();
         if (path === '/faq') await expect(page.locator('[data-slot="accordion"]')).toBeVisible();
 
         await page.keyboard.press('Tab');
@@ -154,8 +154,8 @@ test('public pages avoid horizontal overflow and support locale switching', asyn
 });
 
 test('desktop and mobile public navigation stay in sync', async ({ page }) => {
-    const primaryLinks = ['Home', 'Schedule & Results', 'Athletes & Teams', 'Contact'];
-    const competitionLinks = ['Sports', 'Faculties', 'Venues'];
+    const primaryLinks = ['Home', 'Schedule & Results', 'Medals', 'Contact'];
+    const competitionLinks = ['Sports', 'Faculties', 'Venues', 'Athletes & Teams'];
     const informationLinks = ['General Information', 'Main Committee', 'Student Executive Committee', 'Game Chairpersons', 'Important Dates'];
 
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -187,7 +187,8 @@ test('desktop and mobile public navigation stay in sync', async ({ page }) => {
         .filter((anchor) => anchor.getAttribute('aria-label') !== 'Log in')
         .map((anchor) => anchor.textContent?.trim() ?? '')));
 
-    expect(mobileLinks).toEqual(['Home', ...informationLinks, ...competitionLinks, ...primaryLinks.slice(1)]);
+    // Mobile menu follows the header order: competition-day links, then the Competition and Information groups, then Contact.
+    expect(mobileLinks).toEqual(['Home', 'Schedule & Results', 'Medals', ...competitionLinks, ...informationLinks, 'Contact']);
     await expect(mobileNav.getByRole('heading', { name: 'Competition', exact: true })).toBeVisible();
     await expect(mobileNav.getByRole('heading', { name: 'Information', exact: true })).toBeVisible();
 });

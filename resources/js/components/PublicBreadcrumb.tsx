@@ -15,10 +15,10 @@ export default function PublicBreadcrumb({ current, parent, surface = 'dark' }: 
     return (
         <nav aria-label={t('Breadcrumb')} className={`mb-5 text-xs font-semibold ${muted}`}>
             <ol className="flex flex-wrap items-center gap-2">
-                <li><Link href={route('public.index')} className={`inline-flex min-h-11 items-center rounded-sm focus-visible:outline-none focus-visible:ring-2 ${link}`}>{t('Public Home')}</Link></li>
+                <li><Link href={route('public.index')} className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-sm focus-visible:outline-none focus-visible:ring-2 ${link}`}>{t('Public Home')}</Link></li>
                 {parent && <>
                     <li>{divider}</li>
-                    <li><Link href={parent.href} className={`inline-flex min-h-11 items-center rounded-sm focus-visible:outline-none focus-visible:ring-2 ${link}`}>{parent.label}</Link></li>
+                    <li><Link href={parent.href} className={`inline-flex min-h-11 min-w-11 items-center justify-center rounded-sm focus-visible:outline-none focus-visible:ring-2 ${link}`}>{parent.label}</Link></li>
                 </>}
                 <li>{divider}</li>
                 <li aria-current="page" className={`max-w-[min(70vw,36rem)] truncate ${currentText}`}>{current}</li>
