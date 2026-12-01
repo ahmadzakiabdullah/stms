@@ -31,6 +31,9 @@ test('super-admin can reach core competition and administration journeys', async
 test('faculty and dean dashboards enforce their role journeys', async ({ page }) => {
     await login(page, 'ftkek@utem.edu.my');
     await expect((await page.goto('/dashboard'))?.status()).toBeLessThan(400);
+    // Leave the dashboard first: its background requests (e.g. notification count) can
+    // still be in flight and re-set the session cookie after clearCookies().
+    await page.goto('about:blank');
     await page.context().clearCookies();
 
     await login(page, 'dean@ftkek.utem.edu.my');
