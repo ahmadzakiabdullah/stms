@@ -16,6 +16,8 @@ export type ScheduleMatch = {
     display_code?: string | null;
     scheduled_at: string | null;
     venue: string | null;
+    /** Venue plus court / table, e.g. "Dewan Sukan · Gelanggang 1". */
+    venue_label?: string | null;
     status: 'scheduled' | 'in_progress' | 'completed' | 'cancelled' | 'postponed';
     home: ScheduleMatchTeam;
     away: ScheduleMatchTeam;

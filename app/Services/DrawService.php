@@ -514,6 +514,7 @@ class DrawService
                     'home_participant_id' => $fixture['home_participant_id'],
                     'away_participant_id' => $fixture['away_participant_id'],
                     'venue' => $fixture['venue'],
+                    'venue_unit' => $fixture['venue_unit'] ?? null,
                     'scheduled_at' => $fixture['scheduled_at'],
                     'status' => $fixture['status'],
                     'notes' => $fixture['notes'],
@@ -589,7 +590,7 @@ class DrawService
         $fixtures = Fixture::where('event_id', $event->id)->orderBy('match_number')->get()
             ->map(fn (Fixture $fixture) => $fixture->only([
                 'pool_id', 'stage', 'round', 'match_number', 'match_code', 'home_participant_id',
-                'away_participant_id', 'venue', 'scheduled_at', 'status', 'notes',
+                'away_participant_id', 'venue', 'venue_unit', 'scheduled_at', 'status', 'notes',
             ]))->all();
 
         $nextVersion = ((int) DrawVersion::where('event_id', $event->id)->max('version')) + 1;

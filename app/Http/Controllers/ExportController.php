@@ -101,7 +101,7 @@ class ExportController extends Controller implements HasMiddleware
                 $f->display_code,
                 $f->homeParticipant?->name ?? 'TBD',
                 $f->awayParticipant?->name ?? 'TBD',
-                $f->venue ?? '-',
+                $f->venue_label ?? '-',
                 $f->scheduled_at?->format('d M Y H:i') ?? '-',
                 $f->status ?? 'pending',
             ];

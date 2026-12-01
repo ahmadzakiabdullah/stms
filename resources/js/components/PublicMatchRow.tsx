@@ -19,6 +19,8 @@ export type PublicMatchRowMatch = {
     display_code?: string | null;
     scheduled_at: string | null;
     venue: string | null;
+    /** Venue plus court / table, e.g. "Dewan Sukan · Gelanggang 1". */
+    venue_label?: string | null;
     status: string;
     home: PublicMatchRowTeam;
     away: PublicMatchRowTeam;
@@ -91,7 +93,7 @@ export default function PublicMatchRow({ match, variant, href, eyebrow, hideMeta
                 </div>
                 {(match.venue || meta) && (
                     <p className="mt-2 flex min-w-0 items-center gap-1.5 text-xs text-[var(--public-dark-faint)]">
-                        {match.venue && <><MapPin className="size-3.5 shrink-0" aria-hidden="true" /><span className="truncate">{match.venue}</span></>}
+                        {match.venue && <><MapPin className="size-3.5 shrink-0" aria-hidden="true" /><span className="truncate">{match.venue_label || match.venue}</span></>}
                         {match.venue && meta && <span aria-hidden="true">·</span>}
                         {meta && <span className="shrink-0">{meta}</span>}
                     </p>

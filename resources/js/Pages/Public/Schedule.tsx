@@ -117,7 +117,7 @@ export default function SchedulePage({ app_name, competition, upcoming = [], com
                 (m.home?.name || '').toLowerCase().includes(query) ||
                 (m.away?.name || '').toLowerCase().includes(query) ||
                 (m.event || '').toLowerCase().includes(query) ||
-                (m.venue || '').toLowerCase().includes(query) ||
+                (m.venue_label || m.venue || '').toLowerCase().includes(query) ||
                 String(m.match_number).includes(query) ||
                 (m.match_code || '').toLowerCase().includes(query) ||
                 (m.display_code || '').toLowerCase().includes(query)
@@ -423,7 +423,7 @@ function CalendarMatchRow({ match, locale, t }: { match: ScheduleMatch; locale: 
                 <div className="min-w-0">
                     <p className="truncate text-sm font-black text-[var(--public-text)]">{teams}</p>
                     <p className="mt-1 truncate text-xs font-semibold text-[var(--public-dark-faint)]">{match.sport} · {match.event}</p>
-                    <p className="mt-1 truncate text-xs text-[var(--public-dark-faint)]">{match.venue || t('Venue TBC')}</p>
+                    <p className="mt-1 truncate text-xs text-[var(--public-dark-faint)]">{match.venue_label || match.venue || t('Venue TBC')}</p>
                 </div>
                 <span className="shrink-0 rounded-lg bg-[var(--public-primary-soft)] px-2 py-1 text-xs font-black text-[var(--public-primary)]">{time}</span>
             </div>

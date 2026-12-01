@@ -41,6 +41,7 @@ import { CalendarDays, CheckCircle2, CheckCheck, LockKeyhole, Minus, Pencil, Plu
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { matchLabel as matchCodeLabel } from '@/lib/matchNumber';
 import { useI18n } from '@/lib/i18n';
+import { formatVenueLabel } from '@/lib/venue';
 import type { Result, Fixture, Participant, Event, Paginated } from '@/types';
 
 const resultSchema = z.object({
@@ -256,7 +257,7 @@ function ResultRowView({ result, onEdit, onDelete, canManage = true, onApprove, 
             <TableCell className="text-sm">
                 <div className="flex items-center gap-1.5 text-muted-foreground">
                     <CalendarDays className="size-3" />
-                    {result.match?.venue || 'Venue TBD'}
+                    {formatVenueLabel(result.match?.venue, result.match?.venue_unit) || t('Venue TBD')}
                 </div>
                 <div className="text-xs text-muted-foreground">{formatDateTime(result.match?.scheduled_at)}</div>
             </TableCell>

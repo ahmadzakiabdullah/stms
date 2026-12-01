@@ -50,6 +50,8 @@ const eventSchema = z.object({
     slug: z.string().optional().default(''),
     description: z.string().optional().default(''),
     venues: z.array(z.object({ value: z.string() })).optional().default([]),
+    venue_units: z.array(z.object({ value: z.string() })).optional().default([]),
+    match_duration_minutes: z.string().regex(/^\d*$/, 'Enter whole minutes').optional().default(''),
     start_date: z.string().min(1, 'Start date is required'),
     end_date: z.string().optional().default(''),
     is_active: z.boolean(),
@@ -120,6 +122,8 @@ export default function EventsIndex({ events: eventsProp, tournaments: tournamen
             slug: '',
             description: '',
             venues: [],
+            venue_units: [],
+            match_duration_minutes: '',
             start_date: '',
             end_date: '',
             is_active: true,
@@ -130,6 +134,8 @@ export default function EventsIndex({ events: eventsProp, tournaments: tournamen
     });
 
     const { fields: venueFields, append: appendVenue, remove: removeVenue } = useFieldArray({ control, name: 'venues' });
+    const { fields: unitFields, append: appendUnit, remove: removeUnit } = useFieldArray({ control, name: 'venue_units' });
+    const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
 
     const selectedTournamentId = watch('tournament_id');
     const selectedSportId = watch('sport_id');
@@ -205,6 +211,8 @@ const formatForDateInput = (dateStr: string | null | undefined) => {
             slug: '',
             description: '',
             venues: [],
+            venue_units: [],
+            match_duration_minutes: '',
             start_date: '',
             end_date: '',
             is_active: true,
@@ -227,6 +235,8 @@ const formatForDateInput = (dateStr: string | null | undefined) => {
             slug: event.slug,
             description: event.description || '',
             venues: (event.venues ?? []).map((value) => ({ value })),
+            venue_units: (event.venue_units ?? []).map((value) => ({ value })),
+            match_duration_minutes: event.match_duration_minutes ? String(event.match_duration_minutes) : '',
             start_date: formatForDateInput(event.start_date),
             end_date: formatForDateInput(event.end_date),
             is_active: event.is_active,
@@ -240,19 +250,27 @@ const formatForDateInput = (dateStr: string | null | undefined) => {
     const closeDialog = () => {
         setOpen(false);
         setEditingEvent(null);
+        setServerErrors({});
         reset();
     };
 
     const onSubmit = (formData: EventForm) => {
-        const payload = { ...formData, venues: formData.venues.map((item) => item.value) };
+        const duration = formData.match_duration_minutes.trim();
+        const payload = {
+            ...formData,
+            venues: formData.venues.map((item) => item.value),
+            venue_units: formData.venue_units.map((item) => item.value),
+            match_duration_minutes: duration === '' ? null : Number(duration),
+        };
+        const options = {
+            onSuccess: () => closeDialog(),
+            onError: (errs: Record<string, string>) => setServerErrors(errs),
+        };
+        setServerErrors({});
         if (editingEvent) {
-            router.put(route('events.update', editingEvent.slug), payload, {
-                onSuccess: () => closeDialog(),
-            });
+            router.put(route('events.update', editingEvent.slug), payload, options);
         } else {
-            router.post(route('events.store'), payload, {
-                onSuccess: () => closeDialog(),
-            });
+            router.post(route('events.store'), payload, options);
         }
     };
 
@@ -455,6 +473,35 @@ const formatForDateInput = (dateStr: string | null | undefined) => {
                                             <Plus className="mr-2 size-4" />
                                             {t('Add venue')}
                                         </Button>
+                                        {Object.entries(serverErrors).filter(([key]) => key === 'venues' || key.startsWith('venues.')).map(([key, message]) => <p key={key} className="text-sm text-destructive">{message}</p>)}
+                                    </div>
+
+                                    <div className="grid gap-2">
+                                        <Label>{t('Courts / tables')}</Label>
+                                        <p className="text-xs text-muted-foreground">{t('Courts, tables, boards or lanes inside the venue. Matches on different courts can run at the same time.')}</p>
+                                        <div className="space-y-2">
+                                            {unitFields.map((field, index) => (
+                                                <div key={field.id} className="flex items-center gap-2">
+                                                    <Input placeholder={t('e.g. Court 1')} maxLength={100} {...register(`venue_units.${index}.value`)} />
+                                                    <Button type="button" variant="ghost" size="icon" onClick={() => removeUnit(index)} aria-label={t('Remove court / table')}>
+                                                        <X className="size-4" />
+                                                    </Button>
+                                                </div>
+                                            ))}
+                                        </div>
+                                        <Button type="button" variant="outline" onClick={() => appendUnit({ value: '' })} className="w-fit">
+                                            <Plus className="mr-2 size-4" />
+                                            {t('Add court / table')}
+                                        </Button>
+                                        {Object.entries(serverErrors).filter(([key]) => key === 'venue_units' || key.startsWith('venue_units.')).map(([key, message]) => <p key={key} className="text-sm text-destructive">{message}</p>)}
+                                    </div>
+
+                                    <div className="grid gap-2">
+                                        <Label htmlFor="match_duration_minutes">{t('Match duration (minutes)')}</Label>
+                                        <Input id="match_duration_minutes" type="number" min={5} max={600} step={1} inputMode="numeric" placeholder="120" {...register('match_duration_minutes')} />
+                                        <p className="text-xs text-muted-foreground">{t('Used to detect schedule clashes on the same court or for the same team. Leave empty to use 120 minutes.')}</p>
+                                        {errors.match_duration_minutes && <p className="text-sm text-destructive">{errors.match_duration_minutes.message}</p>}
+                                        {serverErrors.match_duration_minutes && <p className="text-sm text-destructive">{serverErrors.match_duration_minutes}</p>}
                                     </div>
 
                                     <div className="grid grid-cols-2 gap-4">

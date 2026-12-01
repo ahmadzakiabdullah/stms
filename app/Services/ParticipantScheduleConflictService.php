@@ -4,13 +4,15 @@ namespace App\Services;
 
 use App\Models\EventParticipant;
 use App\Models\Fixture;
+use App\Support\VenueLabel;
 
 final class ParticipantScheduleConflictService
 {
     /**
      * Detect scheduling clashes for a participant across the matches they
      * appear in (home or away). Two matches clash when they are scheduled on
-     * the same calendar day and share the same venue.
+     * the same calendar day and share the same physical venue (compared
+     * case-insensitively; courts / tables within it are ignored).
      *
      * @return array<int, array{
      *     fixture_a_id: string,
@@ -57,7 +59,7 @@ final class ParticipantScheduleConflictService
                 $venueA = trim((string) $a->venue);
                 $venueB = trim((string) $b->venue);
 
-                if ($venueA === '' || $venueB === '' || $venueA !== $venueB) {
+                if ($venueA === '' || $venueB === '' || VenueLabel::key($venueA) !== VenueLabel::key($venueB)) {
                     continue;
                 }
 

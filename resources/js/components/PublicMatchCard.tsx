@@ -11,6 +11,8 @@ export type PublicMatch = {
     group: string | null;
     scheduled_at: string | null;
     venue: string | null;
+    /** Venue plus court / table, e.g. "Dewan Sukan · Gelanggang 1". */
+    venue_label?: string | null;
     status: string;
     home: PublicMatchTeam;
     away: PublicMatchTeam;

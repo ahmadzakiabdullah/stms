@@ -19,6 +19,19 @@ class UpdateEventRequest extends FormRequest
                 'venues' => array_values(array_filter(array_map('trim', $this->venues), fn ($venue) => $venue !== '')),
             ]);
         }
+
+        if (is_array($this->venue_units)) {
+            $this->merge([
+                'venue_units' => array_values(array_filter(
+                    array_map(fn ($unit) => is_string($unit) ? trim($unit) : $unit, $this->venue_units),
+                    fn ($unit) => $unit !== '' && $unit !== null,
+                )),
+            ]);
+        }
+
+        if ($this->has('match_duration_minutes') && $this->match_duration_minutes === '') {
+            $this->merge(['match_duration_minutes' => null]);
+        }
     }
 
     public function rules(): array
@@ -62,6 +75,9 @@ class UpdateEventRequest extends FormRequest
             'description' => ['nullable', 'string', 'max:1000'],
             'venues' => ['nullable', 'array', 'max:20'],
             'venues.*' => ['required', 'string', 'max:255', 'distinct'],
+            'venue_units' => ['nullable', 'array', 'max:50'],
+            'venue_units.*' => ['required', 'string', 'max:100', 'distinct:ignore_case'],
+            'match_duration_minutes' => ['nullable', 'integer', 'min:5', 'max:600'],
             'start_date' => ['required', 'date'],
             'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
             'is_active' => ['boolean'],

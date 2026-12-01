@@ -40,7 +40,7 @@
         <span><span class="label">{{ $isMalay ? 'Masa:' : 'Time:' }}</span> {{ $fixture->scheduled_at?->format('H:i') ?? '-' }}</span>
     </div>
     <div class="info-row">
-        <span><span class="label">{{ $isMalay ? 'Tempat:' : 'Venue:' }}</span> {{ $fixture->venue ?? '-' }}</span>
+        <span><span class="label">{{ $isMalay ? 'Tempat:' : 'Venue:' }}</span> {{ $fixture->venue_label ?? '-' }}</span>
         <span><span class="label">Status:</span> {{ $result ? ucfirst($result->status) : ($isMalay ? 'Tiada keputusan direkodkan' : 'No result recorded') }}</span>
     </div>
 

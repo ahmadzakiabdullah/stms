@@ -39,7 +39,7 @@ class MatchController extends Controller
             ->withCount('pools')
             ->when($sportIds !== null, fn ($q) => $q->whereIn('sport_id', $sportIds))
             ->orderBy('name')
-            ->get(['id', 'name', 'slug', 'tournament_id', 'sport_id', 'sport_category_id', 'start_date', 'end_date', 'venues']);
+            ->get(['id', 'name', 'slug', 'tournament_id', 'sport_id', 'sport_category_id', 'start_date', 'end_date', 'venues', 'venue_units', 'match_duration_minutes']);
 
         $drawnEventIds = $events->filter(fn ($e) => $e->pools_count > 0)->pluck('id')->values()->toArray();
         $selectedEvent = $events->firstWhere('slug', $request->string('event')->toString());
@@ -109,6 +109,7 @@ class MatchController extends Controller
                 $search = trim($request->string('search')->toString());
                 $q->where(function ($q) use ($search) {
                     $q->where('matches.venue', 'like', "%{$search}%")
+                        ->orWhere('matches.venue_unit', 'like', "%{$search}%")
                         ->orWhere('matches.match_code', 'like', "%{$search}%")
                         ->orWhere('matches.notes', 'like', "%{$search}%")
                         ->orWhere('matches.match_number', 'like', "%{$search}%")
@@ -236,9 +237,9 @@ class MatchController extends Controller
     private function conflictMessage(array $conflicts): string
     {
         $count = count($conflicts);
-        $details = collect($conflicts)->take(2)->map(fn ($c) => "#{$c['match_number']} ({$c['kind']} clash at {$c['scheduled_at']})")->implode(', ');
+        $details = MatchScheduleConflictValidator::describe($conflicts);
 
         return "Schedule clash detected: the match conflicts with {$count} existing fixture(s): {$details}. "
-            .'Reschedule or change the venue to continue.';
+            .'Reschedule or change the venue or court / table to continue.';
     }
 }
