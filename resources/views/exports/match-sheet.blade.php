@@ -39,7 +39,7 @@
         <span><span class="label">{{ $isMalay ? 'Masa:' : 'Time:' }}</span> {{ $fixture->scheduled_at?->format('H:i') ?? '-' }}</span>
     </div>
     <div class="info-row">
-        <span><span class="label">{{ $isMalay ? 'Tempat:' : 'Venue:' }}</span> {{ $fixture->venue ?? '-' }}</span>
+        <span><span class="label">{{ $isMalay ? 'Tempat:' : 'Venue:' }}</span> {{ $fixture->venue_label ?? '-' }}</span>
     </div>
 
     <div class="match-box">

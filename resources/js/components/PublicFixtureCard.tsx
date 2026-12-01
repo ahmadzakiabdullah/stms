@@ -18,6 +18,8 @@ export type PublicFixtureCardMatch = {
     display_code?: string | null;
     scheduled_at: string | null;
     venue: string | null;
+    /** Venue plus court / table, e.g. "Dewan Sukan · Gelanggang 1". */
+    venue_label?: string | null;
     status: string;
     home: (ParticipantLogoSource & { id?: string; name_ms?: string | null }) | null;
     away: (ParticipantLogoSource & { id?: string; name_ms?: string | null }) | null;
@@ -71,7 +73,7 @@ export default function PublicFixtureCard({ match, mode }: Props) {
                         {category && <span className="rounded-md bg-red-50 px-2 py-1 text-xs font-black uppercase tracking-wide text-red-700">{category}</span>}
                     </div>
                 </div>
-                {match.venue && <div className="inline-flex items-center gap-1.5 text-xs font-black tracking-wide text-red-600 sm:max-w-[42%] sm:justify-end sm:text-right"><MapPin className="size-4 shrink-0" />{match.venue}</div>}
+                {match.venue && <div className="inline-flex items-center gap-1.5 text-xs font-black tracking-wide text-red-600 sm:max-w-[42%] sm:justify-end sm:text-right"><MapPin className="size-4 shrink-0" />{match.venue_label || match.venue}</div>}
             </div>
 
             <div className="my-5 border-t border-[var(--public-dark-border)]" />

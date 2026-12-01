@@ -150,6 +150,8 @@ export interface Event {
     slug: string;
     description: string | null;
     venues: string[] | null;
+    venue_units?: string[] | null;
+    match_duration_minutes?: number | null;
     start_date: string;
     end_date: string;
     registration_deadline: string | null;
@@ -236,6 +238,7 @@ export interface Fixture {
     home_participant_id: string | null;
     away_participant_id: string | null;
     venue: string | null;
+    venue_unit?: string | null;
     scheduled_at: string | null;
     status: 'scheduled' | 'in_progress' | 'completed' | 'cancelled';
     notes: string | null;

@@ -25,6 +25,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { matchLabel, matchNumberLabelFromParts } from '@/lib/matchNumber';
 import { matchProgress } from '@/lib/matchProgress';
 import { useI18n } from '@/lib/i18n';
+import { formatVenueLabel } from '@/lib/venue';
 import type { Event, Fixture, Participant, Pool, Result, Paginated } from '@/types';
 
 interface StandingRow {
@@ -86,6 +87,7 @@ interface MatchForm {
     home_participant_id: string;
     away_participant_id: string;
     venue: string;
+    venue_unit: string;
     scheduled_at: string;
     status: Fixture['status'];
     notes: string;
@@ -351,7 +353,7 @@ function MatchRowView({ match, onEdit, onDelete, event, canManage = true }: Matc
             <TableCell className="text-sm">
                 <div className="flex items-center gap-1.5 text-muted-foreground">
                     <CalendarDays className="size-3" />
-                    {match.venue || t('Venue TBD')}
+                    {formatVenueLabel(match.venue, match.venue_unit) || t('Venue TBD')}
                 </div>
                 <div className="text-xs text-muted-foreground">{formatDateTime(match.scheduled_at)}</div>
             </TableCell>
@@ -396,7 +398,7 @@ function MatchMobileCard({ match, onEdit, onDelete, event, canManage = true }: M
             </div>
             <div className="mt-4 flex items-center justify-between gap-3 border-t pt-3">
                 <span className="flex min-w-0 items-center gap-1.5 truncate text-xs text-muted-foreground">
-                    <CalendarDays className="size-3.5 shrink-0" /> {match.venue || t('Venue TBD')}
+                    <CalendarDays className="size-3.5 shrink-0" /> {formatVenueLabel(match.venue, match.venue_unit) || t('Venue TBD')}
                 </span>
                 {canManage && (
                     <div className="flex shrink-0 gap-1">
@@ -441,6 +443,7 @@ export default function MatchesIndex({ events, drawnEventIds, selectedEventId, p
         home_participant_id: '',
         away_participant_id: '',
         venue: '',
+        venue_unit: '',
         scheduled_at: '',
         status: 'scheduled',
         notes: '',
@@ -468,6 +471,7 @@ export default function MatchesIndex({ events, drawnEventIds, selectedEventId, p
                 match.match_code || '',
                 matchLabel(match),
                 match.venue || '',
+                match.venue_unit || '',
                 participantFullName(match.home_participant),
                 participantFullName(match.away_participant),
                 match.event?.name || '',
@@ -534,6 +538,7 @@ export default function MatchesIndex({ events, drawnEventIds, selectedEventId, p
             home_participant_id: '',
             away_participant_id: '',
             venue: events.find((item) => item.id === eventId)?.venues?.[0] || '',
+            venue_unit: '',
             scheduled_at: '',
             status: 'scheduled',
             notes: '',
@@ -555,6 +560,7 @@ export default function MatchesIndex({ events, drawnEventIds, selectedEventId, p
             home_participant_id: match.home_participant_id || '',
             away_participant_id: match.away_participant_id || '',
             venue: match.venue || events.find((item) => item.id === match.event_id)?.venues?.[0] || '',
+            venue_unit: match.venue_unit || '',
             scheduled_at: toDateTimeInput(match.scheduled_at),
             status: match.status,
             notes: match.notes || '',
@@ -973,6 +979,7 @@ export default function MatchesIndex({ events, drawnEventIds, selectedEventId, p
                                     setData('event_id', val);
                                     const next = events.find((item) => item.id === val);
                                     if (next?.venues?.length) setData('venue', next.venues[0]);
+                                    if (data.venue_unit && !(next?.venue_units ?? []).includes(data.venue_unit)) setData('venue_unit', '');
                                 }}>
                                     <SelectTrigger id="event_id" className="h-9 min-w-0 text-sm">
                                         <SelectValue placeholder={t('-- Select Event --')} />
@@ -1028,7 +1035,26 @@ export default function MatchesIndex({ events, drawnEventIds, selectedEventId, p
                                         </SelectContent>
                                     </Select>
                                 );
-                            })()}</div>
+                            })()}{errors.venue && <p className="text-sm text-destructive">{errors.venue}</p>}</div>
+                            <div className="grid gap-2"><Label htmlFor="venue_unit">{t('Court / table')}</Label>{(() => {
+                                const formEvent = events.find((item) => item.id === data.event_id);
+                                const units = formEvent?.venue_units ?? [];
+                                if (units.length === 0) {
+                                    return <Input id="venue_unit" value={data.venue_unit} maxLength={100} placeholder={t('e.g. Court 1')} onChange={(event) => setData('venue_unit', event.target.value)} aria-invalid={errors.venue_unit ? true : undefined} />;
+                                }
+                                const options = data.venue_unit && !units.includes(data.venue_unit) ? [...units, data.venue_unit] : units;
+                                return (
+                                    <Select value={data.venue_unit || 'none'} onValueChange={(v) => setData('venue_unit', v === 'none' ? '' : v)}>
+                                        <SelectTrigger id="venue_unit" className="h-9 min-w-0 text-sm" aria-invalid={errors.venue_unit ? true : undefined}>
+                                            <SelectValue placeholder={t('-- None --')} />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="none">{t('-- None --')}</SelectItem>
+                                            {options.map((unit) => <SelectItem key={unit} value={unit}>{unit}</SelectItem>)}
+                                        </SelectContent>
+                                    </Select>
+                                );
+                            })()}<p className="text-xs text-muted-foreground">{t('Leave empty to book the whole venue.')}</p>{errors.venue_unit && <p className="text-sm text-destructive">{errors.venue_unit}</p>}</div>
                             <div className="grid gap-2"><Label htmlFor="scheduled_at">{t('Scheduled At')}</Label>{(() => {
                                 const formEvent = events.find((item) => item.id === data.event_id);
                                 const start = formEvent?.start_date ? `${toDateInput(formEvent.start_date)}T00:00` : undefined;

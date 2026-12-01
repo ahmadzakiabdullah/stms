@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToOrganization;
 use App\Support\MatchCode;
+use App\Support\VenueLabel;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -40,6 +41,7 @@ class Fixture extends Model
         'home_participant_id',
         'away_participant_id',
         'venue',
+        'venue_unit',
         'scheduled_at',
         'status',
         'notes',
@@ -104,6 +106,12 @@ class Fixture extends Model
     protected function displayCode(): Attribute
     {
         return Attribute::get(fn () => MatchCode::forFixture($this));
+    }
+
+    /** Printed location: venue plus court / table, e.g. "Dewan Sukan · Gelanggang 1". */
+    protected function venueLabel(): Attribute
+    {
+        return Attribute::get(fn () => VenueLabel::format($this->venue, $this->venue_unit));
     }
 
     public function organization(): BelongsTo

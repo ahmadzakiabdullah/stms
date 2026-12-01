@@ -36,6 +36,7 @@ class StoreMatchRequest extends FormRequest
             'home_participant_id' => ['nullable', 'uuid', Rule::exists('participants', 'id')->where($tenant)],
             'away_participant_id' => ['nullable', 'uuid', 'different:home_participant_id', Rule::exists('participants', 'id')->where($tenant)],
             'venue' => ['nullable', 'string', 'max:255'],
+            'venue_unit' => ['nullable', 'string', 'max:100'],
             'scheduled_at' => ['nullable', 'date'],
             'status' => ['nullable', Rule::in(['scheduled', 'in_progress', 'completed', 'cancelled'])],
             'notes' => ['nullable', 'string'],

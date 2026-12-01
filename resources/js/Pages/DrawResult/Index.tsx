@@ -35,6 +35,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Event, Pool, Fixture, Participant, EventParticipant, Result } from '@/types';
 import { formatDateTime, useI18n } from '@/lib/i18n';
 import { matchNumberLabelFromParts } from '@/lib/matchNumber';
+import { formatVenueLabel } from '@/lib/venue';
 
 interface PoolWithRelations extends Pool {
     event_participants: (EventParticipant & { participant: Participant })[];
@@ -709,7 +710,7 @@ export default function DrawResult({ event, pools: initialPools, canEdit, drawVe
                                         <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground lg:block lg:text-right">
                                             <div className="hidden lg:mb-1 lg:block">{statusBadge(fixture.status, t)}</div>
                                             <p>{fixture.scheduled_at ? formatDateTime(fixture.scheduled_at, locale) : t('Time TBD')}</p>
-                                            <p className="mt-0.5 font-medium text-muted-foreground">{fixture.venue || t('Venue TBD')}</p>
+                                            <p className="mt-0.5 font-medium text-muted-foreground">{formatVenueLabel(fixture.venue, fixture.venue_unit) || t('Venue TBD')}</p>
                                         </div>
                                     </article>
                                 ))}

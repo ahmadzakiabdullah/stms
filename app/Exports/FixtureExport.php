@@ -72,7 +72,7 @@ class FixtureExport implements FromQuery, ShouldAutoSize, WithCustomChunkSize, W
             $fixture->match_number ?? '-',
             $fixture->homeParticipant?->name ?? 'TBD',
             $fixture->awayParticipant?->name ?? 'TBD',
-            $fixture->venue ?? '-',
+            $fixture->venue_label ?? '-',
             $fixture->scheduled_at?->format('d M Y H:i') ?? '-',
             $fixture->status ?? 'pending',
         ]);

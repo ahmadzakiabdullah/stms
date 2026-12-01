@@ -25,6 +25,8 @@ class Event extends Model
         'slug',
         'description',
         'venues',
+        'venue_units',
+        'match_duration_minutes',
         'start_date',
         'end_date',
         'registration_deadline',
@@ -42,6 +44,8 @@ class Event extends Model
         'pool_size' => 'integer',
         'qualifiers_per_pool' => 'integer',
         'venues' => 'array',
+        'venue_units' => 'array',
+        'match_duration_minutes' => 'integer',
     ];
 
     public function organization()

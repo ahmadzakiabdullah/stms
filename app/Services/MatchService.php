@@ -27,6 +27,7 @@ class MatchService
             ->when($filters['status'] ?? null, fn ($q, $status) => $q->where('status', $status))
             ->when($filters['search'] ?? null, fn ($q, $search) => $q->where(fn ($query) => $query
                 ->where('venue', 'like', "%{$search}%")
+                ->orWhere('venue_unit', 'like', "%{$search}%")
                 ->orWhere('match_code', 'like', "%{$search}%")))
             ->orderByDesc('scheduled_at')
             ->paginate($filters['per_page'] ?? 15);
@@ -88,6 +89,7 @@ class MatchService
             $this->assertNoScheduleConflict($organization, array_merge([
                 'scheduled_at' => $match->scheduled_at,
                 'venue' => $match->venue,
+                'venue_unit' => $match->venue_unit,
                 'home_participant_id' => $match->home_participant_id,
                 'away_participant_id' => $match->away_participant_id,
             ], $data), $match->id);

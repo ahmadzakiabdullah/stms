@@ -2,3 +2,4 @@
 # Local-only operational files - never commit
 incident-*/
 deploy-backup-*/
+venue-split-backups/
