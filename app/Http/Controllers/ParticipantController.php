@@ -8,10 +8,15 @@ use App\Actions\Participants\UpdateParticipant;
 use App\Http\Requests\Participant\ParticipantImportRequest;
 use App\Http\Requests\Participant\StoreParticipantRequest;
 use App\Http\Requests\Participant\UpdateParticipantRequest;
+use App\Http\Requests\QueueParticipantImportRequest;
 use App\Imports\ParticipantsImport;
+use App\Models\DataTransfer;
+use App\Models\Organization;
 use App\Models\Participant;
 use App\Models\Session;
+use App\Services\DataTransferService;
 use App\Services\ParticipantLogoService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -28,6 +33,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ParticipantController extends Controller
 {
+    private const REUSABLE_LOGO_PATTERN = '/^logos\/[A-Za-z0-9_\-\/]+\.(png|jpe?g|webp|gif|svg)$/i';
+
     public function index(Request $request): Response
     {
         Gate::authorize('viewAny', Participant::class);
@@ -60,8 +67,14 @@ class ParticipantController extends Controller
         $response = Inertia::render('Participants/Index', [
             'participants' => $participants,
             'sessions' => Session::query()->orderBy('name')->get(['id', 'name', 'slug']),
-            'availableLogos' => collect(Storage::disk('public')->files('logos'))
-                ->filter(fn (string $path) => preg_match('/\.(png|jpe?g|gif|webp|svg)$/i', $path) === 1)
+            // Only logos already used by this organization's participants can be
+            // reused (UpdateParticipantRequest enforces the same rule).
+            'availableLogos' => Participant::query()
+                ->get(['logo_path', 'inverse_logo_path'])
+                ->flatMap(fn (Participant $item) => [$item->logo_path, $item->inverse_logo_path])
+                ->filter(fn ($path) => is_string($path) && preg_match(self::REUSABLE_LOGO_PATTERN, $path) === 1)
+                ->unique()
+                ->filter(fn (string $path) => Storage::disk('public')->exists($path))
                 ->map(fn (string $path) => ['path' => $path, 'url' => Storage::disk('public')->url($path)])
                 ->values()
                 ->all(),
@@ -156,10 +169,33 @@ class ParticipantController extends Controller
             throw $exception;
         }
 
-        Storage::disk('public')->delete(array_values(array_unique($pathsToDelete)));
+        $this->deleteUnreferencedLogos($pathsToDelete);
 
         return redirect()->route('participants.index')
             ->with('success', 'Participant updated successfully.');
+    }
+
+    /**
+     * Remove replaced logo files, but only those inside logos/ that no
+     * participant (in any organization, including soft-deleted ones) still uses.
+     *
+     * @param  array<int, string>  $paths
+     */
+    private function deleteUnreferencedLogos(array $paths): void
+    {
+        foreach (array_values(array_unique($paths)) as $path) {
+            if (! is_string($path) || preg_match(self::REUSABLE_LOGO_PATTERN, $path) !== 1) {
+                continue;
+            }
+
+            $stillReferenced = Participant::withoutGlobalScopes()
+                ->where(fn ($query) => $query->where('logo_path', $path)->orWhere('inverse_logo_path', $path))
+                ->exists();
+
+            if (! $stillReferenced) {
+                Storage::disk('public')->delete($path);
+            }
+        }
     }
 
     public function destroy(Participant $participant, DeleteParticipant $action): RedirectResponse
@@ -243,9 +279,64 @@ class ParticipantController extends Controller
 
         Cache::forget($key);
 
+        $organization = Organization::withTrashed()->find($payload['organization_id']);
+        if ($organization) {
+            activity()
+                ->performedOn($organization)
+                ->causedBy($user)
+                ->event('bulk_imported')
+                ->withProperties([
+                    'bulk_action_id' => (string) Str::uuid(),
+                    'bulk_action' => 'participants.import_confirm',
+                    'selected_count' => count($payload['rows']),
+                    'created_count' => $created,
+                    'session_id' => $payload['session_id'] ?? null,
+                    'row_numbers' => collect($payload['rows'])->pluck('row_number')->values()->all(),
+                ])
+                ->log('Participants imported by bulk action');
+        }
+
         Log::info('Participants imported', ['org_id' => $payload['organization_id'], 'count' => $created]);
 
         return redirect()->back()->with('success', "{$created} participant(s) imported.");
+    }
+
+    public function queueImport(QueueParticipantImportRequest $request, DataTransferService $transfers): JsonResponse|RedirectResponse
+    {
+        Gate::authorize('create', Participant::class);
+
+        $user = $request->user();
+        $token = trim((string) $request->input('token'));
+        $key = "participants_import_{$user->id}_{$token}";
+        $payload = Cache::get($key);
+
+        if (! $payload || ($payload['organization_id'] ?? null) !== $user->organization_id) {
+            return redirect()->back()->with('error', 'Import preview expired or not found. Please re-upload the file.');
+        }
+
+        $transferId = (string) Str::uuid();
+        $sourcePath = "transfers/{$user->organization_id}/input/{$transferId}.json";
+        Storage::disk('local')->put($sourcePath, json_encode($payload['rows'], JSON_THROW_ON_ERROR));
+
+        $transfer = $transfers->queue(
+            $user,
+            DataTransfer::TYPE_IMPORT_PARTICIPANTS,
+            ['session_id' => $payload['session_id'] ?? null],
+            $sourcePath,
+            'participants-preview:'.$token,
+        );
+        Cache::forget($key);
+
+        if ($request->expectsJson()) {
+            return response()->json(['data' => $transfers->status($transfer)], $transfer->wasRecentlyCreated ? 202 : 200);
+        }
+
+        if ($transfer->isSuccessful()) {
+            return redirect()->back()->with('success', "{$transfer->processed} participant(s) imported.")
+                ->with('error', count($transfer->failure_report ?? []) > 0 ? implode(' ', $transfer->failure_report) : null);
+        }
+
+        return redirect()->back()->with('success', 'Participant import queued. Track progress using transfer '.$transfer->id.'.');
     }
 
     public function downloadImportTemplate(): StreamedResponse
@@ -253,8 +344,8 @@ class ParticipantController extends Controller
         Gate::authorize('create', Participant::class);
 
         return response()->streamDownload(function () {
-            echo "name,participant_type,team_name,email,phone,status,is_active,slug\n";
-            echo "Fakulti Kejuruteraan Elektronik,team,FKE,fke@example.com,0123456789,registered,true,\n";
+            echo "name,name_ms,participant_type,team_name,email,phone,status,is_active,slug\n";
+            echo "Faculty of Electronics Engineering,Fakulti Kejuruteraan Elektronik,team,FKE,fke@example.com,0123456789,registered,true,\n";
             echo "Ahmad bin Ali,individual,,ahmad@example.com,,registered,true,\n";
         }, 'participants-template.csv', ['Content-Type' => 'text/csv']);
     }

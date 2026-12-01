@@ -1,6 +1,6 @@
 import PublicFixtureCard from '@/components/PublicFixtureCard';
 
-export type ScheduleMatchTeam = { name: string; logo_url: string | null; inverse_logo_url: string | null } | null;
+export type ScheduleMatchTeam = { name: string; name_ms?: string | null; logo_url: string | null; inverse_logo_url: string | null } | null;
 
 export type ScheduleMatch = {
     id: string;
@@ -11,6 +11,9 @@ export type ScheduleMatch = {
     round: number | null;
     group: string | null;
     match_number: number;
+    match_code?: string | null;
+    /** Server-computed effective code (custom or sport + category default). */
+    display_code?: string | null;
     scheduled_at: string | null;
     venue: string | null;
     status: 'scheduled' | 'in_progress' | 'completed' | 'cancelled' | 'postponed';

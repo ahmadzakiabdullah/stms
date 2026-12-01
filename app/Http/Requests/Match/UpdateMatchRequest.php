@@ -29,10 +29,15 @@ class UpdateMatchRequest extends FormRequest
                 'min:1',
                 Rule::unique('matches', 'match_number')
                     ->where(fn ($query) => $query
-                        ->where('event_id', $this->input('event_id'))
+                        ->where('event_id', $this->input('event_id', $this->route('match')?->event_id))
                         ->whereNull('deleted_at'))
                     ->ignore($this->route('match')?->id),
             ],
+            'match_code' => ['nullable', 'string', 'max:50', Rule::unique('matches', 'match_code')
+                ->where(fn ($query) => $query
+                    ->where('event_id', $this->input('event_id', $this->route('match')?->event_id))
+                    ->whereNull('deleted_at'))
+                ->ignore($this->route('match')?->id)],
             'home_participant_id' => ['nullable', 'uuid', Rule::exists('participants', 'id')->where($tenant)],
             'away_participant_id' => ['nullable', 'uuid', 'different:home_participant_id', Rule::exists('participants', 'id')->where($tenant)],
             'venue' => ['nullable', 'string', 'max:255'],

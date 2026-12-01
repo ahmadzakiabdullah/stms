@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Participant;
 
+use App\Models\Participant;
+use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\File;
@@ -46,6 +48,7 @@ class UpdateParticipantRequest extends FormRequest
                 Rule::exists('event_sessions', 'id')->where('organization_id', $organizationId),
             ],
             'name' => ['required', 'string', 'max:255'],
+            'name_ms' => ['nullable', 'string', 'max:255'],
             'slug' => [
                 'nullable',
                 'string',
@@ -64,11 +67,46 @@ class UpdateParticipantRequest extends FormRequest
             'notes' => ['nullable', 'string', 'max:1000'],
             'logo' => ['nullable', File::image(allowSvg: true)->max('2mb')],
             'inverse_logo' => ['nullable', File::image(allowSvg: true)->max('2mb')],
-            'logo_path_existing' => ['nullable', 'string', 'starts_with:logos/', 'regex:/\.(png|jpe?g|gif|webp|svg)$/i'],
-            'inverse_logo_path_existing' => ['nullable', 'string', 'starts_with:logos/', 'regex:/\.(png|jpe?g|gif|webp|svg)$/i'],
+            'logo_path_existing' => $this->existingLogoRules($organizationId),
+            'inverse_logo_path_existing' => $this->existingLogoRules($organizationId),
             'remove_logo' => ['boolean'],
             'remove_inverse_logo' => ['boolean'],
             'is_active' => ['boolean'],
+        ];
+    }
+
+    /**
+     * An existing logo may only be reused when it is a plain logos/ file that
+     * a participant of the same organization already references. Anything
+     * else could point the later cleanup at an arbitrary public-disk file.
+     *
+     * @return array<int, mixed>
+     */
+    private function existingLogoRules(?string $organizationId): array
+    {
+        return [
+            'nullable',
+            'string',
+            'max:255',
+            'not_regex:/\.\.|\\\\/',
+            'regex:/^logos\/[A-Za-z0-9_\-\/]+\.(png|jpe?g|webp|gif|svg)$/i',
+            function (string $attribute, mixed $value, Closure $fail) use ($organizationId): void {
+                if (! is_string($value) || $value === '' || $organizationId === null) {
+                    $fail('The selected logo is invalid.');
+
+                    return;
+                }
+
+                $referenced = Participant::withoutGlobalScopes()
+                    ->whereNull('deleted_at')
+                    ->where('organization_id', $organizationId)
+                    ->where(fn ($query) => $query->where('logo_path', $value)->orWhere('inverse_logo_path', $value))
+                    ->exists();
+
+                if (! $referenced) {
+                    $fail('The selected logo is invalid.');
+                }
+            },
         ];
     }
 }

@@ -39,7 +39,7 @@ class MatchController extends Controller
             ->withCount('pools')
             ->when($sportIds !== null, fn ($q) => $q->whereIn('sport_id', $sportIds))
             ->orderBy('name')
-            ->get(['id', 'name', 'slug', 'tournament_id', 'sport_id', 'sport_category_id', 'start_date', 'end_date']);
+            ->get(['id', 'name', 'slug', 'tournament_id', 'sport_id', 'sport_category_id', 'start_date', 'end_date', 'venues']);
 
         $drawnEventIds = $events->filter(fn ($e) => $e->pools_count > 0)->pluck('id')->values()->toArray();
         $selectedEvent = $events->firstWhere('slug', $request->string('event')->toString());
@@ -96,7 +96,9 @@ class MatchController extends Controller
             ->join('events', fn ($join) => $join->on('events.id', '=', 'matches.event_id')
                 ->whereNull('events.deleted_at'))
             ->with([
-                'event:id,name,slug',
+                'event:id,name,slug,sport_id,sport_category_id',
+                'event.sport:id,name',
+                'event.sportCategory:id,name',
                 'pool:id,name',
                 'homeParticipant:id,name,team_name,logo_path,inverse_logo_path',
                 'awayParticipant:id,name,team_name,logo_path,inverse_logo_path',
@@ -107,6 +109,7 @@ class MatchController extends Controller
                 $search = trim($request->string('search')->toString());
                 $q->where(function ($q) use ($search) {
                     $q->where('matches.venue', 'like', "%{$search}%")
+                        ->orWhere('matches.match_code', 'like', "%{$search}%")
                         ->orWhere('matches.notes', 'like', "%{$search}%")
                         ->orWhere('matches.match_number', 'like', "%{$search}%")
                         ->orWhereHas('event', fn ($event) => $event->where('name', 'like', "%{$search}%"))
@@ -171,6 +174,10 @@ class MatchController extends Controller
     public function update(UpdateMatchRequest $request, Fixture $match, UpdateMatch $action): RedirectResponse
     {
         Gate::authorize('update', $match);
+        $targetEventId = $request->validated('event_id');
+        if ($targetEventId !== null && $targetEventId !== $match->event_id) {
+            Gate::authorize('moveToEvent', [$match, Event::query()->findOrFail($targetEventId)]);
+        }
         $organization = $match->organization;
         abort_unless($organization, 404);
 

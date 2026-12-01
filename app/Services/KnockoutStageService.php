@@ -100,7 +100,7 @@ class KnockoutStageService
             return [$pool->id => $qualified];
         });
 
-        return DB::transaction(function () use ($event, $pools, $qualifiers) {
+        $created = DB::transaction(function () use ($event, $pools, $qualifiers) {
             $poolA = $pools->get(0);
             $poolB = $pools->get(1);
 
@@ -109,6 +109,7 @@ class KnockoutStageService
             $sf2Home = $qualifiers[$poolB->id]->get(0);
             $sf2Away = $qualifiers[$poolA->id]->get(1);
 
+            Fixture::parkTrashed($event->id);
             $matchNumber = ((int) Fixture::query()->where('event_id', $event->id)->max('match_number')) + 1;
 
             $orgId = $event->organization_id;
@@ -143,6 +144,12 @@ class KnockoutStageService
 
             return count($fixtures);
         });
+
+        if ($event->organization_id) {
+            app(PublicPortalService::class)->forgetForOrganization($event->organization_id);
+        }
+
+        return $created;
     }
 
     /**

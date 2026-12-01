@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DataTransferController;
 use App\Http\Controllers\DeanVerificationController;
 use App\Http\Controllers\DrawController;
 use App\Http\Controllers\EventController;
@@ -31,9 +32,16 @@ use App\Http\Controllers\SportDocumentController;
 use App\Http\Controllers\TeamRegistrationFormController;
 use App\Http\Controllers\TournamentController;
 use App\Http\Controllers\UserController;
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\HealthEndpointToken;
+use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
+use Illuminate\Cookie\Middleware\EncryptCookies;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Http\Request;
+use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
+use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 Route::get('/health', HealthCheckController::class)
     ->middleware(HealthEndpointToken::class);
@@ -41,9 +49,25 @@ Route::get('/health', HealthCheckController::class)
 // IIS cannot create Laravel's public/storage junction in this deployment.
 // Serve only files from the configured public disk, while keeping legacy
 // /storage URLs functional.
+// Public files are cacheable (Cache-Control: public), so they must never carry
+// session or XSRF cookies that a shared cache could hand to other visitors.
+$statelessPublicFile = [
+    EncryptCookies::class,
+    AddQueuedCookiesToResponse::class,
+    StartSession::class,
+    ShareErrorsFromSession::class,
+    PreventRequestForgery::class,
+    ValidateCsrfToken::class,
+    HandleInertiaRequests::class,
+];
 Route::get('/storage/{path}', PublicStorageController::class)
     ->where('path', '.*')
+    ->withoutMiddleware($statelessPublicFile)
     ->name('public-storage.show');
+Route::get('/public-files/{path}', PublicStorageController::class)
+    ->where('path', '.*')
+    ->withoutMiddleware($statelessPublicFile)
+    ->name('public-files.show');
 
 // Some IIS deployments send a non-GET method when resolving the application
 // directory default document. Keep the clean root URL available while the
@@ -52,9 +76,11 @@ Route::any('/', PublicPortalController::class)->name('public.index');
 Route::get('/schedule', [PublicPortalController::class, 'schedule'])->name('public.schedule');
 Route::get('/athletes', [PublicPortalController::class, 'athletes'])->name('public.athletes');
 Route::get('/athletes/{squadMember}', [PublicPortalController::class, 'athlete'])->name('public.athletes.show');
-Route::get('/sports', [PublicPortalController::class, 'directory'])->defaults('section', 'sports')->name('public.sports');
-Route::get('/faculties', [PublicPortalController::class, 'directory'])->defaults('section', 'faculties')->name('public.faculties');
-Route::get('/venues', [PublicPortalController::class, 'directory'])->defaults('section', 'venues')->name('public.venues');
+Route::get('/medals', [PublicPortalController::class, 'medals'])->name('public.medals');
+Route::get('/sports', [PublicPortalController::class, 'sports'])->name('public.sports');
+Route::get('/sports/{sport}', [PublicPortalController::class, 'sport'])->where('sport', '[A-Za-z0-9-]+')->name('public.sports.show');
+Route::get('/faculties', [PublicPortalController::class, 'faculties'])->name('public.faculties');
+Route::get('/venues', [PublicPortalController::class, 'venues'])->name('public.venues');
 // Matches, results and live all share the same data as the consolidated schedule page.
 Route::redirect('/matches', '/schedule', 301)->name('public.matches');
 Route::redirect('/results', '/schedule', 301)->name('public.results');
@@ -63,6 +89,11 @@ Route::get('/news', [PublicPortalController::class, 'info'])->defaults('section'
 Route::get('/downloads', [PublicPortalController::class, 'info'])->defaults('section', 'downloads')->name('public.downloads');
 Route::get('/faq', [PublicPortalController::class, 'info'])->defaults('section', 'faq')->name('public.faq');
 Route::get('/about', [PublicPortalController::class, 'info'])->defaults('section', 'about')->name('public.about');
+Route::get('/general-information', [PublicPortalController::class, 'info'])->defaults('section', 'general')->name('public.general-information');
+Route::get('/jawatankuasa-induk', [PublicPortalController::class, 'committee'])->name('public.committee');
+Route::get('/jawatankuasa-pelaksana', [PublicPortalController::class, 'studentCommittee'])->name('public.student-committee');
+Route::get('/pengerusi-permainan', [PublicPortalController::class, 'gameChairpersons'])->name('public.game-chairpersons');
+Route::get('/tarikh-penting', [PublicPortalController::class, 'importantDates'])->name('public.important-dates');
 Route::get('/contact-us', [PublicPortalController::class, 'contact'])->name('public.contact');
 Route::get('/sitemap.xml', [PublicPortalController::class, 'sitemap'])->name('public.sitemap');
 Route::get('/robots.txt', [PublicPortalController::class, 'robots'])->name('public.robots');
@@ -87,6 +118,7 @@ Route::redirect('/portal', '/', 301);
 // Keep /portal/storage serving files directly for legacy URLs and IIS compatibility.
 Route::get('/portal/storage/{path}', PublicStorageController::class)
     ->where('path', '.*')
+    ->withoutMiddleware($statelessPublicFile)
     ->name('legacy-public-storage.show');
 
 Route::get('/dashboard', [DashboardController::class, 'index'])
@@ -108,16 +140,20 @@ Route::middleware(config('app.email_verification_required') ? ['auth', 'verified
 
     // Faculty squad management (faculty-representative role)
     Route::middleware('role:faculty-representative')->group(function () {
+        Route::get('/faculty/registrations', [FacultyDashboardController::class, 'registrations'])->name('faculty.registrations');
         Route::post('/faculty/squad', [FacultyDashboardController::class, 'storeSquad'])->name('faculty.squad.store');
         Route::post('/faculty/squad/import', [FacultyDashboardController::class, 'importSquad'])->name('faculty.squad.import');
         Route::get('/faculty/squad/template', [FacultyDashboardController::class, 'downloadTemplate'])->name('faculty.squad.template');
         Route::delete('/faculty/squad/{squadMember}', [FacultyDashboardController::class, 'destroySquad'])->name('faculty.squad.destroy');
     });
 
+    // NOTE: plain throttle:N,M keys the counter by user only, so every group
+    // MUST pass its own prefix (3rd arg) or all groups share one counter.
     // Dean Verification Dashboard (rate limited for approvals)
     Route::get('/dean', [DeanVerificationController::class, 'index'])->name('dean.dashboard');
-    Route::middleware('throttle:30,1')->group(function () {
+    Route::middleware('throttle:30,1,dean')->group(function () {
         Route::post('/dean/approve/{eventParticipant}', [DeanVerificationController::class, 'approve'])->name('dean.approve');
+        Route::post('/dean/approve-bulk', [DeanVerificationController::class, 'approveBulk'])->name('dean.approve-bulk');
         Route::post('/dean/reject/{eventParticipant}', [DeanVerificationController::class, 'reject'])->name('dean.reject');
     });
 
@@ -179,13 +215,19 @@ Route::middleware(config('app.email_verification_required') ? ['auth', 'verified
     Route::put('/events/{event}', [EventController::class, 'update'])->name('events.update');
     Route::delete('/events/{event}', [EventController::class, 'destroy'])->name('events.destroy');
     Route::get('/events/{event}/draw-result', [DrawController::class, 'show'])->name('events.draw-result');
-    Route::middleware('throttle:10,1')->group(function () {
+    Route::middleware('throttle:10,1,draw')->group(function () {
         Route::post('/events/{event}/draw', [DrawController::class, 'draw'])->name('events.draw');
         Route::post('/events/{event}/draw/generate-fixtures', [DrawController::class, 'generateFixtures'])->name('events.generate-fixtures');
         Route::post('/events/{event}/draw/reset', [DrawController::class, 'resetDraw'])->name('events.reset-draw');
         Route::post('/events/{event}/draw/versions/{drawVersion}/rollback', [DrawController::class, 'rollback'])->name('events.draw.rollback');
-        Route::post('/events/{event}/draw/move-participant', [DrawController::class, 'moveParticipant'])->name('events.draw.move-participant');
         Route::post('/events/batch-delete', [EventController::class, 'batchDestroy'])->name('events.batch-destroy');
+    });
+    // Group edits (reorder clicks, and "Save" sending one move per participant)
+    // get their own looser bucket so they cannot use up the draw/fixture limit.
+    Route::middleware('throttle:60,1,draw-edit')->group(function () {
+        Route::post('/events/{event}/draw/reorder-pool', [DrawController::class, 'reorderPool'])->name('events.draw.reorder-pool');
+        Route::post('/events/{event}/draw/reorder-fixtures', [DrawController::class, 'reorderFixtures'])->name('events.draw.reorder-fixtures');
+        Route::post('/events/{event}/draw/move-participant', [DrawController::class, 'moveParticipant'])->name('events.draw.move-participant');
     });
 
     // M3: Participant & Registration
@@ -194,9 +236,10 @@ Route::middleware(config('app.email_verification_required') ? ['auth', 'verified
     Route::post('/participants', [ParticipantController::class, 'store'])->name('participants.store');
     Route::put('/participants/{participant}', [ParticipantController::class, 'update'])->name('participants.update');
     Route::delete('/participants/{participant}', [ParticipantController::class, 'destroy'])->name('participants.destroy');
-    Route::middleware('throttle:10,1')->group(function () {
+    Route::middleware('throttle:10,1,participant-import')->group(function () {
         Route::post('/participants/import/preview', [ParticipantController::class, 'previewImport'])->name('participants.import.preview');
         Route::post('/participants/import/confirm', [ParticipantController::class, 'confirmImport'])->name('participants.import.confirm');
+        Route::post('/participants/import/queue', [ParticipantController::class, 'queueImport'])->name('participants.import.queue');
     });
 
     Route::get('/registrations', [RegistrationController::class, 'index'])->name('registrations.index');
@@ -209,9 +252,10 @@ Route::middleware(config('app.email_verification_required') ? ['auth', 'verified
     Route::get('/participation-confirmations', [ParticipationConfirmationController::class, 'index'])->name('participation-confirmations.index');
     Route::get('/event-participants/{eventParticipant}/team-form', [TeamRegistrationFormController::class, 'show'])->name('event-participants.team-form');
     Route::get('/event-participants/import/template', [EventParticipantController::class, 'downloadImportTemplate'])->name('event-participants.import.template');
-    Route::middleware('throttle:30,1')->group(function () {
+    Route::middleware('throttle:30,1,event-participants')->group(function () {
         Route::post('/event-participants', [EventParticipantController::class, 'store'])->name('event-participants.store');
         Route::post('/event-participants/import', [EventParticipantController::class, 'import'])->name('event-participants.import');
+        Route::post('/event-participants/import/queue', [EventParticipantController::class, 'queueImport'])->name('event-participants.import.queue');
         Route::post('/event-participants/batch-status', [EventParticipantController::class, 'batchUpdateStatus'])->name('event-participants.batch-status');
         Route::post('/dashboard/registrations', [EventParticipantController::class, 'storeBatch'])->name('event-participants.store-batch');
         Route::patch('/event-participants/{eventParticipant}/status', [EventParticipantController::class, 'updateStatus'])->name('event-participants.status');
@@ -227,7 +271,7 @@ Route::middleware(config('app.email_verification_required') ? ['auth', 'verified
 
     // M4: Match Scheduling (rate limited for mutations)
     Route::get('/manage/matches', [MatchController::class, 'index'])->name('matches.index');
-    Route::middleware('throttle:30,1')->group(function () {
+    Route::middleware('throttle:30,1,matches')->group(function () {
         Route::post('/manage/matches', [MatchController::class, 'store'])->name('matches.store');
         Route::put('/manage/matches/{match}', [MatchController::class, 'update'])->name('matches.update');
         Route::delete('/manage/matches/{match}', [MatchController::class, 'destroy'])->name('matches.destroy');
@@ -236,7 +280,7 @@ Route::middleware(config('app.email_verification_required') ? ['auth', 'verified
 
     // M4: Result Entry (rate limited for mutations)
     Route::get('/results/manage', [ResultController::class, 'index'])->name('results.index');
-    Route::middleware('throttle:30,1')->group(function () {
+    Route::middleware('throttle:30,1,results')->group(function () {
         Route::post('/results', [ResultController::class, 'store'])->name('results.store');
         Route::put('/results/{result}', [ResultController::class, 'update'])->name('results.update');
         Route::delete('/results/{result}', [ResultController::class, 'destroy'])->name('results.destroy');
@@ -248,13 +292,14 @@ Route::middleware(config('app.email_verification_required') ? ['auth', 'verified
 
     // M5: Rankings (rate limited for strategy updates)
     Route::get('/rankings', [RankingController::class, 'index'])->name('rankings.index');
-    Route::middleware('throttle:10,1')->group(function () {
+    Route::middleware('throttle:10,1,rankings')->group(function () {
         Route::put('/rankings/{tournament}/strategy', [RankingController::class, 'updateStrategy'])->name('rankings.updateStrategy');
         Route::put('/rankings/session/{session}/strategy', [RankingController::class, 'updateSessionStrategy'])->name('rankings.updateSessionStrategy');
     });
 
     // M6: Exports (rate limited — resource intensive)
-    Route::middleware('throttle:10,1')->group(function () {
+    Route::middleware('throttle:10,1,exports')->group(function () {
+        Route::post('/exports/queue', [ExportController::class, 'queueExcel'])->name('exports.queue');
         Route::get('/exports/fixtures/pdf', [ExportController::class, 'fixturesPdf'])->name('exports.fixtures.pdf');
         Route::get('/exports/fixtures/excel', [ExportController::class, 'fixturesExcel'])->name('exports.fixtures.excel');
         Route::get('/exports/results/pdf', [ExportController::class, 'resultsPdf'])->name('exports.results.pdf');
@@ -266,6 +311,9 @@ Route::middleware(config('app.email_verification_required') ? ['auth', 'verified
         Route::get('/exports/match-sheet/{fixture}', [ExportController::class, 'matchSheet'])->name('exports.matchSheet');
         Route::get('/exports/result-sheet/{fixture}', [ExportController::class, 'resultSheet'])->name('exports.resultSheet');
     });
+
+    Route::get('/data-transfers/{id}', [DataTransferController::class, 'show'])->name('data-transfers.show');
+    Route::get('/data-transfers/{id}/download', [DataTransferController::class, 'download'])->name('data-transfers.download');
 
     // M6: Reporting Dashboard
     Route::get('/reports', [ReportingController::class, 'index'])->name('reports.index');

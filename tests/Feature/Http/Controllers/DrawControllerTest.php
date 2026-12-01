@@ -12,6 +12,7 @@ use App\Models\Pool;
 use App\Models\Result;
 use App\Services\DrawService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Collection;
 use Inertia\Testing\AssertableInertia;
 use Tests\TestCase;
 use Tests\Traits\CreatesTenantUsers;
@@ -412,5 +413,146 @@ class DrawControllerTest extends TestCase
             'id' => $participant->id,
             'pool_id' => $poolA->id, // Should not have moved
         ]);
+    }
+
+    /**
+     * @return array{0: Organization, 1: Event, 2: Pool, 3: Collection<int, EventParticipant>}
+     */
+    private function poolWithSeeds(array $seeds): array
+    {
+        $org = Organization::factory()->create();
+        $event = Event::factory()->create(['organization_id' => $org->id]);
+        $pool = Pool::factory()->create(['organization_id' => $org->id, 'event_id' => $event->id]);
+
+        $registrations = collect($seeds)->map(fn (int $seed) => EventParticipant::factory()->create([
+            'organization_id' => $org->id,
+            'event_id' => $event->id,
+            'pool_id' => $pool->id,
+            'status' => 'confirmed',
+            'seed_number' => $seed,
+        ]));
+
+        return [$org, $event, $pool, $registrations];
+    }
+
+    public function test_reorder_pool_rewrites_positions_in_one_step_without_conflicts(): void
+    {
+        [$org, $event, $pool, $regs] = $this->poolWithSeeds([1, 2, 3, 4]);
+        $manager = $this->createOrgAdmin($org);
+
+        // Swap that previously failed with "Position #1 is already assigned".
+        $order = [$regs[2]->id, $regs[0]->id, $regs[1]->id, $regs[3]->id];
+
+        $response = $this->actingAs($manager)->post(route('events.draw.reorder-pool', $event), [
+            'pool_id' => $pool->id,
+            'ordered_ids' => $order,
+        ]);
+
+        $response->assertRedirect(route('events.draw-result', $event));
+        $response->assertSessionHas('success', 'Group order saved.');
+        foreach ($order as $index => $id) {
+            $this->assertSame($index + 1, EventParticipant::find($id)->seed_number);
+        }
+        $this->assertDatabaseHas('draw_versions', ['event_id' => $event->id, 'action' => 'pool_reordered']);
+
+        // Fixtures then follow the new order: round 1 is A1 v A4 and A2 v A3.
+        app(DrawService::class)->generateFixtures($event);
+        $roundOne = Fixture::where('event_id', $event->id)->where('round', 1)->orderBy('match_number')->get();
+        $this->assertSame($regs[2]->participant_id, $roundOne[0]->home_participant_id);
+        $this->assertSame($regs[3]->participant_id, $roundOne[0]->away_participant_id);
+        $this->assertSame($regs[0]->participant_id, $roundOne[1]->home_participant_id);
+        $this->assertSame($regs[1]->participant_id, $roundOne[1]->away_participant_id);
+
+        // Match numbers run in round order (regression: renumbering used to scramble rounds).
+        $this->assertSame(
+            [1, 1, 2, 2, 3, 3],
+            Fixture::where('event_id', $event->id)->orderBy('match_number')->pluck('round')->all(),
+        );
+    }
+
+    public function test_reorder_pool_normalises_gapped_positions(): void
+    {
+        [$org, $event, $pool, $regs] = $this->poolWithSeeds([2, 5, 6, 7]);
+        $manager = $this->createOrgAdmin($org);
+
+        $this->actingAs($manager)->post(route('events.draw.reorder-pool', $event), [
+            'pool_id' => $pool->id,
+            'ordered_ids' => [$regs[1]->id, $regs[0]->id, $regs[2]->id, $regs[3]->id],
+        ])->assertSessionHas('success');
+
+        $this->assertSame([2, 1, 3, 4], $regs->map(fn ($reg) => $reg->fresh()->seed_number)->all());
+    }
+
+    public function test_reorder_pool_rejects_incomplete_or_foreign_lists(): void
+    {
+        [$org, $event, $pool, $regs] = $this->poolWithSeeds([1, 2, 3]);
+        $manager = $this->createOrgAdmin($org);
+
+        $this->actingAs($manager)->post(route('events.draw.reorder-pool', $event), [
+            'pool_id' => $pool->id,
+            'ordered_ids' => [$regs[1]->id, $regs[0]->id],
+        ])->assertSessionHas('error');
+
+        $this->assertSame([1, 2, 3], $regs->map(fn ($reg) => $reg->fresh()->seed_number)->all());
+    }
+
+    public function test_reorder_pool_is_blocked_once_fixtures_exist(): void
+    {
+        [$org, $event, $pool, $regs] = $this->poolWithSeeds([1, 2]);
+        $manager = $this->createOrgAdmin($org);
+        app(DrawService::class)->generateFixtures($event);
+
+        $this->actingAs($manager)->post(route('events.draw.reorder-pool', $event), [
+            'pool_id' => $pool->id,
+            'ordered_ids' => [$regs[1]->id, $regs[0]->id],
+        ])->assertSessionHas('error', 'Group order can only be changed before fixtures are created. Reset fixtures first.');
+
+        $this->assertSame(1, $regs[0]->fresh()->seed_number);
+    }
+
+    public function test_reorder_pool_requires_event_update_permission(): void
+    {
+        [$org, $event, $pool, $regs] = $this->poolWithSeeds([1, 2]);
+        $staff = $this->createStaffUser($org);
+
+        $this->actingAs($staff)->post(route('events.draw.reorder-pool', $event), [
+            'pool_id' => $pool->id,
+            'ordered_ids' => [$regs[1]->id, $regs[0]->id],
+        ])->assertForbidden();
+    }
+
+    public function test_reorder_pool_is_not_limited_by_the_strict_draw_throttle(): void
+    {
+        [$org, $event, $pool, $regs] = $this->poolWithSeeds([1, 2]);
+        $manager = $this->createOrgAdmin($org);
+
+        // The draw actions allow 10 requests a minute; reordering a few groups
+        // used to exceed that and fail with 429 Too Many Requests.
+        foreach (range(1, 15) as $attempt) {
+            $order = $attempt % 2 === 0 ? [$regs[0]->id, $regs[1]->id] : [$regs[1]->id, $regs[0]->id];
+            $this->actingAs($manager)->post(route('events.draw.reorder-pool', $event), [
+                'pool_id' => $pool->id,
+                'ordered_ids' => $order,
+            ])->assertRedirect(route('events.draw-result', $event));
+        }
+    }
+
+    public function test_group_edits_do_not_use_up_the_fixture_generation_limit(): void
+    {
+        [$org, $event, $pool, $regs] = $this->poolWithSeeds([1, 2]);
+        $manager = $this->createOrgAdmin($org);
+
+        // Plain throttle:N,M counts every throttled route against one per-user
+        // key, so reorder/move requests used to push Create Fixtures into 429.
+        foreach (range(1, 15) as $attempt) {
+            $order = $attempt % 2 === 0 ? [$regs[0]->id, $regs[1]->id] : [$regs[1]->id, $regs[0]->id];
+            $this->actingAs($manager)->post(route('events.draw.reorder-pool', $event), [
+                'pool_id' => $pool->id,
+                'ordered_ids' => $order,
+            ]);
+        }
+
+        $response = $this->actingAs($manager)->post(route('events.generate-fixtures', $event));
+        $this->assertNotSame(429, $response->getStatusCode());
     }
 }

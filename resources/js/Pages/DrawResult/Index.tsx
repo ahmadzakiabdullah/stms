@@ -15,9 +15,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Head, Link, router } from '@inertiajs/react';
 import {
     ArrowLeft,
+    ArrowDown,
+    ArrowUp,
     Check,
     CheckCircle2,
+    ChevronDown,
+    ChevronUp,
     ClipboardList,
+    GripVertical,
     History,
     Info,
     LayoutGrid,
@@ -26,9 +31,10 @@ import {
     Users,
     X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Event, Pool, Fixture, Participant, EventParticipant, Result } from '@/types';
 import { formatDateTime, useI18n } from '@/lib/i18n';
+import { matchNumberLabelFromParts } from '@/lib/matchNumber';
 
 interface PoolWithRelations extends Pool {
     event_participants: (EventParticipant & { participant: Participant })[];
@@ -76,11 +82,18 @@ const participantFullName = (participant?: Participant, fallback = '') => {
     return participant.team_name || participant.name || fallback;
 };
 
+/** "Group A" + position 2 → "A2"; falls back to "#2" for other group names. */
+const slotLabel = (poolName: string, position: number) => {
+    const letter = poolName.trim().match(/(?:^|\s)([A-Za-z])$/)?.[1];
+    return letter ? `${letter.toUpperCase()}${position}` : `#${position}`;
+};
+
 const ParticipantAvatar = ({ participant, variant = 'roster' }: { participant?: Participant; variant?: 'roster' | 'matchup' }) => (
     <ParticipantLogo participant={participant} size={variant === 'matchup' ? 'lg' : 'md'} alt="" />
 );
 
 const Matchup = ({ home, away, result }: { home?: Participant; away?: Participant; result?: Result | null }) => {
+    const { t } = useI18n();
     const hasScore = Boolean(result && (result.score_home !== null || result.score_away !== null));
     const isWinner = (id?: string) => hasScore && Boolean(id) && result?.winner_participant_id === id;
 
@@ -95,7 +108,7 @@ const Matchup = ({ home, away, result }: { home?: Participant; away?: Participan
                     {result.score_home ?? '-'} - {result.score_away ?? '-'}
                 </span>
             ) : (
-                <span className="rounded-full bg-muted px-2 py-1 text-xs font-bold uppercase tracking-wide text-muted-foreground">VS</span>
+                <span className="rounded-full bg-muted px-2 py-1 text-xs font-bold uppercase tracking-wide text-muted-foreground">{t('VS')}</span>
             )}
             <div className="flex min-w-0 items-center gap-2 text-left">
                 <ParticipantAvatar participant={away} variant="matchup" />
@@ -129,12 +142,32 @@ export default function DrawResult({ event, pools: initialPools, canEdit, drawVe
     const [editing, setEditing] = useState(false);
     const [pools, setPools] = useState(initialPools);
     const [pendingMoves, setPendingMoves] = useState<Record<string, string>>({});
-    const [pendingSeeds, setPendingSeeds] = useState<Record<string, number>>({});
     const [isSaving, setIsSaving] = useState(false);
+    const [savingOrderCount, setSavingOrderCount] = useState(0);
+    const [dragging, setDragging] = useState<{ poolId: string; index: number } | null>(null);
+    const [dragOver, setDragOver] = useState<{ poolId: string; index: number } | null>(null);
+    const [reorderingFixtures, setReorderingFixtures] = useState(false);
+    const [fixtureOrder, setFixtureOrder] = useState<string[] | null>(null);
+    const [draggedFixtureId, setDraggedFixtureId] = useState<string | null>(null);
     const [restoreVersion, setRestoreVersion] = useState<DrawResultProps['drawVersions'][number] | null>(null);
+    // Unsaved group order per pool (participant IDs). Rapid ↑/↓ clicks are
+    // batched into one request per pool after a short pause, so reordering
+    // a whole group costs a single request instead of one per click.
+    const pendingOrders = useRef<Record<string, string[]>>({});
+    const saveTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+    const latestPools = useRef(initialPools);
+    latestPools.current = initialPools;
 
     useEffect(() => {
-        setPools(initialPools);
+        // Keep local, not-yet-confirmed orders when props reload (e.g. another
+        // pool finished saving), otherwise rows would jump back mid-edit.
+        setPools(initialPools.map(pool => {
+            const order = pendingOrders.current[pool.id];
+            if (!order) return pool;
+            const byId = new Map(pool.event_participants.map(item => [item.id, item]));
+            const ordered = order.map(id => byId.get(id)).filter((item): item is (typeof pool.event_participants)[number] => item !== undefined);
+            return ordered.length === pool.event_participants.length ? { ...pool, event_participants: ordered } : pool;
+        }));
     }, [initialPools]);
 
     const allParticipants = pools.flatMap(p =>
@@ -145,20 +178,113 @@ export default function DrawResult({ event, pools: initialPools, canEdit, drawVe
     const allFixtures = pools
         .flatMap(pool => pool.fixtures.map(fixture => ({ ...fixture, poolName: pool.name })))
         .sort((first, second) => first.match_number - second.match_number);
+    const fixtureById = new Map(allFixtures.map(fixture => [fixture.id, fixture]));
+    const displayedFixtures = fixtureOrder
+        ? fixtureOrder.map(id => fixtureById.get(id)).filter((fixture): fixture is (typeof allFixtures)[number] => fixture !== undefined)
+        : allFixtures;
+    const fixtureOrderChanged = Boolean(fixtureOrder && fixtureOrder.some((id, index) => id !== allFixtures[index]?.id));
     const totalFixtures = pools.reduce((sum, p) => sum + p.fixtures.length, 0);
     const completedFixtures = pools.reduce(
         (sum, p) => sum + p.fixtures.filter(f => f.status === 'completed').length,
         0
     );
     const completion = totalFixtures > 0 ? Math.round((completedFixtures / totalFixtures) * 100) : 0;
+    // The server rejects reordering once any match has started; hide the control too.
+    const fixturesStarted = allFixtures.some(fixture => fixture.status === 'in_progress' || fixture.status === 'completed');
+    const canReorderFixtures = canEdit && !fixturesStarted;
+
+    const moveFixtureInSchedule = (fixtureId: string, targetIndex: number) => {
+        const current = fixtureOrder ?? displayedFixtures.map(fixture => fixture.id);
+        const fromIndex = current.indexOf(fixtureId);
+        if (fromIndex < 0 || targetIndex < 0 || targetIndex >= current.length || fromIndex === targetIndex) return;
+        const reordered = [...current];
+        const [moved] = reordered.splice(fromIndex, 1);
+        reordered.splice(targetIndex, 0, moved);
+        setFixtureOrder(reordered);
+    };
+
+    const startFixtureReorder = () => {
+        setFixtureOrder(allFixtures.map(fixture => fixture.id));
+        setReorderingFixtures(true);
+    };
+
+    const cancelFixtureReorder = () => {
+        setFixtureOrder(null);
+        setReorderingFixtures(false);
+        setDraggedFixtureId(null);
+    };
+
+    const saveFixtureReorder = () => {
+        if (!fixtureOrder) return;
+        router.post(route('events.draw.reorder-fixtures', event.slug), { ordered_ids: fixtureOrder }, {
+            preserveScroll: true,
+            onSuccess: () => {
+                setFixtureOrder(null);
+                setReorderingFixtures(false);
+                setDraggedFixtureId(null);
+            },
+        });
+    };
 
     const handlePoolChange = (epId: string, targetPoolId: string) => {
         setPendingMoves(prev => ({ ...prev, [epId]: targetPoolId }));
     };
 
+    const handleReorder = (poolId: string, fromIndex: number, toIndex: number) => {
+        const pool = pools.find(item => item.id === poolId);
+        if (!pool || fromIndex === toIndex || toIndex < 0 || toIndex >= pool.event_participants.length) return;
+
+        const reordered = [...pool.event_participants];
+        const [moved] = reordered.splice(fromIndex, 1);
+        reordered.splice(toIndex, 0, moved);
+
+        // Optimistic update; saved after a short pause (see flushOrder).
+        setPools(prev => prev.map(item => (item.id === poolId ? { ...item, event_participants: reordered } : item)));
+        const isNewBatch = pendingOrders.current[poolId] === undefined;
+        pendingOrders.current[poolId] = reordered.map(item => item.id);
+        if (isNewBatch) setSavingOrderCount(count => count + 1);
+        clearTimeout(saveTimers.current[poolId]);
+        saveTimers.current[poolId] = setTimeout(() => flushOrder(poolId), 700);
+    };
+
+    const flushOrder = (poolId: string) => {
+        delete saveTimers.current[poolId];
+        const orderedIds = pendingOrders.current[poolId];
+        if (!orderedIds) return;
+
+        let responsePools: PoolWithRelations[] | null = null;
+        router.post(route('events.draw.reorder-pool', event.slug), {
+            pool_id: poolId,
+            ordered_ids: orderedIds,
+        }, {
+            async: true,
+            preserveScroll: true,
+            onSuccess: (page) => {
+                responsePools = (page.props as unknown as DrawResultProps).pools ?? null;
+            },
+            onFinish: () => {
+                // A newer click during the request keeps its own pending batch.
+                if (pendingOrders.current[poolId] !== orderedIds) return;
+                delete pendingOrders.current[poolId];
+                setSavingOrderCount(count => Math.max(0, count - 1));
+                // Show the server's order for this pool: identical on success,
+                // and reverts the optimistic order if the save was rejected.
+                const serverPool = (responsePools ?? latestPools.current).find(item => item.id === poolId);
+                if (serverPool) setPools(prev => prev.map(item => (item.id === poolId ? serverPool : item)));
+            },
+        });
+    };
+
+    // Save any batched order immediately if the admin leaves the page.
+    useEffect(() => () => {
+        Object.keys(saveTimers.current).forEach(poolId => {
+            clearTimeout(saveTimers.current[poolId]);
+            flushOrder(poolId);
+        });
+    }, []);
+
     const handleSave = () => {
-        const entryIds = new Set([...Object.keys(pendingMoves), ...Object.keys(pendingSeeds)]);
-        const entries = Array.from(entryIds).map(id => [id, pendingMoves[id] ?? pools.find(pool => pool.event_participants.some(item => item.id === id))?.id ?? ''] as const);
+        const entries = Object.entries(pendingMoves);
         if (entries.length === 0) {
             setEditing(false);
             return;
@@ -170,7 +296,6 @@ export default function DrawResult({ event, pools: initialPools, canEdit, drawVe
             if (i >= entries.length) {
                 setEditing(false);
                 setPendingMoves({});
-                setPendingSeeds({});
                 setIsSaving(false);
                 router.reload({ only: ['pools', 'flash'] });
                 return;
@@ -180,7 +305,6 @@ export default function DrawResult({ event, pools: initialPools, canEdit, drawVe
             router.post(route('events.draw.move-participant', event.slug), {
                 event_participant_id: epId,
                 target_pool_id: targetPoolId,
-                seed_number: pendingSeeds[epId],
             }, {
                 preserveScroll: true,
                 onFinish: () => processNext(),
@@ -192,7 +316,6 @@ export default function DrawResult({ event, pools: initialPools, canEdit, drawVe
     const handleCancel = () => {
         if (isSaving) return;
         setPendingMoves({});
-        setPendingSeeds({});
         setEditing(false);
         setPools(initialPools);
     };
@@ -207,7 +330,8 @@ export default function DrawResult({ event, pools: initialPools, canEdit, drawVe
 
     const showGenerateFixtures = pools.length > 0 && totalFixtures === 0;
     const currentStep = pools.length === 0 ? 1 : totalFixtures === 0 ? 2 : 3;
-    const pendingChangeCount = new Set([...Object.keys(pendingMoves), ...Object.keys(pendingSeeds)]).size;
+    const pendingChangeCount = Object.keys(pendingMoves).length;
+    const canReorder = canEdit && !editing && pools.length > 0 && totalFixtures === 0;
 
     const workflowSteps = [
         { number: 1, label: t('Group draw'), description: t('Assign participants') },
@@ -249,7 +373,7 @@ export default function DrawResult({ event, pools: initialPools, canEdit, drawVe
                                     </Button>
                                 )}
                                 {showGenerateFixtures && (
-                                    <Button size="sm" onClick={handleGenerateFixtures} disabled={!canEdit}
+                                    <Button size="sm" onClick={handleGenerateFixtures} disabled={!canEdit || savingOrderCount > 0}
                                         title={!canEdit ? t('Fixtures cannot be changed after a match has started.') : t('Create fixtures for all pools')}>
                                         <Swords className="mr-1 size-4" /> {t('Create Fixtures')}
                                     </Button>
@@ -356,9 +480,15 @@ export default function DrawResult({ event, pools: initialPools, canEdit, drawVe
                 )}
 
                 {showGenerateFixtures && (
-                    <div className="flex items-center gap-2 rounded-md border border-sky-200 bg-sky-50 p-3 text-sm text-sky-800">
-                        <Info className="size-4 shrink-0" />
-                        {t('Groups are ready but fixtures have not been generated yet...')}
+                    <div className="flex items-start gap-2 rounded-md border border-sky-200 bg-sky-50 p-3 text-sm text-sky-800">
+                        <Info className="mt-0.5 size-4 shrink-0" />
+                        <div>
+                            <p>{t('Groups are ready but fixtures have not been generated yet...')}</p>
+                            {canReorder && (
+                                <p className="mt-1">{t('Drag teams (or use the arrows) to set the order within each group: the first team is position 1 (A1), the second is A2, and so on. The order is saved immediately and decides the fixture pairings.')}</p>
+                            )}
+                            <p className="mt-1 font-semibold" aria-live="polite">{savingOrderCount > 0 ? t('Saving group order...') : ''}</p>
+                        </div>
                     </div>
                 )}
 
@@ -368,51 +498,6 @@ export default function DrawResult({ event, pools: initialPools, canEdit, drawVe
                         title={t('No draw has been performed yet')}
                         description={t('Run a draw from the Events page to create groups...')}
                     />
-                )}
-
-                {allFixtures.length > 0 && (
-                    <section aria-labelledby="full-schedule-title">
-                        <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
-                            <div>
-                                <h3 id="full-schedule-title" className="text-lg font-semibold text-foreground">{t('Full match schedule')}</h3>
-                                <p className="text-sm text-muted-foreground">{t('All groups in official match order for shared venue scheduling.')}</p>
-                            </div>
-                            <Badge variant="outline">{allFixtures.length} {t('Fixtures')}</Badge>
-                        </div>
-                        <Card className="overflow-hidden border-border shadow-sm">
-                            <div className="divide-y divide-border">
-                                {allFixtures.map((fixture) => (
-                                    <article
-                                        key={fixture.id}
-                                        className="grid gap-3 p-4 transition-colors hover:bg-muted/40 lg:grid-cols-[9rem_minmax(18rem,1fr)_12rem] lg:items-center lg:px-5"
-                                    >
-                                        <div className="flex items-center justify-between gap-3 lg:block">
-                                            <div className="flex items-center gap-2">
-                                                <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-xs font-bold text-primary-foreground">
-                                                    {fixture.match_number}
-                                                </span>
-                                                <div>
-                                                    <p className="text-sm font-semibold text-foreground">{fixture.poolName}</p>
-                                                    <p className="text-xs text-muted-foreground">{t('Round')} {fixture.round ?? '-'}</p>
-                                                </div>
-                                            </div>
-                                            <div className="lg:hidden">{statusBadge(fixture.status, t)}</div>
-                                        </div>
-
-                                        <div className="rounded-xl border border-border bg-card px-2 py-3 sm:px-4">
-                                            <Matchup home={fixture.home_participant} away={fixture.away_participant} result={fixture.result} />
-                                        </div>
-
-                                        <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground lg:block lg:text-right">
-                                            <div className="hidden lg:mb-1 lg:block">{statusBadge(fixture.status, t)}</div>
-                                            <p>{fixture.scheduled_at ? formatDateTime(fixture.scheduled_at, locale) : t('Time TBD')}</p>
-                                            <p className="mt-0.5 font-medium text-muted-foreground">{fixture.venue || t('Venue TBD')}</p>
-                                        </div>
-                                    </article>
-                                ))}
-                            </div>
-                        </Card>
-                    </section>
                 )}
 
                 <div className="grid gap-5 xl:grid-cols-2">
@@ -459,15 +544,43 @@ export default function DrawResult({ event, pools: initialPools, canEdit, drawVe
                                                     const willMove = pendingTarget !== undefined;
                                                     const shortName = participantName(ep.participant);
                                                     const fullName = participantFullName(ep.participant);
-                                                    const displayPosition = ep.seed_number ?? participantIndex + 1;
+                                                    // List order = fixture order (server sorts by position).
+                                                    const slot = slotLabel(pool.name, participantIndex + 1);
+                                                    const isDragged = dragging?.poolId === pool.id && dragging.index === participantIndex;
+                                                    const isDropTarget = dragOver?.poolId === pool.id && dragOver.index === participantIndex && !isDragged;
+                                                    const lastIndex = pool.event_participants.length - 1;
 
                                                     return (
                                                         <div
                                                             key={ep.id}
+                                                            draggable={canReorder}
+                                                            onDragStart={(dragEvent) => {
+                                                                dragEvent.dataTransfer.effectAllowed = 'move';
+                                                                setDragging({ poolId: pool.id, index: participantIndex });
+                                                            }}
+                                                            onDragOver={(dragEvent) => {
+                                                                if (dragging?.poolId !== pool.id) return;
+                                                                dragEvent.preventDefault();
+                                                                setDragOver({ poolId: pool.id, index: participantIndex });
+                                                            }}
+                                                            onDrop={(dragEvent) => {
+                                                                dragEvent.preventDefault();
+                                                                if (dragging?.poolId === pool.id) handleReorder(pool.id, dragging.index, participantIndex);
+                                                                setDragging(null);
+                                                                setDragOver(null);
+                                                            }}
+                                                            onDragEnd={() => {
+                                                                setDragging(null);
+                                                                setDragOver(null);
+                                                            }}
                                                             className={`flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2 transition-colors sm:flex-nowrap ${
-                                                                willMove ? 'border-amber-300 bg-amber-50' : 'border-border bg-card'
-                                                            }`}
+                                                                willMove ? 'border-amber-300 bg-amber-50' : isDropTarget ? 'border-sky-400 bg-sky-50' : 'border-border bg-card'
+                                                            } ${isDragged ? 'opacity-50' : ''} ${canReorder ? 'cursor-grab active:cursor-grabbing' : ''}`}
                                                         >
+                                                            {canReorder && (
+                                                                <GripVertical className="size-4 shrink-0 text-muted-foreground" aria-label={t('Drag to reorder')} />
+                                                            )}
+                                                            <Badge variant="secondary" className="w-9 shrink-0 justify-center text-xs font-bold tabular-nums">{slot}</Badge>
                                                             <ParticipantAvatar participant={ep.participant} />
                                                             <div className="min-w-0 flex-1">
                                                                 <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
@@ -479,12 +592,28 @@ export default function DrawResult({ event, pools: initialPools, canEdit, drawVe
                                                                     )}
                                                                 </p>
                                                              </div>
-                                                            {editing && (<div className="flex w-full gap-2 pl-11 sm:w-auto sm:pl-0">
+                                                            {canReorder && (
+                                                                <div className="flex shrink-0 gap-1">
+                                                                    <Button type="button" variant="ghost" size="icon" className="size-8"
+                                                                        disabled={participantIndex === 0}
+                                                                        aria-label={`${t('Move up')}: ${shortName}`}
+                                                                        onClick={() => handleReorder(pool.id, participantIndex, participantIndex - 1)}>
+                                                                        <ChevronUp className="size-4" />
+                                                                    </Button>
+                                                                    <Button type="button" variant="ghost" size="icon" className="size-8"
+                                                                        disabled={participantIndex === lastIndex}
+                                                                        aria-label={`${t('Move down')}: ${shortName}`}
+                                                                        onClick={() => handleReorder(pool.id, participantIndex, participantIndex + 1)}>
+                                                                        <ChevronDown className="size-4" />
+                                                                    </Button>
+                                                                </div>
+                                                            )}
+                                                            {editing && (<div className="flex w-full shrink-0 gap-2 pl-11 sm:w-auto sm:pl-0">
                                                                 <Select
                                                                     value={pendingTarget ?? pool.id}
                                                                     onValueChange={(value) => handlePoolChange(ep.id, value)}
                                                                 >
-                                                                    <SelectTrigger className="min-w-0 flex-1 text-xs sm:flex-none">
+                                                                    <SelectTrigger className="w-full text-xs sm:w-44">
                                                                         <SelectValue />
                                                                     </SelectTrigger>
                                                                     <SelectContent>
@@ -495,24 +624,7 @@ export default function DrawResult({ event, pools: initialPools, canEdit, drawVe
                                                                         ))}
                                                                     </SelectContent>
                                                                 </Select>
-                                                                <Select
-                                                                    value={String(pendingSeeds[ep.id] ?? displayPosition)}
-                                                                    onValueChange={(value) => setPendingSeeds(prev => ({ ...prev, [ep.id]: value === 'none' ? 0 : Number(value) }))}
-                                                                >
-                                                                    <SelectTrigger className="w-16 text-xs" aria-label={t('Position')}>
-                                                                        <SelectValue placeholder="—" />
-                                                                    </SelectTrigger>
-                                                                    <SelectContent>
-                                                                        <SelectItem value="none">—</SelectItem>
-                                                                        {Array.from({ length: Math.max(1, event.pool_size ?? Math.max(...pools.map((item) => item.event_participants.length), 1)) }, (_, seed) => (
-                                                                            <SelectItem key={seed + 1} value={String(seed + 1)}>#{seed + 1}</SelectItem>
-                                                                        ))}
-                                                                    </SelectContent>
-                                                                </Select>
                                                             </div>)}
-                                                             {!editing && (
-                                                                 <Badge variant="secondary" className="text-xs">#{displayPosition}</Badge>
-                                                             )}
                                                         </div>
                                                     );
                                                 })}
@@ -528,6 +640,83 @@ export default function DrawResult({ event, pools: initialPools, canEdit, drawVe
                         );
                     })}
                 </div>
+
+                {allFixtures.length > 0 && (
+                    <section aria-labelledby="full-schedule-title">
+                        <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+                            <div>
+                                <h3 id="full-schedule-title" className="text-lg font-semibold text-foreground">{t('Full match schedule')}</h3>
+                                <p className="text-sm text-muted-foreground">{t(reorderingFixtures ? 'Drag matches or use arrows to set the official order.' : 'All groups in official match order for shared venue scheduling.')}</p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <Badge variant="outline">{allFixtures.length} {t('Fixtures')}</Badge>
+                                {canReorderFixtures && !reorderingFixtures && <Button type="button" variant="outline" size="sm" onClick={startFixtureReorder}><GripVertical className="mr-1 size-4" />{t('Reorder matches')}</Button>}
+                                {reorderingFixtures && <>
+                                    <Button type="button" variant="outline" size="sm" onClick={cancelFixtureReorder}>{t('Cancel')}</Button>
+                                    <Button type="button" size="sm" onClick={saveFixtureReorder} disabled={!fixtureOrderChanged || !canReorderFixtures}><Check className="mr-1 size-4" />{t('Save order')}</Button>
+                                </>}
+                                {canEdit && <Link href={route('matches.index', { event: event.slug })} className="inline-flex h-9 items-center rounded-md border border-input bg-background px-3 text-sm font-medium shadow-sm hover:bg-accent hover:text-accent-foreground">{t('Edit Schedule')}</Link>}
+                            </div>
+                        </div>
+                        <Card className="overflow-hidden border-border shadow-sm">
+                            <div className="divide-y divide-border">
+                                {displayedFixtures.map((fixture, index) => (
+                                    <article
+                                        key={fixture.id}
+                                        draggable={reorderingFixtures}
+                                        onDragStart={(dragEvent) => {
+                                            if (!reorderingFixtures) return;
+                                            dragEvent.dataTransfer.effectAllowed = 'move';
+                                            dragEvent.dataTransfer.setData('text/plain', fixture.id);
+                                            setDraggedFixtureId(fixture.id);
+                                        }}
+                                        onDragOver={(dragEvent) => {
+                                            if (reorderingFixtures) dragEvent.preventDefault();
+                                        }}
+                                        onDrop={(dragEvent) => {
+                                            if (!reorderingFixtures) return;
+                                            dragEvent.preventDefault();
+                                            const draggedId = dragEvent.dataTransfer.getData('text/plain') || draggedFixtureId;
+                                            if (draggedId) moveFixtureInSchedule(draggedId, index);
+                                            setDraggedFixtureId(null);
+                                        }}
+                                        onDragEnd={() => setDraggedFixtureId(null)}
+                                        className={`grid gap-3 p-4 transition-colors hover:bg-muted/40 lg:grid-cols-[9rem_minmax(18rem,1fr)_12rem] lg:items-center lg:px-5 ${reorderingFixtures ? 'cursor-grab' : ''} ${draggedFixtureId === fixture.id ? 'opacity-50' : ''}`}
+                                    >
+                                        <div className="flex items-center justify-between gap-3 lg:block">
+                                            <div className="flex items-center gap-2">
+                                                {reorderingFixtures && <div className="flex flex-col">
+                                                    <Button type="button" variant="ghost" size="icon-sm" aria-label={`${t('Move up')} ${fixture.match_code || fixture.match_number}`} onClick={() => moveFixtureInSchedule(fixture.id, index - 1)} disabled={index === 0}><ArrowUp className="size-3.5" /></Button>
+                                                    <Button type="button" variant="ghost" size="icon-sm" aria-label={`${t('Move down')} ${fixture.match_code || fixture.match_number}`} onClick={() => moveFixtureInSchedule(fixture.id, index + 1)} disabled={index === displayedFixtures.length - 1}><ArrowDown className="size-3.5" /></Button>
+                                                </div>}
+                                                {reorderingFixtures && <GripVertical className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
+                                                <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-xs font-bold text-primary-foreground">
+                                                    {fixture.match_code || matchNumberLabelFromParts(reorderingFixtures ? index + 1 : fixture.match_number, event.sport?.name, event.sport_category?.name, event.name)}
+                                                </span>
+                                                <div>
+                                                    <p className="text-sm font-semibold text-foreground">{fixture.poolName}</p>
+                                                    <p className="text-xs text-muted-foreground">{t('Round')} {fixture.round ?? '-'}</p>
+                                                    <p className="text-xs text-muted-foreground">{t('Order #')} {reorderingFixtures ? index + 1 : fixture.match_number}</p>
+                                                </div>
+                                            </div>
+                                            <div className="lg:hidden">{statusBadge(fixture.status, t)}</div>
+                                        </div>
+
+                                        <div className="rounded-xl border border-border bg-card px-2 py-3 sm:px-4">
+                                            <Matchup home={fixture.home_participant} away={fixture.away_participant} result={fixture.result} />
+                                        </div>
+
+                                        <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground lg:block lg:text-right">
+                                            <div className="hidden lg:mb-1 lg:block">{statusBadge(fixture.status, t)}</div>
+                                            <p>{fixture.scheduled_at ? formatDateTime(fixture.scheduled_at, locale) : t('Time TBD')}</p>
+                                            <p className="mt-0.5 font-medium text-muted-foreground">{fixture.venue || t('Venue TBD')}</p>
+                                        </div>
+                                    </article>
+                                ))}
+                            </div>
+                        </Card>
+                    </section>
+                )}
 
                 <Card className="border-border shadow-sm">
                     <details>

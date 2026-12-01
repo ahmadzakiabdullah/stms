@@ -77,7 +77,7 @@ export default function RegistrationsIndex({ registrations: registrationsProp, t
     const tournaments = Array.isArray(tournamentsProp) ? tournamentsProp : (tournamentsProp ?? []);
     const participants = Array.isArray(participantsProp) ? participantsProp : (participantsProp ?? []);
 
-    const { register, control, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm<RegistrationForm>({
+    const { register, control, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm<z.input<typeof registrationSchema>, unknown, RegistrationForm>({
         resolver: zodResolver(registrationSchema),
         defaultValues: {
             tournament_id: '',

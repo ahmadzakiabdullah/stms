@@ -19,7 +19,7 @@ class SessionSportCategory extends Model
     protected $casts = [
         'max_athletes_total' => 'integer', 'max_male_athletes' => 'integer',
         'max_female_athletes' => 'integer', 'max_officials' => 'integer',
-        'start_date' => 'date', 'end_date' => 'date',
+        'start_date' => 'date:Y-m-d', 'end_date' => 'date:Y-m-d',
     ];
 
     public function sessionSport()

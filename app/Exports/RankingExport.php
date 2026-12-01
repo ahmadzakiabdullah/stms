@@ -5,6 +5,7 @@ namespace App\Exports;
 use App\Models\Organization;
 use App\Models\Tournament;
 use App\Services\RankingService;
+use App\Support\SpreadsheetCell;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
@@ -83,7 +84,7 @@ class RankingExport implements FromCollection, ShouldAutoSize, WithHeadings, Wit
             $data[] = $row['bronze'];
         }
 
-        return $data;
+        return SpreadsheetCell::row($data);
     }
 
     public function styles(Worksheet $sheet): array

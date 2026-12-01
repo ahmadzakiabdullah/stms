@@ -21,6 +21,7 @@ class Event extends Model
         'sport_id',
         'sport_category_id',
         'name',
+        'name_ms',
         'slug',
         'description',
         'venues',
@@ -34,8 +35,8 @@ class Event extends Model
     ];
 
     protected $casts = [
-        'start_date' => 'date',
-        'end_date' => 'date',
+        'start_date' => 'date:Y-m-d',
+        'end_date' => 'date:Y-m-d',
         'registration_deadline' => 'datetime',
         'is_active' => 'boolean',
         'pool_size' => 'integer',

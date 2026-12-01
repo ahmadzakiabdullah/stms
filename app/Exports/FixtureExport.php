@@ -4,6 +4,7 @@ namespace App\Exports;
 
 use App\Models\Fixture;
 use App\Models\Organization;
+use App\Support\SpreadsheetCell;
 use Illuminate\Database\Eloquent\Builder;
 use Maatwebsite\Excel\Concerns\FromQuery;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
@@ -22,7 +23,7 @@ class FixtureExport implements FromQuery, ShouldAutoSize, WithCustomChunkSize, W
     public function __construct(Organization $organization, ?string $eventId = null)
     {
         $query = Fixture::where('organization_id', $organization->id)
-            ->with(['event.tournament.session', 'homeParticipant', 'awayParticipant']);
+            ->with(['event.tournament.session', 'event.sport', 'event.sportCategory', 'homeParticipant', 'awayParticipant']);
 
         if ($eventId) {
             $query->where('event_id', $eventId);
@@ -48,7 +49,8 @@ class FixtureExport implements FromQuery, ShouldAutoSize, WithCustomChunkSize, W
             'Tournament',
             'Session',
             'Event',
-            'Match No',
+            'Match Code',
+            'Order No',
             'Home Team',
             'Away Team',
             'Venue',
@@ -61,18 +63,19 @@ class FixtureExport implements FromQuery, ShouldAutoSize, WithCustomChunkSize, W
     {
         $this->row++;
 
-        return [
+        return SpreadsheetCell::row([
             $this->row,
             $fixture->event?->tournament?->name ?? '-',
             $fixture->event?->tournament?->session?->name ?? '-',
             $fixture->event?->name ?? '-',
+            $fixture->display_code,
             $fixture->match_number ?? '-',
             $fixture->homeParticipant?->name ?? 'TBD',
             $fixture->awayParticipant?->name ?? 'TBD',
             $fixture->venue ?? '-',
             $fixture->scheduled_at?->format('d M Y H:i') ?? '-',
             $fixture->status ?? 'pending',
-        ];
+        ]);
     }
 
     public function styles(Worksheet $sheet): array

@@ -21,6 +21,7 @@ class Participant extends Model
         'organization_id',
         'session_id',
         'name',
+        'name_ms',
         'slug',
         'email',
         'phone',
@@ -38,7 +39,7 @@ class Participant extends Model
     protected function casts(): array
     {
         return [
-            'date_of_birth' => 'date',
+            'date_of_birth' => 'date:Y-m-d',
         ];
     }
 

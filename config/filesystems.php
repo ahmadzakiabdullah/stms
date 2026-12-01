@@ -33,7 +33,9 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
-            'serve' => true,
+            // Off: the app never issues signed local URLs, and the framework's
+            // storage/{path} GET+PUT routes shadowed PublicStorageController.
+            'serve' => false,
             'throw' => false,
             'report' => false,
         ],

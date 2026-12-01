@@ -30,6 +30,9 @@ class StoreMatchRequest extends FormRequest
                     ->where('event_id', $this->input('event_id'))
                     ->whereNull('deleted_at')),
             ],
+            'match_code' => ['nullable', 'string', 'max:50', Rule::unique('matches', 'match_code')->where(fn ($query) => $query
+                ->where('event_id', $this->input('event_id'))
+                ->whereNull('deleted_at'))],
             'home_participant_id' => ['nullable', 'uuid', Rule::exists('participants', 'id')->where($tenant)],
             'away_participant_id' => ['nullable', 'uuid', 'different:home_participant_id', Rule::exists('participants', 'id')->where($tenant)],
             'venue' => ['nullable', 'string', 'max:255'],

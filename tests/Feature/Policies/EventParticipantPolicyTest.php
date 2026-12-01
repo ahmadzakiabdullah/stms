@@ -85,7 +85,7 @@ class EventParticipantPolicyTest extends TestCase
         $ep = $this->createEventParticipant($org);
 
         $this->assertFalse($this->policy->viewAny($staff));
-        $this->assertTrue($this->policy->view($staff, $ep));
+        $this->assertFalse($this->policy->view($staff, $ep));
         $this->assertFalse($this->policy->create($staff));
         $this->assertFalse($this->policy->update($staff, $ep));
         $this->assertFalse($this->policy->delete($staff, $ep));

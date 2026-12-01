@@ -12,7 +12,7 @@ class UpdateEventParticipantStatusRequest extends FormRequest
     {
         $eventParticipant = $this->route('eventParticipant');
 
-        return $eventParticipant instanceof EventParticipant && Gate::allows('update', $eventParticipant);
+        return $eventParticipant instanceof EventParticipant && Gate::allows('decideStatus', $eventParticipant);
     }
 
     public function rules(): array

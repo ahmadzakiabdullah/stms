@@ -20,11 +20,64 @@ class PublicPortalController extends Controller
         return Inertia::render('Public/Contact', $service->data());
     }
 
-    public function directory(string $section, PublicPortalService $service): Response
+    public function committee(PublicPortalService $service): Response
     {
-        abort_unless(in_array($section, ['sports', 'faculties', 'venues'], true), 404);
+        return Inertia::render('Public/Committee', $service->data());
+    }
 
-        return Inertia::render('Public/Directory', [...$service->data(null), 'section' => $section]);
+    public function studentCommittee(PublicPortalService $service): Response
+    {
+        return Inertia::render('Public/StudentCommittee', $service->data());
+    }
+
+    public function gameChairpersons(PublicPortalService $service): Response
+    {
+        return Inertia::render('Public/GameChairpersons', $service->data());
+    }
+
+    public function importantDates(PublicPortalService $service): Response
+    {
+        return Inertia::render('Public/ImportantDates', $service->data());
+    }
+
+    public function medals(PublicPortalService $service): Response
+    {
+        return Inertia::render('Public/Medals', [
+            ...$service->publicContext(),
+            ...$service->medalsDirectory(),
+        ]);
+    }
+
+    public function sports(PublicPortalService $service): Response
+    {
+        return Inertia::render('Public/Sports', [
+            ...$service->publicContext(),
+            ...$service->sportsDirectory(),
+        ]);
+    }
+
+    public function faculties(PublicPortalService $service): Response
+    {
+        return Inertia::render('Public/Faculties', [
+            ...$service->publicContext(),
+            ...$service->facultyDirectory(),
+        ]);
+    }
+
+    public function venues(PublicPortalService $service): Response
+    {
+        return Inertia::render('Public/Venues', [
+            ...$service->publicContext(),
+            ...$service->venueDirectory(),
+        ]);
+    }
+
+    public function sport(string $sport, PublicPortalService $service): Response
+    {
+        $data = $service->sportPage($sport);
+        abort_if($data === null, 404);
+
+        return Inertia::render('Public/Sport', $data);
     }
 
     public function schedule(PublicPortalService $service): Response
@@ -56,15 +109,16 @@ class PublicPortalController extends Controller
 
     public function info(string $section, PublicPortalService $service): Response
     {
-        abort_unless(in_array($section, ['news', 'downloads', 'faq', 'about'], true), 404);
+        abort_unless(in_array($section, ['news', 'downloads', 'faq', 'about', 'general'], true), 404);
 
         return Inertia::render('Public/Info', [...$service->data(), 'section' => $section]);
     }
 
-    public function sitemap(): HttpResponse
+    public function sitemap(PublicPortalService $service): HttpResponse
     {
         $urls = [
             ['location' => route('public.index'), 'priority' => '1.0'],
+            ['location' => route('public.medals'), 'priority' => '0.8'],
             ['location' => route('public.sports'), 'priority' => '0.7'],
             ['location' => route('public.schedule'), 'priority' => '0.7'],
             ['location' => route('public.athletes'), 'priority' => '0.6'],
@@ -74,7 +128,16 @@ class PublicPortalController extends Controller
             ['location' => route('public.downloads'), 'priority' => '0.4'],
             ['location' => route('public.faq'), 'priority' => '0.4'],
             ['location' => route('public.about'), 'priority' => '0.4'],
+            ['location' => route('public.general-information'), 'priority' => '0.4'],
+            ['location' => route('public.committee'), 'priority' => '0.4'],
+            ['location' => route('public.student-committee'), 'priority' => '0.4'],
+            ['location' => route('public.game-chairpersons'), 'priority' => '0.4'],
+            ['location' => route('public.important-dates'), 'priority' => '0.4'],
             ['location' => route('public.contact'), 'priority' => '0.6'],
+            ...array_map(
+                fn (string $slug) => ['location' => route('public.sports.show', $slug), 'priority' => '0.6'],
+                $service->publicSportSlugs(),
+            ),
         ];
 
         $xml = view('sitemap', ['urls' => $urls])->render();

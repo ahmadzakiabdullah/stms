@@ -5,17 +5,30 @@ namespace App\Http\Controllers;
 use App\Imports\SquadMembersImport;
 use App\Models\EventParticipant;
 use App\Models\SquadMember;
+use App\Services\FacultyDashboardService;
+use App\Services\RegistrationWindowService;
 use App\Services\SquadQuotaService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
 use Maatwebsite\Excel\Facades\Excel;
 
 class FacultyDashboardController extends Controller
 {
-    public function storeSquad(Request $request, SquadQuotaService $quotaService): RedirectResponse
+    public function registrations(FacultyDashboardService $facultyDashboard): Response
+    {
+        $this->authorizeFacultyRepresentative();
+
+        return Inertia::render('Faculty/Registrations', $facultyDashboard->dataFor(Auth::user()));
+    }
+
+    public function storeSquad(Request $request, SquadQuotaService $quotaService, RegistrationWindowService $registrationWindow): RedirectResponse
     {
         $this->authorizeFacultyRepresentative();
 
@@ -35,24 +48,29 @@ class FacultyDashboardController extends Controller
         }
 
         if ($ep->status !== 'confirmed') {
-            return redirect()->route('dashboard')
+            return redirect()->route('faculty.registrations')
                 ->with('error', 'Only confirmed registrations can add squad members.');
+        }
+
+        if (! $registrationWindow->isSquadRegistrationOpen($ep)) {
+            return redirect()->route('faculty.registrations')
+                ->with('error', 'Officials and athlete registration is not currently open.');
         }
 
         $isOfficial = in_array($validated['role'], ['assistant_manager', 'manager', 'coach', 'physio'], true);
         if ($isOfficial && blank($validated['phone'])) {
-            return redirect()->route('dashboard')
+            return redirect()->route('faculty.registrations')
                 ->with('error', 'Officials must provide a phone number.');
         }
 
         if (! $isOfficial && ! $ep->squadMembers()->whereIn('role', ['assistant_manager', 'manager', 'coach', 'physio'])->exists()) {
-            return redirect()->route('dashboard')
+            return redirect()->route('faculty.registrations')
                 ->with('error', 'Add officials before athletes.');
         }
 
         $quotaError = $quotaService->validateAddition($ep, $validated['role']);
         if ($quotaError) {
-            return redirect()->route('dashboard')
+            return redirect()->route('faculty.registrations')
                 ->with('error', $quotaError);
         }
 
@@ -66,26 +84,31 @@ class FacultyDashboardController extends Controller
             'phone' => $validated['phone'],
         ]);
 
-        return redirect()->route('dashboard')
+        return redirect()->route('faculty.registrations')
             ->with('success', 'Squad member added.');
     }
 
-    public function destroySquad(SquadMember $squadMember): RedirectResponse
+    public function destroySquad(SquadMember $squadMember, RegistrationWindowService $registrationWindow): RedirectResponse
     {
         $this->authorizeFacultyRepresentative();
 
-        $squadMember->load('eventParticipant');
-        if ($squadMember->eventParticipant->participant_id !== Auth::user()->participant_id) {
+        $squadMember->load('eventParticipant.event');
+        if ($squadMember->eventParticipant?->participant_id !== Auth::user()->participant_id) {
             abort(403, 'Unauthorized action.');
+        }
+
+        if (! $registrationWindow->isSquadRegistrationOpen($squadMember->eventParticipant)) {
+            return redirect()->route('faculty.registrations')
+                ->with('error', 'Officials and athlete registration is not currently open.');
         }
 
         $squadMember->delete();
 
-        return redirect()->route('dashboard')
+        return redirect()->route('faculty.registrations')
             ->with('success', 'Squad member removed.');
     }
 
-    public function importSquad(Request $request): RedirectResponse
+    public function importSquad(Request $request, RegistrationWindowService $registrationWindow): RedirectResponse
     {
         $this->authorizeFacultyRepresentative();
 
@@ -101,26 +124,62 @@ class FacultyDashboardController extends Controller
         }
 
         if ($ep->status !== 'confirmed') {
-            return redirect()->route('dashboard')
+            return redirect()->route('faculty.registrations')
                 ->with('error', 'Only confirmed registrations can add squad members.');
         }
 
+        if (! $registrationWindow->isSquadRegistrationOpen($ep)) {
+            return redirect()->route('faculty.registrations')
+                ->with('error', 'Officials and athlete registration is not currently open.');
+        }
+
+        // Persist the upload first and import from the stored copy: importing
+        // straight from the UploadedFile fails on the Windows/IIS host with
+        // "Path must not be empty" (empty temp path).
+        $upload = $request->file('file');
+        $extension = strtolower((string) $upload->getClientOriginalExtension());
+        if (! in_array($extension, ['xlsx', 'xls', 'csv'], true)) {
+            $extension = $upload->extension() === 'xls' ? 'xls' : ($upload->extension() === 'csv' ? 'csv' : 'xlsx');
+        }
+        $storedPath = null;
+
         try {
+            $storedPath = $upload->storeAs('imports/squad', Str::uuid()->toString().'.'.$extension, 'local');
+            if (! is_string($storedPath) || $storedPath === '') {
+                throw new \RuntimeException('The uploaded squad file could not be stored.');
+            }
+
             Excel::import(
                 new SquadMembersImport($ep, $ep->event?->organization_id ?? Auth::user()->organization_id),
-                $request->file('file')
+                $storedPath,
+                'local',
             );
 
-            return redirect()->route('dashboard')
+            return redirect()->route('faculty.registrations')
                 ->with('success', 'Squad members imported successfully.');
         } catch (ValidationException $e) {
             return redirect()->back()
                 ->withErrors($e->errors());
         } catch (\Throwable $e) {
-            Log::error('Squad import failed', ['error' => $e->getMessage()]);
+            Log::error('Squad import failed', [
+                'error' => $e->getMessage(),
+                'exception' => $e::class,
+                'user_id' => Auth::id(),
+                'event_participant_id' => $ep->id,
+                'original_name' => $upload->getClientOriginalName(),
+                'stored_path' => $storedPath,
+            ]);
 
-            return redirect()->route('dashboard')
-                ->with('error', 'Failed to import file: '.$e->getMessage());
+            return redirect()->route('faculty.registrations')
+                ->with('error', 'Failed to import the squad file. Please check the file uses the template format and try again.');
+        } finally {
+            if (is_string($storedPath) && $storedPath !== '') {
+                try {
+                    Storage::disk('local')->delete($storedPath);
+                } catch (\Throwable) {
+                    // Best-effort cleanup of the temporary import copy.
+                }
+            }
         }
     }
 

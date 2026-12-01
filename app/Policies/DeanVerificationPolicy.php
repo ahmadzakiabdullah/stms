@@ -21,6 +21,7 @@ class DeanVerificationPolicy
     public function verify(User $user, EventParticipant $eventParticipant): bool
     {
         return $user->hasRole('dean')
+            && filled($user->participant_id)
             && $eventParticipant->participant_id === $user->participant_id;
     }
 }

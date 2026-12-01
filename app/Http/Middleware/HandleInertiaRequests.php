@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\Organization;
 use App\Models\Setting;
+use App\Services\PublicPortalService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Inertia\Middleware;
@@ -16,6 +17,15 @@ class HandleInertiaRequests extends Middleware
      * @var string
      */
     protected $rootView = 'app';
+
+    /** Settings safe to send to anonymous visitors (plus public_theme_* and secretariat_*). */
+    private const PUBLIC_SETTING_KEYS = [
+        'app_name',
+        'logo_url',
+        'inverse_logo_url',
+        'tournament_logo_url',
+        'favicon_url',
+    ];
 
     /**
      * Determine the current asset version.
@@ -67,9 +77,23 @@ class HandleInertiaRequests extends Middleware
                 $orgId = $request->user()?->organization_id
                     ?? Organization::where('is_active', true)->value('id');
 
-                return $orgId
-                    ? Setting::where('organization_id', $orgId)->pluck('value', 'key')->toArray()
-                    : [];
+                if (! $orgId) {
+                    return [];
+                }
+
+                $settings = Setting::where('organization_id', $orgId)->pluck('value', 'key');
+
+                // Anonymous visitors only receive settings the public site renders,
+                // so a sensitive value saved as a setting later is never broadcast.
+                if (! $request->user()) {
+                    $settings = $settings->filter(
+                        fn ($value, string $key): bool => in_array($key, self::PUBLIC_SETTING_KEYS, true)
+                            || str_starts_with($key, 'public_theme_')
+                            || str_starts_with($key, 'secretariat_'),
+                    );
+                }
+
+                return $settings->toArray();
             },
             'app' => function () use ($request) {
                 $orgId = $request->user()?->organization_id
@@ -81,6 +105,14 @@ class HandleInertiaRequests extends Middleware
                 return [
                     'name' => $appName ?? config('app.name', 'STMS Portal'),
                 ];
+            },
+            'session_branding' => function () {
+                try {
+                    return app(PublicPortalService::class)->publicContext()['session_branding']
+                        ?? ['logo_url' => null, 'inverse_logo_url' => null];
+                } catch (\Throwable $e) {
+                    return ['logo_url' => null, 'inverse_logo_url' => null];
+                }
             },
         ];
 

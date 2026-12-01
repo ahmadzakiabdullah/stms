@@ -25,10 +25,13 @@ class MedalTallyRankingStrategy implements RankingStrategy
         ($tournaments ?? collect())
             ->each(function ($tournament): void {
                 $tournament->events->each(function ($event): void {
+                    // Only official (approved/locked) results award medals, matching
+                    // the public rule that unapproved scores stay hidden.
                     $event->setRelation('matches', $event->matches()
                         ->with('result')
                         ->whereIn('stage', [KnockoutStageService::STAGE_FINAL, KnockoutStageService::STAGE_BRONZE])
                         ->where('status', 'completed')
+                        ->whereHas('result', fn ($query) => $query->publiclyVisible())
                         ->get());
                 });
             })

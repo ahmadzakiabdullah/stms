@@ -5,6 +5,7 @@ namespace App\Exports;
 use App\Models\Organization;
 use App\Models\Session;
 use App\Services\RankingService;
+use App\Support\SpreadsheetCell;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
@@ -42,7 +43,7 @@ class MedalTallyExport implements FromCollection, ShouldAutoSize, WithHeadings, 
     {
         $this->row++;
 
-        return [
+        return SpreadsheetCell::row([
             $row['rank'],
             $row['participant_name'],
             $row['participant_type'],
@@ -51,7 +52,7 @@ class MedalTallyExport implements FromCollection, ShouldAutoSize, WithHeadings, 
             $row['silver'],
             $row['bronze'],
             $row['total_medals'],
-        ];
+        ]);
     }
 
     public function styles(Worksheet $sheet): array
