@@ -79,7 +79,8 @@ test('all public routes pass serious axe checks and expose a keyboard focus targ
         if (path === '/') await expect(page.locator('[data-slot="button"]:visible').first()).toBeVisible();
         if (path === '/schedule') await expect(page.locator('[data-slot="input"]:visible, [data-slot="button"]:visible').first()).toBeVisible();
         if (path === '/athletes') await expect(page.locator('[data-slot="tabs-list"]')).toBeVisible();
-        if (path === '/sports') await expect(page.getByRole('searchbox', { name: 'Search sport, category or venue' })).toBeVisible();
+        // The directory (with its search) renders only when sports are published; otherwise an empty state.
+        if (path === '/sports') await expect(page.getByRole('searchbox', { name: 'Search sport, category or venue' }).or(page.getByText('No sports published yet.', { exact: true }))).toBeVisible();
         if (path === '/faq') await expect(page.locator('[data-slot="accordion"]')).toBeVisible();
 
         await page.keyboard.press('Tab');
