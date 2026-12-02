@@ -17,6 +17,7 @@ use App\Models\SquadMember;
 use App\Support\MatchCode;
 use App\Support\VenueLabel;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 
 class PublicPortalService
@@ -38,7 +39,7 @@ class PublicPortalService
             return $this->emptyData();
         }
 
-        $cacheKey = 'public-portal:v19:'.$session->id.':'.($limit ?? 'all');
+        $cacheKey = 'public-portal:v20:'.$session->id.':'.($limit ?? 'all');
 
         return Cache::flexible($cacheKey, [120, 600], function () use ($session, $limit): array {
             return $this->buildData($session, $limit);
@@ -102,6 +103,7 @@ class PublicPortalService
                 Cache::forget('public-portal:v17:'.$sessionId.':'.$limit);
                 Cache::forget('public-portal:v18:'.$sessionId.':'.$limit);
                 Cache::forget('public-portal:v19:'.$sessionId.':'.$limit);
+                Cache::forget('public-portal:v20:'.$sessionId.':'.$limit);
             }
             Cache::forget('public-athletes:v1:'.$sessionId);
             Cache::forget('public-athletes:v2:'.$sessionId);
@@ -109,6 +111,7 @@ class PublicPortalService
             Cache::forget('public-faculties:v1:'.$sessionId);
             Cache::forget('public-venues:v1:'.$sessionId);
             Cache::forget('public-sports:v1:'.$sessionId);
+            Cache::forget('public-sports:v2:'.$sessionId);
             Cache::forget('public-medals:v1:'.$sessionId);
             $organizationId = Session::query()->whereKey($sessionId)->value('organization_id');
             if ($organizationId) {
@@ -342,7 +345,7 @@ class PublicPortalService
         }
 
         try {
-            return Cache::flexible('public-sports:v1:'.$session->id, [120, 600], fn (): array => $this->buildSportsDirectory($session));
+            return Cache::flexible('public-sports:v2:'.$session->id, [120, 600], fn (): array => $this->buildSportsDirectory($session));
         } catch (\Throwable $e) {
             report($e);
 
@@ -350,12 +353,18 @@ class PublicPortalService
         }
     }
 
+    /** A timed event of the sport has confirmed entries (timed events have no group draw). */
+    private function hasTimedEntries(Collection $events): bool
+    {
+        return $events->contains(fn (Event $event) => $event->isTimed() && (int) $event->confirmed_entries_count > 0);
+    }
+
     private function buildSportsDirectory(Session $session): array
     {
         $events = $session->events()
             ->where('events.organization_id', $session->organization_id)
             ->with(['sport:id,name,name_ms,slug,icon', 'sportCategory:id,name'])
-            ->withCount('pools')
+            ->withCount(['pools', 'eventParticipants as confirmed_entries_count' => fn ($query) => $query->where('status', EventParticipant::STATUS_CONFIRMED)])
             ->get()
             ->filter(fn (Event $event) => filled($event->sport?->name));
 
@@ -384,6 +393,7 @@ class PublicPortalService
                 'end_date' => $ends->max()?->toDateString(),
                 'venues' => $sportEvents->pluck('venues')->flatten()->filter()->unique()->sort()->values()->all(),
                 'has_groups' => $sportEvents->sum('pools_count') > 0,
+                'has_entries' => $this->hasTimedEntries($sportEvents),
                 'documents' => (int) ($documentCounts[$sport->id] ?? 0),
             ];
         })->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values();
@@ -1289,7 +1299,7 @@ class PublicPortalService
                 ->where('organization_id', $organizationId)
                 ->where('session_id', $session->id)
                 ->where('is_published', true),
-        ])->withCount('pools')->get();
+        ])->withCount(['pools', 'eventParticipants as confirmed_entries_count' => fn ($query) => $query->where('status', EventParticipant::STATUS_CONFIRMED)])->get();
 
         return [
             'app_name' => filled($portalSettings['app_name'] ?? null) ? $portalSettings['app_name'] : config('app.name'),
@@ -1313,6 +1323,8 @@ class PublicPortalService
                     'slug' => $events->first()->sport?->slug,
                     // True once any event of this sport has had its group draw.
                     'has_groups' => $events->sum('pools_count') > 0,
+                    // Timed events (e.g. cycling) have no draw: ready once entries are confirmed.
+                    'has_entries' => $this->hasTimedEntries($events),
                     'icon' => $events->first()->sport?->icon,
                     'categories' => $events->map(fn ($event) => $event->sportCategory?->name)->filter()->unique()->sort()->values()->all(),
                     'events' => $events->map(fn ($event) => [

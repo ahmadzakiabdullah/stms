@@ -26,6 +26,7 @@ export type SportSummary = {
     end_date: string | null;
     venues: string[];
     has_groups: boolean;
+    has_entries?: boolean;
     documents: number;
 };
 type Stats = { sports: number; events: number; venues: number; days: number };
@@ -168,7 +169,7 @@ function SportCard({ sport, t, locale }: { sport: SportSummary; t: Translate; lo
     const name = sportDisplayName(sport, locale);
     const altName = locale === 'ms' ? (sport.name_ms ? sport.name : null) : sport.name_ms;
     const href = sport.slug ? route('public.sports.show', sport.slug) : route('public.schedule', { sport: sport.name });
-    const actionLabel = sport.slug ? (sport.has_groups ? t('View groups & standings') : t('View events')) : t('View fixtures');
+    const actionLabel = sport.slug ? (sport.has_groups ? t('View groups & standings') : sport.has_entries ? t('View results') : t('View events')) : t('View fixtures');
     const shownVenues = sport.venues.slice(0, MAX_VENUES);
     const hiddenVenues = sport.venues.length - shownVenues.length;
 

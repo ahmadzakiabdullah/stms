@@ -16,7 +16,7 @@ import { Activity, ArrowRight, BellRing, CalendarDays, CheckCircle2, Clock3, Map
 import { type ComponentType, Fragment, type ReactNode, useEffect, useState } from 'react';
 
 type Faculty = { name: string; name_ms?: string | null; logo_url?: string | null; inverse_logo_url?: string | null } | null;
-type SportCatalogEntry = { name: string; slug?: string | null; icon: string | null; has_groups?: boolean };
+type SportCatalogEntry = { name: string; slug?: string | null; icon: string | null; has_groups?: boolean; has_entries?: boolean };
 type MedalRow = { rank: number; participant_name: string; participant_name_ms?: string | null; logo_url?: string | null; inverse_logo_url?: string | null; gold: number; silver: number; bronze: number; total_medals: number };
 const competitionPhases = [
     { id: 'phase-1', label: 'Phase 1', start_date: '2026-12-04', end_date: '2026-12-06' },
@@ -247,10 +247,10 @@ export default function PublicIndex({ app_name, competition, stats, sports_catal
                     <Link key={sport.name} href={sport.slug ? route('public.sports.show', sport.slug) : route('public.schedule', { sport: sport.name })} aria-label={`${sport.name} — ${t(sport.slug ? 'View groups & standings' : 'View fixtures')}`} className="public-card group flex min-w-0 flex-col items-center p-3 text-center transition hover:-translate-y-1 sm:p-4">
                         <span className="relative z-10 flex aspect-square w-full max-h-56 items-center justify-center overflow-hidden rounded-2xl bg-[var(--public-primary-soft)]">
                             <SafeImage src={sport.icon} alt={`${sport.name} mascot`} className="size-full object-contain p-1 drop-shadow-lg transition-transform duration-300 group-hover:scale-105" fallback={<SportIcon name={sport.name} className="text-6xl leading-none" />} />
-                            {sport.has_groups ? (
+                            {sport.has_groups || sport.has_entries ? (
                                 <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2 py-0.5 text-xs font-black uppercase tracking-wide text-white shadow-sm sm:text-xs">
                                     <span aria-hidden="true" className="size-1.5 rounded-full bg-white" />
-                                    {t('Groups ready')}
+                                    {sport.has_groups ? t('Groups ready') : t('Entries ready')}
                                 </span>
                             ) : null}
                         </span>

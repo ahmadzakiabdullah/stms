@@ -14,6 +14,7 @@ use App\Models\Session;
 use App\Models\Sport;
 use App\Models\Tournament;
 use App\Services\EventPodiumService;
+use App\Services\PublicPortalService;
 use App\Services\RankingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -256,6 +257,22 @@ class TimedEventResultsTest extends TestCase
             ->assertSessionHasErrors('rows');
 
         $this->assertNull($this->event->fresh()->performances_approved_at);
+    }
+
+    public function test_sport_catalogs_mark_a_timed_sport_ready_once_entries_are_confirmed(): void
+    {
+        $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('sports_catalog', fn ($sports) => collect($sports)->firstWhere('slug', 'berbasikal')['has_entries'] === true
+                && collect($sports)->firstWhere('slug', 'berbasikal')['has_groups'] === false));
+
+        $this->get(route('public.sports'))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('sports', fn ($sports) => collect($sports)->firstWhere('slug', 'berbasikal')['has_entries'] === true));
+
+        EventParticipant::query()->where('event_id', $this->event->id)->update(['status' => 'withdrawn']);
+        app(PublicPortalService::class)->forgetForOrganization($this->org->id);
+
+        $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('sports_catalog', fn ($sports) => collect($sports)->firstWhere('slug', 'berbasikal')['has_entries'] === false));
     }
 
     public function test_timed_events_have_no_draw(): void

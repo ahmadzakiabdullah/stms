@@ -973,6 +973,8 @@ const en: Translations = {
     'Results will appear here once they are official.': 'Results will appear here once they are official.',
     'Official results': 'Official results',
     'Gap': 'Gap',
+    'View results': 'View results',
+    'Entries ready': 'Entries ready',
     // Double-elimination playoff
     'Upper bracket round 1': 'Upper bracket round 1',
     'Lower bracket round 1': 'Lower bracket round 1',
@@ -2782,6 +2784,8 @@ Object.assign(ms, {
     'Results will appear here once they are official.': 'Keputusan akan dipaparkan di sini apabila sudah rasmi.',
     'Official results': 'Keputusan rasmi',
     'Gap': 'Beza',
+    'View results': 'Lihat keputusan',
+    'Entries ready': 'Peserta sedia',
     // Double-elimination playoff
     'Upper bracket round 1': 'Playoff Bracket Atas',
     'Lower bracket round 1': 'Pusingan 1 Bracket Bawah',
