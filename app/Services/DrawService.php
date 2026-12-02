@@ -250,7 +250,11 @@ class DrawService
      */
     public function renumberEventFixtures(Event $event): int
     {
-        $stageOrder = ['group' => 1, 'semi_final' => 2, 'bronze' => 3, 'final' => 4];
+        $stageOrder = [
+            'group' => 1, 'semi_final' => 2, 'bronze' => 3,
+            'upper_r1' => 2, 'lower_r1' => 3, 'upper_final' => 3, 'lower_final' => 4,
+            'final' => 5,
+        ];
         Fixture::parkTrashed($event->id);
 
         $table = (new Fixture)->getTable();

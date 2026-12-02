@@ -26,6 +26,16 @@ matches only, so league-only events also awarded no medals.
   format (knockout final/bronze, completed single-group league, approved timed
   results). Both medal computations use it.
 
+## Addendum (2026-12-02): double-elimination playoff
+
+A single-group league can be followed by a 4-team double-elimination playoff
+(`DoubleEliminationService`). The bracket is declared as data (slot, stage,
+sources: league rank, winner or loser of another slot); fixtures are matched by
+stage and order within the stage. Results move teams automatically, and the
+service supplies placeholders and official placings to `EventPodiumService`.
+The new stages are part of `KnockoutStageService::KNOCKOUT_STAGES`, so moving
+a team between groups never deletes them.
+
 ## Consequences
 
 - Timed events have no draw: the draw endpoints redirect to the times page.

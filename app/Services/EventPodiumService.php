@@ -9,7 +9,8 @@ use Illuminate\Support\Collection;
 
 /**
  * Official final placings of an event, whatever its format:
- *  - knockout: final winner 1st, final loser 2nd, 3rd-place match winner 3rd, loser 4th;
+ *  - knockout: final winner 1st, final loser 2nd, 3rd-place match winner 3rd, loser 4th
+ *    (double-elimination playoff: see DoubleEliminationService::placings);
  *  - league: the single group's table, once every match has an official result;
  *  - timed: the ranked performances, once they are approved.
  *
@@ -102,6 +103,11 @@ class EventPodiumService
 
     private function knockoutPlacings(Event $event): Collection
     {
+        $doubleElimination = app(DoubleEliminationService::class);
+        if ($doubleElimination->exists($event)) {
+            return $doubleElimination->placings($event);
+        }
+
         $matches = Fixture::query()
             ->where('event_id', $event->id)
             ->whereIn('stage', [KnockoutStageService::STAGE_FINAL, KnockoutStageService::STAGE_BRONZE])

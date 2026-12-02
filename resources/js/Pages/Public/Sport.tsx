@@ -501,7 +501,7 @@ function MatchPanel({ title, meta, matches, eyebrow, t }: { title: string; meta:
     );
 }
 
-const STAGE_LABELS: Record<string, string> = { semi_final: 'Semi Final', final: 'Final', bronze: 'Bronze Match', quarter_final: 'Quarter Final' };
+const STAGE_LABELS: Record<string, string> = { semi_final: 'Semi Final', final: 'Final', bronze: 'Bronze Match', quarter_final: 'Quarter Final', upper_r1: 'Upper bracket round 1', lower_r1: 'Lower bracket round 1', upper_final: 'Upper bracket semi-final', lower_final: 'Lower bracket round 2 (3rd/4th)' };
 const stageLabel = (stage: string) => STAGE_LABELS[stage] ?? stage.split(/[_\s-]+/).map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
 
 function formatUpdated(value: string | undefined, locale: string): string | null {

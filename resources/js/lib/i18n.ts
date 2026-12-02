@@ -973,6 +973,11 @@ const en: Translations = {
     'Results will appear here once they are official.': 'Results will appear here once they are official.',
     'Official results': 'Official results',
     'Gap': 'Gap',
+    // Double-elimination playoff
+    'Upper bracket round 1': 'Upper bracket round 1',
+    'Lower bracket round 1': 'Lower bracket round 1',
+    'Upper bracket semi-final': 'Upper bracket semi-final',
+    'Lower bracket round 2 (3rd/4th)': 'Lower bracket round 2 (3rd/4th)',
     'No results yet. Times and rankings will appear once they are official.': 'No results yet. Times and rankings will appear once they are official.',
     'Reason': 'Reason',
 };
@@ -2777,6 +2782,11 @@ Object.assign(ms, {
     'Results will appear here once they are official.': 'Keputusan akan dipaparkan di sini apabila sudah rasmi.',
     'Official results': 'Keputusan rasmi',
     'Gap': 'Beza',
+    // Double-elimination playoff
+    'Upper bracket round 1': 'Playoff Bracket Atas',
+    'Lower bracket round 1': 'Pusingan 1 Bracket Bawah',
+    'Upper bracket semi-final': 'Separuh Akhir Bracket Atas',
+    'Lower bracket round 2 (3rd/4th)': 'Pusingan 2 Bracket Bawah (Tempat 3/4)',
     'No results yet. Times and rankings will appear once they are official.': 'Belum ada keputusan. Masa dan kedudukan akan dipaparkan apabila sudah rasmi.',
 });
 

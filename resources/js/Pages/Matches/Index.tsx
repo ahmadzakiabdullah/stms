@@ -240,6 +240,10 @@ const stageTitle = (stage: string, round?: number | null) => {
         semi_final: `Semi-Final ${round ?? 1}`,
         bronze: 'Bronze · 3rd Place',
         final: 'Final',
+        upper_r1: 'Upper bracket round 1',
+        lower_r1: 'Lower bracket round 1',
+        upper_final: 'Upper bracket semi-final',
+        lower_final: 'Lower bracket round 2 (3rd/4th)',
     };
     return map[stage] || 'Knockout';
 };

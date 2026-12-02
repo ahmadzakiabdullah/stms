@@ -175,6 +175,19 @@ class ResultService
             return;
         }
 
+        $doubleElimination = app(DoubleEliminationService::class);
+        if ($doubleElimination->exists($event)) {
+            if ($knockout->leagueComplete($event)) {
+                try {
+                    $doubleElimination->seed($event);
+                } catch (\InvalidArgumentException) {
+                    // Not a single group of 4+; organisers fill the playoff by hand.
+                }
+            }
+
+            return;
+        }
+
         if ($knockout->leagueComplete($event) && ! $knockout->semiFinalsResolved($event)) {
             try {
                 $knockout->generate($event);

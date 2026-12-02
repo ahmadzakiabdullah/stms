@@ -17,6 +17,14 @@ export const knockoutStageLabel = (
             return t('3rd place');
         case 'final':
             return t('Grand Final');
+        case 'upper_r1':
+            return t('Upper bracket round 1');
+        case 'lower_r1':
+            return t('Lower bracket round 1');
+        case 'upper_final':
+            return t('Upper bracket semi-final');
+        case 'lower_final':
+            return t('Lower bracket round 2 (3rd/4th)');
         default:
             return null;
     }
