@@ -1039,13 +1039,34 @@ class PublicPortalService
     }
 
     /**
-     * Ranked results of a timed event. Times stay hidden until approved,
+     * Ranked results of a timed event. Before approval the table lists the
+     * confirmed participants with empty times: unapproved times stay hidden,
      * like unapproved match scores.
      */
     private function publicPerformance(Event $event, callable $team): array
     {
         if (! $event->performancesApproved()) {
-            return ['official' => false, 'order' => $event->performanceOrder(), 'rows' => []];
+            $participants = EventParticipant::query()
+                ->where('event_id', $event->id)
+                ->where('status', EventParticipant::STATUS_CONFIRMED)
+                ->with('participant:id,name,name_ms,logo_path,inverse_logo_path')
+                ->get()
+                ->pluck('participant')
+                ->filter()
+                ->sortBy('name')
+                ->values();
+
+            return [
+                'official' => false,
+                'order' => $event->performanceOrder(),
+                'rows' => $participants->map(fn (Participant $participant) => [
+                    'rank' => null,
+                    'team' => $team($participant),
+                    'value' => null,
+                    'gap' => null,
+                    'status' => 'ok',
+                ])->all(),
+            ];
         }
 
         $rows = app(PerformanceService::class)->sheet($event)
