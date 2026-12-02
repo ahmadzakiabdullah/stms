@@ -1,4 +1,5 @@
 import ParticipantLogo, { type ParticipantLogoSource } from '@/components/ParticipantLogo';
+import { knockoutStageLabel, placeholderLabel, type SidePlaceholder } from '@/lib/knockout';
 import PublicMatchStatus from '@/components/PublicMatchStatus';
 import { useI18n } from '@/lib/i18n';
 import { matchNumberLabelFromParts } from '@/lib/matchNumber';
@@ -23,6 +24,9 @@ export type PublicFixtureCardMatch = {
     status: string;
     home: (ParticipantLogoSource & { id?: string; name_ms?: string | null }) | null;
     away: (ParticipantLogoSource & { id?: string; name_ms?: string | null }) | null;
+    /** Knockout side not known yet, e.g. "Group A winner". */
+    home_placeholder?: SidePlaceholder;
+    away_placeholder?: SidePlaceholder;
     score_home: number | null;
     score_away: number | null;
     scoring_events?: Array<{ participant_id: string; name: string | null; minute: number | null; second: number | null; event_type: string }>;
@@ -48,12 +52,12 @@ export default function PublicFixtureCard({ match, mode }: Props) {
     const category = match.category || match.group || match.stage;
     const score = `${match.score_home ?? '—'} – ${match.score_away ?? '—'}`;
     const matchLabel = match.display_code || match.match_code || (match.match_number ? matchNumberLabelFromParts(match.match_number, match.sport, match.category, match.event) : t('Match'));
-    const secondary = match.group || (isResult ? t('Final') : t('To be determined'));
+    const secondary = match.group || knockoutStageLabel(match.stage, match.round, t) || (isResult ? t('Final') : t('To be determined'));
     const scorers = match.scoring_events || [];
     const scorerLabel = (event: (typeof scorers)[number]) => `${event.name || t('Unknown')}${event.minute != null ? ` ${event.minute}'` : ''}`;
     const homeScorers = scorers.filter((event) => event.participant_id === match.home?.id);
     const awayScorers = scorers.filter((event) => event.participant_id === match.away?.id);
-    const teamName = (team: typeof match.home) => team ? (locale === 'ms' ? (team.name_ms || team.name) : team.name) : t('TBD');
+    const teamName = (team: typeof match.home, placeholder?: SidePlaceholder) => team ? (locale === 'ms' ? (team.name_ms || team.name) : team.name) : placeholderLabel(placeholder, locale) || t('TBD');
 
     const scorerColumn = (teamName: string, events: typeof scorers, align: 'left' | 'right') => (
         <div className={align === 'right' ? 'text-right' : 'text-left'}>
@@ -79,13 +83,13 @@ export default function PublicFixtureCard({ match, mode }: Props) {
             <div className="my-5 border-t border-[var(--public-dark-border)]" />
 
             <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 sm:gap-6">
-                <div className="flex min-w-0 items-center justify-end gap-3 text-right"><span className="line-clamp-2 text-sm font-black leading-tight text-[var(--public-text)] sm:text-base">{teamName(match.home)}</span><ParticipantLogo participant={match.home ? { ...match.home, name: teamName(match.home) } : match.home} size="lg" alt="" /></div>
+                <div className="flex min-w-0 items-center justify-end gap-3 text-right"><span className="line-clamp-2 text-sm font-black leading-tight text-[var(--public-text)] sm:text-base">{teamName(match.home, match.home_placeholder)}</span><ParticipantLogo participant={match.home ? { ...match.home, name: teamName(match.home) } : match.home} size="lg" alt="" /></div>
                 <div className="flex flex-col items-center text-center">
                     <span className="text-xs font-bold text-[var(--public-dark-faint)]">{isResult ? t('Final') : isLive ? t('Live') : t('Your Time')}</span>
                     <span className={`mt-1 rounded-lg px-3 py-1 text-xl font-black tracking-tight ${isLive ? 'bg-red-600 text-white' : isResult ? 'bg-[var(--public-dark)] text-white' : 'bg-[var(--public-dark-soft)] text-[var(--public-text)]'}`}>{isResult || isLive ? score : parts?.time || '—'}</span>
                     <span className="mt-1 text-xs font-semibold text-[var(--public-dark-faint)]">{secondary}</span>
                 </div>
-                <div className="flex min-w-0 items-center gap-3"><ParticipantLogo participant={match.away ? { ...match.away, name: teamName(match.away) } : match.away} size="lg" alt="" /><span className="line-clamp-2 text-sm font-black leading-tight text-[var(--public-text)] sm:text-base">{teamName(match.away)}</span></div>
+                <div className="flex min-w-0 items-center gap-3"><ParticipantLogo participant={match.away ? { ...match.away, name: teamName(match.away) } : match.away} size="lg" alt="" /><span className="line-clamp-2 text-sm font-black leading-tight text-[var(--public-text)] sm:text-base">{teamName(match.away, match.away_placeholder)}</span></div>
             </div>
 
             {isResult && scorers.length > 0 && <div className="mt-4 border-t border-[var(--public-dark-border)] pt-3"><p className="text-xs font-black uppercase tracking-wide text-[var(--public-dark-faint)]">{t('Scorers')}</p><div className="mt-2 grid gap-3 sm:grid-cols-2">{scorerColumn(teamName(match.home), homeScorers, 'left')}{scorerColumn(teamName(match.away), awayScorers, 'right')}</div></div>}

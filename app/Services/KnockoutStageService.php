@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Event;
 use App\Models\Fixture;
+use App\Models\Pool;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -61,6 +62,47 @@ class KnockoutStageService
     }
 
     /**
+     * Both semi-finals exist and have both participants.
+     */
+    public function semiFinalsResolved(Event $event): bool
+    {
+        $semis = $this->semiFinals($event);
+
+        return $semis->count() >= 2
+            && $semis->every(fn (Fixture $semi) => $semi->home_participant_id && $semi->away_participant_id);
+    }
+
+    /**
+     * Create the knockout fixtures ahead of the league, with no participants,
+     * so organisers can publish their code, time and venue early. The
+     * semi-finals are filled by generate() once the league is complete.
+     *
+     * @return int number of fixtures created
+     */
+    public function scheduleBracket(Event $event): int
+    {
+        $this->assertBracketSupported($event);
+
+        if (! Fixture::query()->where('event_id', $event->id)->where('stage', self::STAGE_GROUP)->exists()) {
+            throw new \InvalidArgumentException('Generate the group fixtures before scheduling the knockout stage.');
+        }
+
+        $created = DB::transaction(function () use ($event) {
+            Event::query()->whereKey($event->id)->lockForUpdate()->first();
+
+            if ($this->hasKnockoutStage($event)) {
+                throw new \InvalidArgumentException('The knockout stage already exists for this event.');
+            }
+
+            return $this->createBracket($event, null, null, null, null);
+        });
+
+        $this->forgetPublicCache($event);
+
+        return $created;
+    }
+
+    /**
      * Generate the knockout stage once the league is complete.
      *
      * Standard cross-pool bracket for two groups:
@@ -69,7 +111,10 @@ class KnockoutStageService
      *   Bronze: losers of SF1/SF2 (participants resolved from results)
      *   Final:  winners of SF1/SF2 (participants resolved from results)
      *
-     * @return int number of fixtures created
+     * When the bracket was already scheduled early, the existing semi-finals
+     * are filled in place, keeping their code, time and venue.
+     *
+     * @return int number of fixtures created or filled
      */
     public function generate(Event $event): int
     {
@@ -77,15 +122,11 @@ class KnockoutStageService
             throw new \InvalidArgumentException('The league stage must be fully completed before generating the knockout stage.');
         }
 
-        if ($this->hasKnockoutStage($event)) {
+        if ($this->semiFinalsResolved($event)) {
             throw new \InvalidArgumentException('Knockout stage already generated for this event.');
         }
 
-        $pools = $event->pools()->orderBy('sort_order')->get();
-
-        if ($pools->count() < 2) {
-            throw new \InvalidArgumentException('Knockout stage requires at least 2 groups.');
-        }
+        $pools = $this->assertBracketSupported($event);
 
         $qualifiers = $pools->mapWithKeys(function ($pool) use ($event) {
             $qualified = $this->leagueTableService->standings($pool)
@@ -100,7 +141,13 @@ class KnockoutStageService
             return [$pool->id => $qualified];
         });
 
-        $created = DB::transaction(function () use ($event, $pools, $qualifiers) {
+        $count = DB::transaction(function () use ($event, $pools, $qualifiers) {
+            Event::query()->whereKey($event->id)->lockForUpdate()->first();
+
+            if ($this->semiFinalsResolved($event)) {
+                throw new \InvalidArgumentException('Knockout stage already generated for this event.');
+            }
+
             $poolA = $pools->get(0);
             $poolB = $pools->get(1);
 
@@ -109,47 +156,155 @@ class KnockoutStageService
             $sf2Home = $qualifiers[$poolB->id]->get(0);
             $sf2Away = $qualifiers[$poolA->id]->get(1);
 
-            Fixture::parkTrashed($event->id);
-            $matchNumber = ((int) Fixture::query()->where('event_id', $event->id)->max('match_number')) + 1;
-
-            $orgId = $event->organization_id;
-            $fixtures = [];
-
-            foreach ([
-                ['stage' => self::STAGE_SEMI_FINAL, 'round' => 1, 'home' => $sf1Home, 'away' => $sf1Away],
-                ['stage' => self::STAGE_SEMI_FINAL, 'round' => 2, 'home' => $sf2Home, 'away' => $sf2Away],
-                ['stage' => self::STAGE_BRONZE, 'round' => 3, 'home' => null, 'away' => null],
-                ['stage' => self::STAGE_FINAL, 'round' => 4, 'home' => null, 'away' => null],
-            ] as $fixture) {
-                $fixtures[] = [
-                    'id' => (string) Str::uuid(),
-                    'organization_id' => $orgId,
-                    'event_id' => $event->id,
-                    'pool_id' => null,
-                    'stage' => $fixture['stage'],
-                    'round' => $fixture['round'],
-                    'match_number' => $matchNumber++,
-                    'home_participant_id' => $fixture['home'],
-                    'away_participant_id' => $fixture['away'],
-                    'status' => 'scheduled',
-                ];
+            if (! $this->hasKnockoutStage($event)) {
+                return $this->createBracket($event, $sf1Home, $sf1Away, $sf2Home, $sf2Away);
             }
 
-            Fixture::insert($fixtures);
+            $semis = $this->semiFinals($event);
+            if ($semis->count() < 2) {
+                throw new \InvalidArgumentException('The scheduled knockout stage is missing a semi-final. Reset it before generating.');
+            }
 
-            Log::info('Knockout stage generated', [
-                'event_id' => $event->id,
-                'fixtures' => count($fixtures),
-            ]);
+            $semis[0]->update(['home_participant_id' => $sf1Home, 'away_participant_id' => $sf1Away]);
+            $semis[1]->update(['home_participant_id' => $sf2Home, 'away_participant_id' => $sf2Away]);
 
-            return count($fixtures);
+            Log::info('Scheduled knockout semi-finals filled', ['event_id' => $event->id]);
+
+            return 2;
         });
 
+        $this->forgetPublicCache($event);
+
+        return $count;
+    }
+
+    /**
+     * Labels for knockout sides whose participant is not known yet, e.g.
+     * "Group A winner" / "Johan Kumpulan A" or "Winner BC13" / "Pemenang BC13".
+     *
+     * @return array{home: ?array{name: string, name_ms: string}, away: ?array{name: string, name_ms: string}}
+     */
+    public function placeholders(Fixture $fixture): array
+    {
+        $none = ['home' => null, 'away' => null];
+
+        if (! in_array($fixture->stage, self::KNOCKOUT_STAGES, true)
+            || ($fixture->home_participant_id && $fixture->away_participant_id)) {
+            return $none;
+        }
+
+        $context = $this->bracketContext($fixture->event_id);
+        if ($context === null) {
+            return $none;
+        }
+
+        [$poolA, $poolB, $semis] = $context;
+
+        $group = fn (string $pool, bool $winner) => [
+            'name' => $pool.' '.($winner ? 'winner' : 'runner-up'),
+            'name_ms' => ($winner ? 'Johan ' : 'Naib Johan ').preg_replace('/^Group\b/i', 'Kumpulan', $pool),
+        ];
+        $fromSemi = fn (?string $code, bool $winner) => $code === null ? null : [
+            'name' => ($winner ? 'Winner ' : 'Loser ').$code,
+            'name_ms' => ($winner ? 'Pemenang ' : 'Kalah ').$code,
+        ];
+
+        $semiIndex = $semis->search(fn (?Fixture $semi) => $semi?->id === $fixture->id);
+
+        $labels = match (true) {
+            $fixture->stage === self::STAGE_SEMI_FINAL && $semiIndex === 0 => [$group($poolA, true), $group($poolB, false)],
+            $fixture->stage === self::STAGE_SEMI_FINAL && $semiIndex === 1 => [$group($poolB, true), $group($poolA, false)],
+            $fixture->stage === self::STAGE_FINAL => [$fromSemi($semis[0]?->display_code, true), $fromSemi($semis[1]?->display_code, true)],
+            $fixture->stage === self::STAGE_BRONZE => [$fromSemi($semis[0]?->display_code, false), $fromSemi($semis[1]?->display_code, false)],
+            default => [null, null],
+        };
+
+        return [
+            'home' => $fixture->home_participant_id ? null : $labels[0],
+            'away' => $fixture->away_participant_id ? null : $labels[1],
+        ];
+    }
+
+    /** @var array<string, array{0: string, 1: string, 2: Collection<int, Fixture>}|null> */
+    private array $bracketContexts = [];
+
+    /** @return array{0: string, 1: string, 2: Collection<int, Fixture>}|null */
+    private function bracketContext(string $eventId): ?array
+    {
+        if (! array_key_exists($eventId, $this->bracketContexts)) {
+            $event = Event::query()->with(['sport:id,name', 'sportCategory:id,name'])->find($eventId);
+            $pools = $event?->pools()->orderBy('sort_order')->pluck('name');
+            $semis = $event ? $this->semiFinals($event)->each->setRelation('event', $event)->values() : collect();
+
+            $this->bracketContexts[$eventId] = ($pools && $pools->count() >= 2)
+                ? [(string) $pools[0], (string) $pools[1], collect([$semis->get(0), $semis->get(1)])]
+                : null;
+        }
+
+        return $this->bracketContexts[$eventId];
+    }
+
+    /** @return Collection<int, Fixture> */
+    private function semiFinals(Event $event): Collection
+    {
+        return Fixture::query()
+            ->where('event_id', $event->id)
+            ->where('stage', self::STAGE_SEMI_FINAL)
+            ->orderBy('round')
+            ->orderBy('match_number')
+            ->get();
+    }
+
+    /** @return Collection<int, Pool> */
+    private function assertBracketSupported(Event $event): Collection
+    {
+        $pools = $event->pools()->orderBy('sort_order')->get();
+
+        if ($pools->count() < 2) {
+            throw new \InvalidArgumentException('Knockout stage requires at least 2 groups.');
+        }
+
+        return $pools;
+    }
+
+    private function createBracket(Event $event, ?string $sf1Home, ?string $sf1Away, ?string $sf2Home, ?string $sf2Away): int
+    {
+        Fixture::parkTrashed($event->id);
+        $matchNumber = ((int) Fixture::query()->where('event_id', $event->id)->max('match_number')) + 1;
+
+        $fixtures = [];
+        foreach ([
+            ['stage' => self::STAGE_SEMI_FINAL, 'round' => 1, 'home' => $sf1Home, 'away' => $sf1Away],
+            ['stage' => self::STAGE_SEMI_FINAL, 'round' => 2, 'home' => $sf2Home, 'away' => $sf2Away],
+            ['stage' => self::STAGE_BRONZE, 'round' => 3, 'home' => null, 'away' => null],
+            ['stage' => self::STAGE_FINAL, 'round' => 4, 'home' => null, 'away' => null],
+        ] as $fixture) {
+            $fixtures[] = [
+                'id' => (string) Str::uuid(),
+                'organization_id' => $event->organization_id,
+                'event_id' => $event->id,
+                'pool_id' => null,
+                'stage' => $fixture['stage'],
+                'round' => $fixture['round'],
+                'match_number' => $matchNumber++,
+                'home_participant_id' => $fixture['home'],
+                'away_participant_id' => $fixture['away'],
+                'status' => 'scheduled',
+            ];
+        }
+
+        Fixture::insert($fixtures);
+
+        Log::info('Knockout stage created', ['event_id' => $event->id, 'fixtures' => count($fixtures)]);
+
+        return count($fixtures);
+    }
+
+    private function forgetPublicCache(Event $event): void
+    {
         if ($event->organization_id) {
             app(PublicPortalService::class)->forgetForOrganization($event->organization_id);
         }
-
-        return $created;
     }
 
     /**

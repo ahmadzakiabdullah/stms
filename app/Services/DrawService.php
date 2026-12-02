@@ -411,7 +411,11 @@ class DrawService
             }
 
             if ($hadFixtures) {
-                Fixture::where('event_id', $event->id)->forceDelete();
+                // Keep an early-scheduled knockout stage (code, time, venue);
+                // only the group fixtures depend on the pool membership.
+                Fixture::where('event_id', $event->id)
+                    ->where(fn ($query) => $query->whereNull('stage')->orWhereNotIn('stage', KnockoutStageService::KNOCKOUT_STAGES))
+                    ->forceDelete();
 
                 $fixturesCreated = 0;
                 foreach ($event->pools()->orderBy('sort_order')->get() as $pool) {

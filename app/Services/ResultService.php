@@ -155,7 +155,8 @@ class ResultService
     /**
      * Progress the tournament flow after a result is recorded:
      *  - A completed knockout match resolves Bronze/Final participants.
-     *  - A completed league generates the knockout stage automatically.
+     *  - A completed league generates the knockout stage automatically, or fills
+     *    the semi-finals of a knockout stage that was scheduled early.
      */
     protected function advanceKnockoutStage(string $matchId): void
     {
@@ -174,7 +175,7 @@ class ResultService
             return;
         }
 
-        if ($knockout->leagueComplete($event) && ! $knockout->hasKnockoutStage($event)) {
+        if ($knockout->leagueComplete($event) && ! $knockout->semiFinalsResolved($event)) {
             try {
                 $knockout->generate($event);
             } catch (\InvalidArgumentException) {

@@ -1,0 +1,23 @@
+/** Label for a knockout side whose team is not known yet, e.g. "Group A winner" / "Johan Kumpulan A". */
+export type SidePlaceholder = { name: string; name_ms?: string | null } | null | undefined;
+
+export const placeholderLabel = (placeholder: SidePlaceholder, locale: string): string | null =>
+    placeholder ? (locale === 'ms' ? placeholder.name_ms || placeholder.name : placeholder.name) : null;
+
+/** "Semi-final 1", "3rd place" or "Final" for knockout fixtures; null for group fixtures. */
+export const knockoutStageLabel = (
+    stage: string | null | undefined,
+    round: number | string | null | undefined,
+    t: (key: string) => string,
+): string | null => {
+    switch (stage) {
+        case 'semi_final':
+            return [t('Semi-final'), round === 1 || round === 2 || round === '1' || round === '2' ? String(round) : null].filter(Boolean).join(' ');
+        case 'bronze':
+            return t('3rd place');
+        case 'final':
+            return t('Grand Final');
+        default:
+            return null;
+    }
+};

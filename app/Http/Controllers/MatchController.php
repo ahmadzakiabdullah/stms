@@ -124,13 +124,21 @@ class MatchController extends Controller
             ->orderBy('events.name')
             ->orderBy('matches.match_number')
             ->paginate(25)
-            ->withQueryString();
+            ->withQueryString()
+            ->through(fn (Fixture $fixture) => $this->withPlaceholders($fixture));
+
+        $hasGroupFixtures = $selectedEvent
+            && Fixture::query()->where('event_id', $selectedEvent->id)->where('stage', KnockoutStageService::STAGE_GROUP)->exists();
 
         $knockout = [
             'has_stage' => $selectedEvent ? $this->knockoutStageService->hasKnockoutStage($selectedEvent) : false,
             'league_complete' => $selectedEvent ? $this->knockoutStageService->leagueComplete($selectedEvent) : false,
+            'semis_resolved' => $selectedEvent ? $this->knockoutStageService->semiFinalsResolved($selectedEvent) : false,
+            'can_schedule' => $hasGroupFixtures && $selectedEvent->pools_count >= 2,
             'event_slug' => $selectedEvent?->slug,
-            'fixtures' => $selectedEvent ? $this->knockoutStageService->fixtures($selectedEvent)->values() : [],
+            'fixtures' => $selectedEvent
+                ? $this->knockoutStageService->fixtures($selectedEvent)->map(fn (Fixture $fixture) => $this->withPlaceholders($fixture))->values()
+                : [],
         ];
 
         $response = Inertia::render('Matches/Index', [
@@ -219,6 +227,19 @@ class MatchController extends Controller
         Gate::authorize('update', $event);
 
         try {
+            if (! $this->knockoutStageService->leagueComplete($event)) {
+                $count = $this->knockoutStageService->scheduleBracket($event);
+
+                activity()
+                    ->performedOn($event)
+                    ->causedBy(auth()->user())
+                    ->event('schedule_knockout')
+                    ->withProperties(['fixtures' => $count])
+                    ->log("Knockout schedule created for '{$event->name}': {$count} fixtures");
+
+                return redirect()->back()->with('success', "Knockout schedule created: {$count} fixtures. Set their code, time and venue; the semi-finals are filled automatically when the group stage is complete.");
+            }
+
             $count = $this->knockoutStageService->generate($event);
 
             activity()
@@ -228,10 +249,22 @@ class MatchController extends Controller
                 ->withProperties(['fixtures' => $count])
                 ->log("Knockout stage generated for '{$event->name}': {$count} fixtures");
 
-            return redirect()->back()->with('success', "Knockout stage generated: {$count} fixtures created.");
+            return redirect()->back()->with('success', $count === 2
+                ? 'Semi-finals filled from the group standings.'
+                : "Knockout stage generated: {$count} fixtures created.");
         } catch (\InvalidArgumentException $e) {
             return redirect()->back()->with('error', $e->getMessage());
         }
+    }
+
+    /** Adds home_placeholder / away_placeholder labels for knockout sides not known yet. */
+    private function withPlaceholders(Fixture $fixture): Fixture
+    {
+        $labels = $this->knockoutStageService->placeholders($fixture);
+        $fixture->setAttribute('home_placeholder', $labels['home']);
+        $fixture->setAttribute('away_placeholder', $labels['away']);
+
+        return $fixture;
     }
 
     private function conflictMessage(array $conflicts): string
