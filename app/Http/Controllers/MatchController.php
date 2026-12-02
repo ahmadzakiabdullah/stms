@@ -240,6 +240,6 @@ class MatchController extends Controller
         $details = MatchScheduleConflictValidator::describe($conflicts);
 
         return "Schedule clash detected: the match conflicts with {$count} existing fixture(s): {$details}. "
-            .'Reschedule or change the venue or court / table to continue.';
+            .'Reschedule, change the venue or court / table, or adjust the squads to continue.';
     }
 }
