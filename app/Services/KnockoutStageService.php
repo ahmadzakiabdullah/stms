@@ -24,6 +24,10 @@ class KnockoutStageService
         self::STAGE_SEMI_FINAL,
         self::STAGE_BRONZE,
         self::STAGE_FINAL,
+        DoubleEliminationService::STAGE_UPPER_R1,
+        DoubleEliminationService::STAGE_LOWER_R1,
+        DoubleEliminationService::STAGE_UPPER_FINAL,
+        DoubleEliminationService::STAGE_LOWER_FINAL,
     ];
 
     public function __construct(
@@ -122,6 +126,15 @@ class KnockoutStageService
             throw new \InvalidArgumentException('The league stage must be fully completed before generating the knockout stage.');
         }
 
+        // A single-group league followed by a double-elimination playoff.
+        $doubleElimination = app(DoubleEliminationService::class);
+        if ($doubleElimination->exists($event)) {
+            $count = $doubleElimination->seed($event);
+            $this->forgetPublicCache($event);
+
+            return $count;
+        }
+
         if ($this->semiFinalsResolved($event)) {
             throw new \InvalidArgumentException('Knockout stage already generated for this event.');
         }
@@ -191,6 +204,12 @@ class KnockoutStageService
         if (! in_array($fixture->stage, self::KNOCKOUT_STAGES, true)
             || ($fixture->home_participant_id && $fixture->away_participant_id)) {
             return $none;
+        }
+
+        $doubleElimination = app(DoubleEliminationService::class);
+        if (DoubleEliminationService::isBracketStage($fixture->stage)
+            || ($fixture->stage === self::STAGE_FINAL && $doubleElimination->exists($fixture->event ?? $fixture->event()->first()))) {
+            return $doubleElimination->placeholders($fixture);
         }
 
         $context = $this->bracketContext($fixture->event_id);
@@ -315,6 +334,13 @@ class KnockoutStageService
      */
     public function syncBracket(Event $event): void
     {
+        $doubleElimination = app(DoubleEliminationService::class);
+        if ($doubleElimination->exists($event)) {
+            $doubleElimination->sync($event);
+
+            return;
+        }
+
         $semis = $event->matches()
             ->where('stage', self::STAGE_SEMI_FINAL)
             ->with('result')
