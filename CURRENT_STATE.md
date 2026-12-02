@@ -47,16 +47,19 @@
 
 ## Inventori Repository (2 Disember 2026)
 
+Baris bertanda * disemak oleh `npm run check:inventory` dalam CI; kekalkan frasanya tepat.
+
 | Item | Nilai |
 |---|---:|
-| Migrations | 82 |
-| Controllers | 42 |
+| Laravel routes* | 179 application routes |
+| Migrations* | 82 migration files |
+| Controllers* | 42 controller files |
 | Form Requests | 37 |
 | Policies | 22 |
 | Actions | 38 |
 | Models | 23 |
 | Inertia `.tsx` pages | 52 |
-| PHP test files | 115 |
+| PHP tests* | 117 PHP test files |
 | Playwright | `tests/e2e/critical-journeys.spec.ts` (desktop + mobile) |
 
 ## Quality Gates
