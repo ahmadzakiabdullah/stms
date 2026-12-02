@@ -2,7 +2,7 @@
 
 > Current focused regression evidence (21 Ogos 2026): scorer/result `20/20` tests with `57` assertions and public portal `19/19` tests with `355` assertions. The full baseline and CI entries below are historical until a newer release-candidate run is recorded.
 
-> Status release/CI semasa direkodkan dalam [`CURRENT_STATE.md`](../CURRENT_STATE.md). Audit 17 Ogos 2026 dan CI #112 ialah bukti sejarah.
+> Status release/CI semasa direkodkan dalam [`CURRENT_STATE.md`](../../CURRENT_STATE.md). Audit 17 Ogos 2026 dan CI #112 ialah bukti sejarah.
 
 ## Inventori Semasa (12 November 2026)
 

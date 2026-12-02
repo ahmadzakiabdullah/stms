@@ -77,7 +77,7 @@ direct-URL and cross-tenant payload coverage; the suite has grown since.
 
 - ADR-002: Multi-Tenant Design
 - ADR-009 supersedes the static implementation described in ADR-002's status
-- `STMS_HARDENING_PLAN.md` — P0 section 1.1
+- `docs/archive/STMS_HARDENING_PLAN.md` — P0 section 1.1
 - `app/Services/TenantContext.php`
 - `app/Http/Middleware/SetTenantContext.php`
 - `app/Models/Concerns/BelongsToOrganization.php`

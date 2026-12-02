@@ -133,7 +133,7 @@ Run SQLite in-memory pada `master` (`de576d9e2`) gagal pada ujian berikut. Semua
 
 - [x] Letakkan header awam dalam aliran dokumen, seragamkan jarak hero dan tambah ujian regressi supaya tajuk semua public page tidak bertindih dengan navigasi.
 - [x] Tambah breadcrumb, carian dan empty states pada direktori fakulti/venue; tukar Tarikh Penting kepada paparan mudah baca pada skrin kecil.
-- [x] Audit 19 guest routes dan seragamkan visual shell: hero, card, footer serta latar homepage statik tanpa animasi dekoratif. Inventori dan skop perubahan: `docs/public-page-inventory.md`.
+- [x] Audit 19 guest routes dan seragamkan visual shell: hero, card, footer serta latar homepage statik tanpa animasi dekoratif. Inventori dan skop perubahan: `docs/design-system/public-page-inventory.md`.
 - [x] Besarkan pose larian pada hero `/schedule` mengikut viewport tanpa crop.
 - [x] Letakkan pose piala di standings, semangat di direktori atlet, tunjuk arah di venues, pose tunjuk di downloads dan pose rehat di maklumat am.
 - [x] Pastikan imej maskot/ikon sukan public tidak terpotong, mempunyai bayang dan saiz yang jelas pada desktop serta mobile.

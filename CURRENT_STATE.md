@@ -48,7 +48,7 @@
 - Pose thumbs-up, juara, larian dan bendera turut digunakan masing-masing pada `/contact-us`, seksyen pingat homepage, `/schedule` dan `/general-information`; semua fail disediakan sebagai asset statik dalam `public/images/mascots`.
 - Pose maskot terkini disalin ke `public/images/mascots`: trofi di Medal standings, semangat di `/athletes`, arah di CTA `/venues`, tunjuk di `/downloads` dan rehat/hidrasi di `/general-information`.
 - Maskot larian pada hero `/schedule` dibesarkan secara responsif dan mengekalkan nisbah imej penuh.
-- Shared public UI kini menggunakan hero lebih ringkas, kad dengan sempadan/elevasi terkawal, latar homepage statik tanpa animasi dekoratif, footer dengan pautan berkelompok, serta active state pautan Competition dan Information yang sepadan. Jadual sekretariat Contact beralih kepada senarai bertindan pada skrin kecil. Inventori dan dapatan audit: [`docs/public-page-inventory.md`](docs/public-page-inventory.md).
+- Shared public UI kini menggunakan hero lebih ringkas, kad dengan sempadan/elevasi terkawal, latar homepage statik tanpa animasi dekoratif, footer dengan pautan berkelompok, serta active state pautan Competition dan Information yang sepadan. Jadual sekretariat Contact beralih kepada senarai bertindan pada skrin kecil. Inventori dan dapatan audit: [`docs/design-system/public-page-inventory.md`](docs/design-system/public-page-inventory.md).
 - Header public kini berada dalam aliran dokumen supaya tidak menindih kandungan; padding hero tekaan dikurangkan dan breadcrumb ditambah pada halaman dalaman.
 - Direktori fakulti dan venue mempunyai carian, kiraan hasil, tindakan kosongkan serta empty state; Tarikh Penting memaparkan senarai bertindan pada tablet/telefon.
 
