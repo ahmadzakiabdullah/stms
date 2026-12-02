@@ -3,8 +3,10 @@
 namespace App\Services;
 
 use App\Models\Event;
+use App\Models\EventParticipant;
 use App\Models\Fixture;
 use App\Models\Organization;
+use App\Models\SquadMember;
 use App\Support\VenueLabel;
 use Illuminate\Support\Carbon;
 
@@ -13,6 +15,9 @@ final class MatchScheduleConflictValidator
     /** Match length assumed when an event does not set match_duration_minutes. */
     public const DEFAULT_DURATION_MINUTES = 120;
 
+    /** @var array<string, array<string, string>> athlete key => name, per "participant|event" squad */
+    private array $squadAthletes = [];
+
     /**
      * Detect scheduling conflicts for the supplied fixture data, ignoring the
      * fixture identified by $exceptId (used when rescheduling an existing
@@ -20,9 +25,17 @@ final class MatchScheduleConflictValidator
      *
      * Each fixture occupies [start, start + duration), where duration is its
      * event's match_duration_minutes (default 120). Two fixtures clash when
-     * their intervals overlap and they either share a participant, or play at
-     * the same venue on the same unit (court / table). A fixture without a
-     * unit books the whole venue, so it clashes with every unit there.
+     * their intervals overlap and:
+     *  - they play at the same venue on the same unit (court / table); a
+     *    fixture without a unit books the whole venue, so it clashes with
+     *    every unit there; or
+     *  - the same participant plays in both fixtures of the SAME event (or the
+     *    event is unknown); or
+     *  - the same participant plays in fixtures of DIFFERENT events and at
+     *    least one active athlete is in both squads. A participant is a whole
+     *    faculty contingent, so different sports normally field different
+     *    people and may play at the same time.
+     *
      * Legacy combined venues ("Dewan Sukan – Gelanggang A", no unit) are
      * read as venue + unit, so results match before and after the split.
      *
@@ -34,10 +47,12 @@ final class MatchScheduleConflictValidator
      *     venue: ?string,
      *     scheduled_at: string,
      *     kind: string,
+     *     athletes: array<int, string>,
      * }>
      */
     public function conflictsFor(Organization $organization, array $data, ?string $exceptId = null): array
     {
+        $this->squadAthletes = [];
         $scheduledAt = isset($data['scheduled_at']) ? Carbon::parse($data['scheduled_at']) : null;
         [$venue, $unit] = VenueLabel::clashKeys($data['venue'] ?? null, $data['venue_unit'] ?? null);
         $home = $data['home_participant_id'] ?? null;
@@ -85,12 +100,30 @@ final class MatchScheduleConflictValidator
             $venueClash = $venue !== ''
                 && $venue === $fixtureVenue
                 && ($unit === '' || $fixtureUnit === '' || $unit === $fixtureUnit);
-            $participantClash = ($home && in_array($home, [$fixture->home_participant_id, $fixture->away_participant_id], true))
-                || ($away && in_array($away, [$fixture->home_participant_id, $fixture->away_participant_id], true));
+            $sharedParticipants = array_values(array_intersect(
+                array_filter([$home, $away]),
+                array_filter([$fixture->home_participant_id, $fixture->away_participant_id]),
+            ));
 
-            if (! $venueClash && ! $participantClash) {
+            $participantClash = false;
+            $athletes = [];
+            if ($sharedParticipants !== []) {
+                if ($eventId === null || $fixture->event_id === $eventId) {
+                    $participantClash = true;
+                } else {
+                    foreach ($sharedParticipants as $participantId) {
+                        $athletes = [...$athletes, ...$this->sharedAthletes($participantId, $eventId, $fixture->event_id)];
+                    }
+                    $athletes = array_values(array_unique($athletes));
+                }
+            }
+            $athleteClash = $athletes !== [];
+
+            if (! $venueClash && ! $participantClash && ! $athleteClash) {
                 continue;
             }
+
+            $kind = $participantClash ? 'participant' : ($athleteClash ? 'athlete' : null);
 
             $conflicts[] = [
                 'fixture_id' => $fixture->id,
@@ -99,7 +132,8 @@ final class MatchScheduleConflictValidator
                 'event' => $fixture->event?->name,
                 'venue' => $fixture->venue_label,
                 'scheduled_at' => $fixtureStart->format('Y-m-d H:i'),
-                'kind' => $venueClash && $participantClash ? 'venue_and_participant' : ($venueClash ? 'venue' : 'participant'),
+                'kind' => $venueClash ? ($kind ? "venue_and_{$kind}" : 'venue') : $kind,
+                'athletes' => $athletes,
             ];
         }
 
@@ -107,8 +141,60 @@ final class MatchScheduleConflictValidator
     }
 
     /**
+     * Names of active athletes registered for $participantId in both events,
+     * matched by matric number, or by identification number when the matric
+     * number is missing.
+     *
+     * @return array<int, string>
+     */
+    private function sharedAthletes(string $participantId, string $eventA, string $eventB): array
+    {
+        $a = $this->athletesFor($participantId, $eventA);
+        $b = $this->athletesFor($participantId, $eventB);
+
+        return array_values(array_intersect_key($a, $b));
+    }
+
+    /** @return array<string, string> */
+    private function athletesFor(string $participantId, string $eventId): array
+    {
+        $cacheKey = "{$participantId}|{$eventId}";
+
+        if (! array_key_exists($cacheKey, $this->squadAthletes)) {
+            $members = SquadMember::query()
+                ->whereIn('event_participant_id', EventParticipant::query()
+                    ->where('participant_id', $participantId)
+                    ->where('event_id', $eventId)
+                    ->select('id'))
+                ->whereIn('role', SquadMember::ATHLETE_ROLES)
+                ->where('is_active', true)
+                ->get(['name', 'matrix_no', 'identification_no']);
+
+            $athletes = [];
+            foreach ($members as $member) {
+                $key = self::athleteKey($member->matrix_no) ?? self::athleteKey($member->identification_no);
+                if ($key !== null) {
+                    $athletes[$key] = (string) $member->name;
+                }
+            }
+
+            $this->squadAthletes[$cacheKey] = $athletes;
+        }
+
+        return $this->squadAthletes[$cacheKey];
+    }
+
+    private static function athleteKey(?string $value): ?string
+    {
+        $normalized = strtoupper((string) preg_replace('/[\s\-]+/', '', (string) $value));
+
+        return $normalized === '' ? null : $normalized;
+    }
+
+    /**
      * Human-readable summary of the first conflicts, e.g.
-     * "BC3 (Badminton — Campuran) at Dewan Sukan · Gelanggang C, 2026-12-04 20:00".
+     * "BC3 (Badminton — Campuran) at Dewan Sukan · Gelanggang C, 2026-12-04 20:00
+     * — same venue and court / table".
      */
     public static function describe(array $conflicts, int $limit = 2): string
     {
@@ -120,8 +206,21 @@ final class MatchScheduleConflictValidator
             if (! empty($conflict['venue'])) {
                 $text .= " at {$conflict['venue']}";
             }
+            $text .= ", {$conflict['scheduled_at']}";
 
-            return $text.", {$conflict['scheduled_at']}";
+            $reasons = [];
+            $kind = (string) ($conflict['kind'] ?? '');
+            if (str_starts_with($kind, 'venue')) {
+                $reasons[] = 'same venue and court / table';
+            }
+            if (str_ends_with($kind, 'participant')) {
+                $reasons[] = 'the same team already plays in this event at that time';
+            }
+            if (str_ends_with($kind, 'athlete')) {
+                $reasons[] = 'athlete(s) in both squads: '.implode(', ', array_slice($conflict['athletes'] ?? [], 0, 3));
+            }
+
+            return $reasons === [] ? $text : $text.' — '.implode('; ', $reasons);
         })->implode('; ');
     }
 
