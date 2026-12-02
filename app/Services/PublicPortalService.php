@@ -1345,6 +1345,8 @@ class PublicPortalService
             ->first();
     }
 
+    private ?KnockoutStageService $knockoutStage = null;
+
     private function matchData(Fixture $fixture): array
     {
         $participant = fn ($value) => $value ? [
@@ -1355,6 +1357,7 @@ class PublicPortalService
             'inverse_logo_url' => $value->inverse_logo_url,
         ] : null;
         $eventVenues = $fixture->event?->venues ?? [];
+        $placeholders = ($this->knockoutStage ??= app(KnockoutStageService::class))->placeholders($fixture);
 
         $scorers = $fixture->result?->scoringEvents?->map(fn ($event) => [
             'participant_id' => $event->participant_id,
@@ -1373,6 +1376,7 @@ class PublicPortalService
             'venue' => $fixture->venue ?: ($eventVenues[0] ?? null),
             'venue_label' => VenueLabel::format($fixture->venue ?: ($eventVenues[0] ?? null), $fixture->venue_unit), 'status' => $fixture->status, 'home' => $participant($fixture->homeParticipant),
             'away' => $participant($fixture->awayParticipant), 'score_home' => $fixture->result?->score_home, 'score_away' => $fixture->result?->score_away,
+            'home_placeholder' => $placeholders['home'], 'away_placeholder' => $placeholders['away'],
             'scoring_events' => $scorers];
     }
 

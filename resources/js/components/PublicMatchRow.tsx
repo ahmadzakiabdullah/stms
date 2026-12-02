@@ -1,5 +1,6 @@
 import ParticipantLogo, { type ParticipantLogoSource } from '@/components/ParticipantLogo';
 import { useI18n } from '@/lib/i18n';
+import { knockoutStageLabel, placeholderLabel, type SidePlaceholder } from '@/lib/knockout';
 import { SportIcon } from '@/lib/sportIcons';
 import { Link } from '@inertiajs/react';
 import { ChevronRight, MapPin } from 'lucide-react';
@@ -22,8 +23,12 @@ export type PublicMatchRowMatch = {
     /** Venue plus court / table, e.g. "Dewan Sukan · Gelanggang 1". */
     venue_label?: string | null;
     status: string;
+    stage?: string | null;
     home: PublicMatchRowTeam;
     away: PublicMatchRowTeam;
+    /** Knockout side not known yet, e.g. "Group A winner". */
+    home_placeholder?: SidePlaceholder;
+    away_placeholder?: SidePlaceholder;
     score_home: number | null;
     score_away: number | null;
 };
@@ -62,7 +67,7 @@ export default function PublicMatchRow({ match, variant, href, eyebrow, hideMeta
     const home = match.score_home;
     const away = match.score_away;
     const decided = mode === 'result' && home != null && away != null && home !== away;
-    const meta = hideMeta ? '' : [match.group, match.round ? `${t('Round')} ${match.round}` : null].filter(Boolean).join(' · ');
+    const meta = hideMeta ? '' : [match.group, knockoutStageLabel(match.stage, match.round, t) ?? (match.round ? `${t('Round')} ${match.round}` : null)].filter(Boolean).join(' · ');
     const time = formatTime(match.scheduled_at, locale);
     const day = formatDay(match.scheduled_at, locale);
     const rowClass = 'group grid grid-cols-[3.75rem_minmax(0,1fr)_auto] items-center gap-3 px-4 py-4 sm:grid-cols-[4.5rem_minmax(0,1fr)_auto] sm:gap-4 sm:px-5';
@@ -88,8 +93,8 @@ export default function PublicMatchRow({ match, variant, href, eyebrow, hideMeta
                     </>}
                 </p>
                 <div className="mt-2 grid gap-1.5">
-                    <TeamLine team={match.home} score={showScore ? home : undefined} state={decided ? (home! > away! ? 'win' : 'loss') : 'neutral'} live={mode === 'live'} />
-                    <TeamLine team={match.away} score={showScore ? away : undefined} state={decided ? (away! > home! ? 'win' : 'loss') : 'neutral'} live={mode === 'live'} />
+                    <TeamLine team={match.home} placeholder={match.home_placeholder} score={showScore ? home : undefined} state={decided ? (home! > away! ? 'win' : 'loss') : 'neutral'} live={mode === 'live'} />
+                    <TeamLine team={match.away} placeholder={match.away_placeholder} score={showScore ? away : undefined} state={decided ? (away! > home! ? 'win' : 'loss') : 'neutral'} live={mode === 'live'} />
                 </div>
                 {(match.venue || meta) && (
                     <p className="mt-2 flex min-w-0 items-center gap-1.5 text-xs text-[var(--public-dark-faint)]">
@@ -115,9 +120,9 @@ export default function PublicMatchRow({ match, variant, href, eyebrow, hideMeta
     );
 }
 
-function TeamLine({ team, score, state, live }: { team: PublicMatchRowTeam; score?: number | null; state: 'win' | 'loss' | 'neutral'; live: boolean }) {
+function TeamLine({ team, placeholder, score, state, live }: { team: PublicMatchRowTeam; placeholder?: SidePlaceholder; score?: number | null; state: 'win' | 'loss' | 'neutral'; live: boolean }) {
     const { t, locale } = useI18n();
-    const name = (team && (locale === 'ms' ? (team.name_ms || team.name) : team.name)) || t('TBD');
+    const name = (team && (locale === 'ms' ? (team.name_ms || team.name) : team.name)) || placeholderLabel(placeholder, locale) || t('TBD');
 
     return (
         <div className="flex min-w-0 items-center gap-2.5">

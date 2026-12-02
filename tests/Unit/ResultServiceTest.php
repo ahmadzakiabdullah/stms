@@ -12,6 +12,7 @@ use App\Models\Pool;
 use App\Models\Result;
 use App\Models\Sport;
 use App\Models\SquadMember;
+use App\Services\KnockoutStageService;
 use App\Services\ResultService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
@@ -309,6 +310,67 @@ class ResultServiceTest extends TestCase
         $this->assertSame('final', $knockout[3]->stage);
 
         // Cross-pool pairing: A1 vs B2, B1 vs A2.
+        $this->assertSame($teams['a1']->id, $knockout[0]->home_participant_id);
+        $this->assertSame($teams['b2']->id, $knockout[0]->away_participant_id);
+        $this->assertSame($teams['b1']->id, $knockout[1]->home_participant_id);
+        $this->assertSame($teams['a2']->id, $knockout[1]->away_participant_id);
+    }
+
+    public function test_last_league_result_fills_an_early_scheduled_knockout_stage(): void
+    {
+        $org = Organization::factory()->create();
+        $event = Event::factory()->create(['organization_id' => $org->id, 'pool_size' => 4, 'qualifiers_per_pool' => 2]);
+
+        $poolA = Pool::query()->create(['organization_id' => $org->id, 'event_id' => $event->id, 'name' => 'Group A', 'sort_order' => 0]);
+        $poolB = Pool::query()->create(['organization_id' => $org->id, 'event_id' => $event->id, 'name' => 'Group B', 'sort_order' => 1]);
+
+        $teams = [];
+        foreach ([['a1', $poolA], ['a2', $poolA], ['b1', $poolB], ['b2', $poolB]] as [$slug, $pool]) {
+            $team = Participant::factory()->create(['organization_id' => $org->id, 'slug' => $slug]);
+            EventParticipant::query()->create([
+                'organization_id' => $org->id,
+                'event_id' => $event->id,
+                'participant_id' => $team->id,
+                'pool_id' => $pool->id,
+                'registration_date' => now(),
+                'status' => 'confirmed',
+            ]);
+            $teams[$slug] = $team;
+        }
+
+        $fixtures = [];
+        $matchNumber = 1;
+        foreach ([[$poolA, 'a1', 'a2'], [$poolB, 'b1', 'b2']] as [$pool, $home, $away]) {
+            $fixtures[] = Fixture::query()->create([
+                'organization_id' => $org->id,
+                'event_id' => $event->id,
+                'pool_id' => $pool->id,
+                'stage' => 'group',
+                'round' => 1,
+                'match_number' => $matchNumber++,
+                'home_participant_id' => $teams[$home]->id,
+                'away_participant_id' => $teams[$away]->id,
+                'status' => 'scheduled',
+            ]);
+        }
+
+        app(KnockoutStageService::class)->scheduleBracket($event);
+        $semi = Fixture::query()->where('event_id', $event->id)->where('stage', 'semi_final')->orderBy('round')->first();
+        $semi->update(['venue' => 'Dewan Sukan', 'scheduled_at' => '2026-12-05 21:30:00']);
+
+        foreach ($fixtures as $fixture) {
+            $this->service->create($org, [
+                'match_id' => $fixture->id,
+                'score_home' => 2,
+                'score_away' => 0,
+                'organization_id' => $org->id,
+            ]);
+        }
+
+        $knockout = Fixture::query()->where('event_id', $event->id)->where('stage', '!=', 'group')->orderBy('round')->get();
+        $this->assertCount(4, $knockout);
+        $this->assertSame($semi->id, $knockout[0]->id);
+        $this->assertSame('Dewan Sukan', $knockout[0]->venue);
         $this->assertSame($teams['a1']->id, $knockout[0]->home_participant_id);
         $this->assertSame($teams['b2']->id, $knockout[0]->away_participant_id);
         $this->assertSame($teams['b1']->id, $knockout[1]->home_participant_id);

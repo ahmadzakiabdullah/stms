@@ -328,4 +328,101 @@ class KnockoutStageServiceTest extends TestCase
         $this->assertNull($fixtures[2]->fresh()->home_participant_id);
         $this->assertNull($fixtures[3]->fresh()->home_participant_id);
     }
+
+    /** A league with every result but the last one, so the group stage is still running. */
+    private function leagueInProgress(): array
+    {
+        $teams = $this->completeLeague();
+
+        Fixture::query()
+            ->where('event_id', $this->event->id)
+            ->where('stage', 'group')
+            ->latest('match_number')
+            ->first()
+            ->update(['status' => 'scheduled']);
+
+        return $teams;
+    }
+
+    public function test_schedule_bracket_creates_empty_knockout_fixtures_before_the_league_ends(): void
+    {
+        $this->leagueInProgress();
+
+        $this->assertSame(4, $this->service->scheduleBracket($this->event));
+
+        $fixtures = $this->service->fixtures($this->event);
+        $this->assertSame(['semi_final', 'semi_final', 'bronze', 'final'], $fixtures->pluck('stage')->all());
+        $this->assertSame([13, 14, 15, 16], $fixtures->pluck('match_number')->all());
+        $this->assertTrue($fixtures->every(fn (Fixture $f) => $f->home_participant_id === null && $f->away_participant_id === null));
+        $this->assertFalse($this->service->semiFinalsResolved($this->event));
+    }
+
+    public function test_schedule_bracket_requires_group_fixtures_and_runs_once(): void
+    {
+        try {
+            $this->service->scheduleBracket($this->event);
+            $this->fail('Scheduling without group fixtures should fail.');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('group fixtures', $e->getMessage());
+        }
+
+        $this->leagueInProgress();
+        $this->service->scheduleBracket($this->event);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->service->scheduleBracket($this->event);
+    }
+
+    public function test_generate_fills_scheduled_semi_finals_in_place(): void
+    {
+        $teams = $this->leagueInProgress();
+        $this->service->scheduleBracket($this->event);
+
+        $scheduled = $this->service->fixtures($this->event);
+        $scheduled[0]->update(['match_code' => 'BC13', 'venue' => 'Dewan Sukan', 'venue_unit' => 'A,B', 'scheduled_at' => '2026-12-05 14:00:00']);
+        $scheduled[3]->update(['match_code' => 'BC16', 'venue' => 'Dewan Sukan', 'scheduled_at' => '2026-12-05 16:00:00']);
+
+        Fixture::query()->where('event_id', $this->event->id)->where('stage', 'group')->update(['status' => 'completed']);
+
+        $this->assertSame(2, $this->service->generate($this->event));
+
+        $fixtures = $this->service->fixtures($this->event);
+        $this->assertSame($scheduled->pluck('id')->all(), $fixtures->pluck('id')->all());
+        $this->assertSame($teams['groupA']['a1']->id, $fixtures[0]->home_participant_id);
+        $this->assertSame($teams['groupB']['b2']->id, $fixtures[0]->away_participant_id);
+        $this->assertSame($teams['groupB']['b1']->id, $fixtures[1]->home_participant_id);
+        $this->assertSame($teams['groupA']['a2']->id, $fixtures[1]->away_participant_id);
+        $this->assertSame('BC13', $fixtures[0]->match_code);
+        $this->assertSame('A,B', $fixtures[0]->venue_unit);
+        $this->assertSame('2026-12-05 14:00', $fixtures[0]->scheduled_at->format('Y-m-d H:i'));
+        $this->assertNull($fixtures[3]->home_participant_id);
+        $this->assertTrue($this->service->semiFinalsResolved($this->event));
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->service->generate($this->event);
+    }
+
+    public function test_placeholders_describe_sides_not_known_yet(): void
+    {
+        $this->leagueInProgress();
+        $this->service->scheduleBracket($this->event);
+        $fixtures = $this->service->fixtures($this->event);
+        $fixtures[0]->update(['match_code' => 'BC13']);
+        $fixtures[1]->update(['match_code' => 'BC14']);
+
+        $service = new KnockoutStageService(new LeagueTableService);
+        $labels = fn (int $i) => $service->placeholders($fixtures[$i]->fresh());
+
+        $this->assertSame(['name' => 'Group A winner', 'name_ms' => 'Johan Kumpulan A'], $labels(0)['home']);
+        $this->assertSame(['name' => 'Group B runner-up', 'name_ms' => 'Naib Johan Kumpulan B'], $labels(0)['away']);
+        $this->assertSame(['name' => 'Group B winner', 'name_ms' => 'Johan Kumpulan B'], $labels(1)['home']);
+        $this->assertSame(['name' => 'Group A runner-up', 'name_ms' => 'Naib Johan Kumpulan A'], $labels(1)['away']);
+        $this->assertSame(['name' => 'Loser BC13', 'name_ms' => 'Kalah BC13'], $labels(2)['home']);
+        $this->assertSame(['name' => 'Loser BC14', 'name_ms' => 'Kalah BC14'], $labels(2)['away']);
+        $this->assertSame(['name' => 'Winner BC13', 'name_ms' => 'Pemenang BC13'], $labels(3)['home']);
+        $this->assertSame(['name' => 'Winner BC14', 'name_ms' => 'Pemenang BC14'], $labels(3)['away']);
+
+        $group = Fixture::query()->where('event_id', $this->event->id)->where('stage', 'group')->first();
+        $this->assertSame(['home' => null, 'away' => null], $service->placeholders($group));
+    }
 }

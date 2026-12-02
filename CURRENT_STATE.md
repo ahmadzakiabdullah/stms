@@ -24,6 +24,7 @@
 - Venue dipisahkan daripada gelanggang/meja, dan setiap event boleh menetapkan tempoh perlawanan sendiri (#209).
 - Dialog sunting perlawanan memaparkan sebab perlawanan tidak disimpan (#208).
 - Semakan clash jadual membenarkan fakulti yang sama bermain sukan berbeza serentak; sekatan merentas event hanya apabila atlet yang sama berada dalam kedua-dua skuad, dan mesej menyatakan sebab clash.
+- Jadual kalah mati boleh dijana awal (Matches → event → Schedule Knockout Stage) dengan label "Johan Kumpulan A" / "Pemenang BC13" untuk pasukan yang belum diketahui; separuh akhir diisi automatik apabila liga tamat.
 - Susunan fixture boleh diubah dari jadual Draw Result (seret-lepas atau anak panah) sebelum perlawanan bermula; kod tersuai dikekalkan.
 - Halaman sukan awam memaparkan satu senarai fixture mengikut nombor susunan; penapis kumpulan kekal.
 - Wakil fakulti mempunyai page `/faculty/registrations` (menu “Managers & Athletes”) untuk mengurus pengurus dan pemain bagi penyertaan yang disahkan.
@@ -60,7 +61,7 @@ Baris bertanda * disemak oleh `npm run check:inventory` dalam CI; kekalkan frasa
 | Actions | 38 |
 | Models | 23 |
 | Inertia `.tsx` pages | 52 |
-| PHP tests* | 118 PHP test files |
+| PHP tests* | 119 PHP test files |
 | Playwright | `tests/e2e/critical-journeys.spec.ts` (desktop + mobile) |
 
 ## Quality Gates

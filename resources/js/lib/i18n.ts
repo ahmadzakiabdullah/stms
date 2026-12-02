@@ -938,6 +938,13 @@ const en: Translations = {
     "Your email is unverified.": "Your email is unverified.",
     "Resend verification email": "Resend verification email",
     "Verification link sent!": "Verification link sent!",
+    'Schedule Knockout Stage': 'Schedule Knockout Stage',
+    'Fill Semi-finals': 'Fill Semi-finals',
+    'Schedule the semi-finals, 3rd place and final now so their code, time and venue are public. Teams are filled automatically when the group stage is complete.': 'Schedule the semi-finals, 3rd place and final now so their code, time and venue are public. Teams are filled automatically when the group stage is complete.',
+    'Teams not known yet are shown by how they qualify. The semi-finals are filled automatically when the group stage is complete.': 'Teams not known yet are shown by how they qualify. The semi-finals are filled automatically when the group stage is complete.',
+    'Semi-final': 'Semi-final',
+    '3rd place': '3rd place',
+    'Grand Final': 'Final',
 };
 
 const ms: Translations = {
@@ -2705,6 +2712,13 @@ Object.assign(ms, {
     'Points': 'Mata',
     'Goal difference': 'Beza jaringan',
     'Quarter Final': 'Suku Akhir',
+    'Schedule Knockout Stage': 'Jadualkan Peringkat Kalah Mati',
+    'Fill Semi-finals': 'Isi Separuh Akhir',
+    'Schedule the semi-finals, 3rd place and final now so their code, time and venue are public. Teams are filled automatically when the group stage is complete.': 'Jadualkan separuh akhir, tempat ke-3 dan akhir sekarang supaya kod, masa dan venue dipaparkan kepada umum. Pasukan diisi secara automatik apabila peringkat kumpulan tamat.',
+    'Teams not known yet are shown by how they qualify. The semi-finals are filled automatically when the group stage is complete.': 'Pasukan yang belum diketahui dipaparkan mengikut cara mereka layak. Separuh akhir diisi secara automatik apabila peringkat kumpulan tamat.',
+    'Semi-final': 'Separuh Akhir',
+    '3rd place': 'Tempat Ke-3',
+    'Grand Final': 'Akhir',
 });
 
 const dictionaries: Record<string, Translations> = { en, ms };

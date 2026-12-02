@@ -48,14 +48,21 @@ interface PoolWithRelations extends Pool {
     has_standings: boolean;
 }
 
+type SidePlaceholder = { name: string; name_ms?: string | null } | null;
+
 interface MatchRow extends Fixture {
     home_participant?: Participant;
     away_participant?: Participant;
+    /** Label for a knockout side not known yet, e.g. "Group A winner". */
+    home_placeholder?: SidePlaceholder;
+    away_placeholder?: SidePlaceholder;
 }
 
 interface KnockoutData {
     has_stage: boolean;
     league_complete: boolean;
+    semis_resolved?: boolean;
+    can_schedule?: boolean;
     event_slug?: string | null;
     fixtures: MatchRow[];
 }
@@ -119,6 +126,9 @@ const participantName = (participant?: ParticipantSummary | null, fallback = 'TB
 
     return participant.team_name || code || fallback;
 };
+
+const placeholderName = (placeholder: SidePlaceholder | undefined, locale: string) =>
+    placeholder ? (locale === 'ms' ? placeholder.name_ms || placeholder.name : placeholder.name) : 'TBD';
 
 const participantFullName = (participant?: ParticipantSummary | null, fallback = '') => {
     if (!participant) return fallback;
@@ -234,8 +244,8 @@ const stageTitle = (stage: string, round?: number | null) => {
     return map[stage] || 'Knockout';
 };
 
-function KnockoutStageSection({ knockout, canManage = true }: { knockout: KnockoutData; canManage?: boolean }) {
-    const { t } = useI18n();
+function KnockoutStageSection({ knockout, canManage = true, onEdit }: { knockout: KnockoutData; canManage?: boolean; onEdit?: (fixture: MatchRow) => void }) {
+    const { t, locale } = useI18n();
     const [generating, setGenerating] = useState(false);
     const generate = () => {
         setGenerating(true);
@@ -253,11 +263,13 @@ function KnockoutStageSection({ knockout, canManage = true }: { knockout: Knocko
                     <CardDescription>
                         {knockout.league_complete
                             ? t('League complete — generate the knockout stage to continue.')
-                            : t('Not available yet. The knockout stage unlocks once every league fixture has a result.')}
+                            : knockout.can_schedule
+                                ? t('Schedule the semi-finals, 3rd place and final now so their code, time and venue are public. Teams are filled automatically when the group stage is complete.')
+                                : t('Not available yet. The knockout stage unlocks once every league fixture has a result.')}
                     </CardDescription>
-                    {knockout.league_complete && canManage && (
+                    {(knockout.league_complete || knockout.can_schedule) && canManage && (
                         <Button onClick={generate} disabled={generating} className="mt-2 w-fit">
-                            <Trophy className="mr-2 size-4" /> {generating ? t('Generating…') : t('Generate Knockout Stage')}
+                            <Trophy className="mr-2 size-4" /> {generating ? t('Generating…') : knockout.league_complete ? t('Generate Knockout Stage') : t('Schedule Knockout Stage')}
                         </Button>
                     )}
                 </CardHeader>
@@ -269,7 +281,16 @@ function KnockoutStageSection({ knockout, canManage = true }: { knockout: Knocko
         <Card>
             <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-lg"><Trophy className="size-4 text-primary" /> {t('Knockout Stage')}</CardTitle>
-                <CardDescription>{t('Semi-finals, bronze and final')}</CardDescription>
+                <CardDescription>
+                    {knockout.semis_resolved
+                        ? t('Semi-finals, bronze and final')
+                        : t('Teams not known yet are shown by how they qualify. The semi-finals are filled automatically when the group stage is complete.')}
+                </CardDescription>
+                {knockout.league_complete && !knockout.semis_resolved && canManage && (
+                    <Button onClick={generate} disabled={generating} className="mt-2 w-fit">
+                        <Trophy className="mr-2 size-4" /> {generating ? t('Generating…') : t('Fill Semi-finals')}
+                    </Button>
+                )}
             </CardHeader>
             <CardContent>
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -287,19 +308,29 @@ function KnockoutStageSection({ knockout, canManage = true }: { knockout: Knocko
                                     <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                                         {stageTitle(fixture.stage ?? 'semi_final', fixture.round)}
                                     </span>
-                                    {statusBadge(fixture.status)}
+                                    <span className="flex items-center gap-2">
+                                        {statusBadge(fixture.status)}
+                                        {canManage && onEdit && (
+                                            <Button type="button" variant="outline" size="icon" className="size-8" onClick={() => onEdit(fixture)} aria-label={t('Edit')} title={t('Edit')}>
+                                                <Pencil className="size-3.5" />
+                                            </Button>
+                                        )}
+                                    </span>
                                 </div>
+                                <p className="mb-2 text-center text-xs text-muted-foreground">
+                                    {[fixture.match_code || null, fixture.scheduled_at ? formatDateTime(fixture.scheduled_at) : t('Time TBD'), fixture.venue].filter(Boolean).join(' · ')}
+                                </p>
                                 <div className="flex items-center justify-center gap-3">
                                     <div className="flex min-w-0 flex-1 flex-col items-center gap-1 text-center">
-                                        <TeamMark participant={fixture.home_participant} fallback="TBD" />
-                                        <span className="truncate text-sm font-medium" title={participantFullName(fixture.home_participant)}>{participantName(fixture.home_participant)}</span>
+                                        <TeamMark participant={fixture.home_participant} fallback={placeholderName(fixture.home_placeholder, locale)} />
+                                        <span className="truncate text-sm font-medium" title={participantFullName(fixture.home_participant)}>{participantName(fixture.home_participant, placeholderName(fixture.home_placeholder, locale))}</span>
                                     </div>
                                     <span className={`shrink-0 text-sm font-bold ${isFinal ? 'text-primary' : 'text-muted-foreground'}`}>
                                         {scored ? `${fixture.result!.score_home} : ${fixture.result!.score_away}` : t('VS')}
                                     </span>
                                     <div className="flex min-w-0 flex-1 flex-col items-center gap-1 text-center">
-                                        <TeamMark participant={fixture.away_participant} fallback="TBD" />
-                                        <span className="truncate text-sm font-medium" title={participantFullName(fixture.away_participant)}>{participantName(fixture.away_participant)}</span>
+                                        <TeamMark participant={fixture.away_participant} fallback={placeholderName(fixture.away_placeholder, locale)} />
+                                        <span className="truncate text-sm font-medium" title={participantFullName(fixture.away_participant)}>{participantName(fixture.away_participant, placeholderName(fixture.away_placeholder, locale))}</span>
                                     </div>
                                 </div>
                             </div>
@@ -330,7 +361,9 @@ interface MatchRowViewProps {
 }
 
 function MatchRowView({ match, onEdit, onDelete, event, canManage = true }: MatchRowViewProps) {
-    const { t } = useI18n();
+    const { t, locale } = useI18n();
+    const homeFallback = placeholderName(match.home_placeholder, locale);
+    const awayFallback = placeholderName(match.away_placeholder, locale);
     const scored = match.result?.score_home !== null && match.result?.score_home !== undefined;
     const detail = match.pool?.name ?? (match.stage ? stageTitle(match.stage, match.round) : `Round ${match.round || 1}`);
     const label = matchLabel(match, event);
@@ -340,13 +373,13 @@ function MatchRowView({ match, onEdit, onDelete, event, canManage = true }: Matc
             <TableCell className="w-14 font-medium text-muted-foreground">#{label}</TableCell>
             <TableCell>
                 <div className="flex min-w-[260px] items-center gap-2">
-                    <span className="max-w-[110px] truncate font-medium text-right" title={participantFullName(match.home_participant)}>{participantName(match.home_participant)}</span>
-                    <TeamMark participant={match.home_participant} size="lg" />
+                    <span className="max-w-[110px] truncate font-medium text-right" title={participantFullName(match.home_participant)}>{participantName(match.home_participant, homeFallback)}</span>
+                    <TeamMark participant={match.home_participant} fallback={homeFallback} size="lg" />
                     <span className={`mx-1 shrink-0 rounded-md px-2 py-0.5 text-sm font-bold tabular-nums ${scored ? 'bg-muted' : 'text-muted-foreground'}`}>
                         {scored ? `${match.result!.score_home} : ${match.result!.score_away}` : t('VS')}
                     </span>
-                    <TeamMark participant={match.away_participant} size="lg" />
-                    <span className="max-w-[110px] truncate font-medium" title={participantFullName(match.away_participant)}>{participantName(match.away_participant)}</span>
+                    <TeamMark participant={match.away_participant} fallback={awayFallback} size="lg" />
+                    <span className="max-w-[110px] truncate font-medium" title={participantFullName(match.away_participant)}>{participantName(match.away_participant, awayFallback)}</span>
                 </div>
             </TableCell>
             <TableCell className="text-sm text-muted-foreground">{detail}</TableCell>
@@ -369,7 +402,9 @@ function MatchRowView({ match, onEdit, onDelete, event, canManage = true }: Matc
 }
 
 function MatchMobileCard({ match, onEdit, onDelete, event, canManage = true }: MatchRowViewProps) {
-    const { t } = useI18n();
+    const { t, locale } = useI18n();
+    const homeFallback = placeholderName(match.home_placeholder, locale);
+    const awayFallback = placeholderName(match.away_placeholder, locale);
     const scored = match.result?.score_home !== null && match.result?.score_home !== undefined;
     const detail = match.pool?.name ?? (match.stage ? stageTitle(match.stage, match.round) : `Round ${match.round || 1}`);
     const label = matchLabel(match, event);
@@ -385,15 +420,15 @@ function MatchMobileCard({ match, onEdit, onDelete, event, canManage = true }: M
             </div>
             <div className="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
                 <div className="min-w-0 text-center">
-                    <TeamMark participant={match.home_participant} size="lg" className="mx-auto" />
-                    <p className="mt-1 truncate text-sm font-semibold" title={participantFullName(match.home_participant)}>{participantName(match.home_participant)}</p>
+                    <TeamMark participant={match.home_participant} fallback={homeFallback} size="lg" className="mx-auto" />
+                    <p className="mt-1 truncate text-sm font-semibold" title={participantFullName(match.home_participant)}>{participantName(match.home_participant, homeFallback)}</p>
                 </div>
                 <span className={`rounded-lg px-3 py-2 text-sm font-bold tabular-nums ${scored ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}`}>
                     {scored ? `${match.result!.score_home} : ${match.result!.score_away}` : t('VS')}
                 </span>
                 <div className="min-w-0 text-center">
-                    <TeamMark participant={match.away_participant} size="lg" className="mx-auto" />
-                    <p className="mt-1 truncate text-sm font-semibold" title={participantFullName(match.away_participant)}>{participantName(match.away_participant)}</p>
+                    <TeamMark participant={match.away_participant} fallback={awayFallback} size="lg" className="mx-auto" />
+                    <p className="mt-1 truncate text-sm font-semibold" title={participantFullName(match.away_participant)}>{participantName(match.away_participant, awayFallback)}</p>
                 </div>
             </div>
             <div className="mt-4 flex items-center justify-between gap-3 border-t pt-3">
@@ -858,7 +893,7 @@ export default function MatchesIndex({ events, drawnEventIds, selectedEventId, p
                         </CardContent>
                     </Card>
 
-                    {knockout.league_complete && <KnockoutStageSection knockout={knockout} canManage={canManage} />}
+                    {(knockout.league_complete || knockout.has_stage || knockout.can_schedule) && <KnockoutStageSection knockout={knockout} canManage={canManage} onEdit={openEdit} />}
                     {pools.length === 0 && (
                         <Card>
                             <CardHeader>
