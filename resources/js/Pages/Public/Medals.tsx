@@ -184,7 +184,7 @@ function EventMedallists({ events, t, locale }: { events: MedalEvent[]; t: Trans
 
     return (
         <section aria-labelledby="event-medallists-title">
-            <PublicSectionHeading id="event-medallists-title" title={t('Medallists by event')} description={t('Gold and silver come from the final, bronze from the third-place match.')} />
+            <PublicSectionHeading id="event-medallists-title" title={t('Medallists by event')} description={t('Medals come from the final and third-place match, the final league table, or the official times.')} />
 
             <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
                 <div role="group" aria-label={t('Filter events')} className="flex flex-wrap gap-2">

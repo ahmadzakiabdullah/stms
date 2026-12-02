@@ -196,6 +196,7 @@ Run SQLite in-memory pada `master` (`de576d9e2`) gagal pada ujian berikut. Semua
 - [x] Tambah data quality checks untuk duplicate peserta, missing parent relation, orphan result dan invalid timeline (`DataQualityService`).
 - [x] Tambah report comparison, export governance, retention/archive policy dan data ownership yang jelas.
 - [x] Lengkapkan halaman reports dengan pecahan perlawanan mengikut kejohanan, refresh manual, amaran data separa, terjemahan status dan accessibility progress bar.
+- [x] Sokong acara berasaskan catatan masa (format `timed`): rekod masa, kedudukan automatik, kelulusan rasmi, paparan awam dan pingat. Pingat acara liga juga dikira. Susulan: jadual acara tanpa lawan (persiapan trek, pendaftaran, sesi perlumbaan) dalam jadual awam; cubaan/heat berbilang; unit selain masa (jarak, mata).
 - [ ] Tambah penapis laporan mengikut sesi, kejohanan, sukan, tarikh dan status apabila keperluan operasi dimuktamadkan.
 - [ ] Selepas MVP stabil, nilai REST API versioning, mobile/offline workflow, realtime updates, accreditation dan analytics berdasarkan keperluan sebenar.
 

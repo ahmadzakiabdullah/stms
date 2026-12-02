@@ -33,8 +33,11 @@ class Event extends Model
         'format',
         'pool_size',
         'qualifiers_per_pool',
+        'performance_order',
         'is_active',
     ];
+
+    public const FORMAT_TIMED = 'timed';
 
     protected $casts = [
         'start_date' => 'date:Y-m-d',
@@ -46,6 +49,7 @@ class Event extends Model
         'venues' => 'array',
         'venue_units' => 'array',
         'match_duration_minutes' => 'integer',
+        'performances_approved_at' => 'datetime',
     ];
 
     public function organization()
@@ -72,6 +76,28 @@ class Event extends Model
     public function matches(): HasMany
     {
         return $this->hasMany(Fixture::class);
+    }
+
+    public function performances(): HasMany
+    {
+        return $this->hasMany(EventPerformance::class);
+    }
+
+    /** Events ranked by a recorded performance (time) instead of matches. */
+    public function isTimed(): bool
+    {
+        return $this->format === self::FORMAT_TIMED;
+    }
+
+    /** Lower value wins unless the event is configured otherwise. */
+    public function performanceOrder(): string
+    {
+        return $this->performance_order === 'desc' ? 'desc' : 'asc';
+    }
+
+    public function performancesApproved(): bool
+    {
+        return $this->performances_approved_at !== null;
     }
 
     public function pools(): HasMany

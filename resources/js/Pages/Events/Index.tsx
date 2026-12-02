@@ -31,7 +31,7 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import { Controller, useFieldArray, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Eye, Pencil, Plus, RefreshCw, RotateCcw, Save, Search, Target, Trash2, Trash, X } from 'lucide-react';
+import { Eye, Pencil, Plus, RefreshCw, RotateCcw, Save, Search, Target, Timer, Trash2, Trash, X } from 'lucide-react';
 import { useState } from 'react';
 import Pagination from '@/components/Pagination';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -58,6 +58,7 @@ const eventSchema = z.object({
     format: z.string().optional().default(''),
     pool_size: z.coerce.number().min(2).max(32).optional().default(4),
     qualifiers_per_pool: z.coerce.number().min(1).max(16).optional().default(2),
+    performance_order: z.string().optional().default(''),
 });
 
 type EventForm = z.infer<typeof eventSchema>;
@@ -130,6 +131,7 @@ export default function EventsIndex({ events: eventsProp, tournaments: tournamen
             format: '',
             pool_size: 4,
             qualifiers_per_pool: 2,
+            performance_order: '',
         },
     });
 
@@ -146,6 +148,7 @@ export default function EventsIndex({ events: eventsProp, tournaments: tournamen
             group_knockout: t('Group Knockout'),
             league: t('League'),
             knockout: t('Knockout'),
+            timed: t('Timed (fastest wins)'),
         };
         return format ? map[format] || format : t('Not set');
     };
@@ -163,6 +166,10 @@ export default function EventsIndex({ events: eventsProp, tournaments: tournamen
 
         if (format === 'league') {
             return `${event.pool_size ?? 4}/pool`;
+        }
+
+        if (format === 'timed') {
+            return (event as any).performance_order === 'desc' ? t('Highest value ranks first') : t('Fastest time ranks first');
         }
 
         return t('Direct elimination');
@@ -219,6 +226,7 @@ const formatForDateInput = (dateStr: string | null | undefined) => {
             format: '',
             pool_size: 4,
             qualifiers_per_pool: 2,
+            performance_order: '',
         });
         setOpen(true);
     };
@@ -243,6 +251,7 @@ const formatForDateInput = (dateStr: string | null | undefined) => {
             format: (event as any).format || '',
             pool_size: (event as any).pool_size ?? 4,
             qualifiers_per_pool: (event as any).qualifiers_per_pool ?? 2,
+            performance_order: (event as any).performance_order || '',
         });
         setOpen(true);
     };
@@ -543,6 +552,7 @@ const formatForDateInput = (dateStr: string | null | undefined) => {
                                                             <SelectItem value="league">{t('League (Round Robin)')}</SelectItem>
                                                             <SelectItem value="group_knockout">{t('Group + Knockout')}</SelectItem>
                                                             <SelectItem value="knockout">{t('Knockout')}</SelectItem>
+                                                            <SelectItem value="timed">{t('Timed (fastest wins)')}</SelectItem>
                                                         </SelectContent>
                                                     </Select>
                                                 )}
@@ -550,7 +560,7 @@ const formatForDateInput = (dateStr: string | null | undefined) => {
                                         </div>
                                         <div className="grid gap-2">
                                             <Label htmlFor="pool_size">{t('Pool Size')}</Label>
-                                            <Input id="pool_size" type="number" min={2} max={32} {...register('pool_size', { valueAsNumber: true })} />
+                                            <Input id="pool_size" type="number" min={2} max={32} disabled={selectedFormat === 'timed'} {...register('pool_size', { valueAsNumber: true })} />
                                             {errors.pool_size && <p className="text-sm text-destructive">{errors.pool_size.message}</p>}
                                         </div>
                                         <div className="grid gap-2">
@@ -565,6 +575,26 @@ const formatForDateInput = (dateStr: string | null | undefined) => {
                                             />
                                             {errors.qualifiers_per_pool && <p className="text-sm text-destructive">{errors.qualifiers_per_pool.message}</p>}
                                         </div>
+                                        {selectedFormat === 'timed' && (
+                                            <div className="grid gap-2 sm:col-span-3">
+                                                <Label htmlFor="performance_order">{t('Ranking order')}</Label>
+                                                <Controller
+                                                    control={control}
+                                                    name="performance_order"
+                                                    render={({ field }) => (
+                                                        <Select value={field.value || 'asc'} onValueChange={field.onChange}>
+                                                            <SelectTrigger id="performance_order" className="h-9 w-full">
+                                                                <SelectValue />
+                                                            </SelectTrigger>
+                                                            <SelectContent>
+                                                                <SelectItem value="asc">{t('Fastest time ranks first')}</SelectItem>
+                                                                <SelectItem value="desc">{t('Highest value ranks first')}</SelectItem>
+                                                            </SelectContent>
+                                                        </Select>
+                                                    )}
+                                                />
+                                            </div>
+                                        )}
                                     </div>
                                 </div>
 
@@ -712,6 +742,13 @@ const formatForDateInput = (dateStr: string | null | undefined) => {
                                     </TableCell>
                                     {isSuperAdmin && (
                                     <TableCell className="text-right space-x-2">
+                                        {(event as any).format === 'timed' ? (
+                                            <Link href={route('events.performances', event.slug)}>
+                                                <Button variant="secondary" size="sm" title={t('Record and approve times')}>
+                                                    <Timer className="mr-1 size-3" /> {t('Timed Results')}
+                                                </Button>
+                                            </Link>
+                                        ) : (<>
                                         {(event.pools_count ?? 0) > 0 && (
                                             <Link href={route('events.draw-result', event.slug)}>
                                                 <Button variant="secondary" size="sm" title={t('View draw result')}>
@@ -738,6 +775,7 @@ const formatForDateInput = (dateStr: string | null | undefined) => {
                                                 <RotateCcw className="mr-1 size-3" /> {t('Reset Draw')}
                                             </Button>
                                         )}
+                                        </>)}
                                         <Button variant="outline" size="sm" onClick={() => openEdit(event)}>
                                             <Pencil className="mr-1 size-3" /> {t('Edit')}
                                         </Button>

@@ -1,0 +1,218 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Event;
+use App\Models\EventParticipant;
+use App\Models\EventPerformance;
+use App\Models\User;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Results of timed events: one recorded performance (e.g. a race time in
+ * milliseconds) per confirmed participant, ranked by value. Ranks are always
+ * computed, never stored, so a corrected time re-ranks everyone.
+ */
+class PerformanceService
+{
+    /**
+     * One row per confirmed participant, with its performance and rank.
+     *
+     * @return Collection<int, array{participant_id: string, participant: array{id: string, name: string, name_ms: ?string}, value: ?int, status: string, notes: ?string, rank: ?int}>
+     */
+    public function sheet(Event $event): Collection
+    {
+        $performances = EventPerformance::query()
+            ->where('event_id', $event->id)
+            ->get()
+            ->keyBy('participant_id');
+
+        $rows = EventParticipant::query()
+            ->where('event_id', $event->id)
+            ->where('status', EventParticipant::STATUS_CONFIRMED)
+            ->with('participant:id,name,name_ms')
+            ->get()
+            ->filter(fn (EventParticipant $entry) => $entry->participant !== null)
+            ->map(function (EventParticipant $entry) use ($performances): array {
+                $performance = $performances->get($entry->participant_id);
+
+                return [
+                    'participant_id' => $entry->participant_id,
+                    'participant' => $entry->participant->only(['id', 'name', 'name_ms']),
+                    'value' => $performance?->value,
+                    'status' => $performance?->status ?? EventPerformance::STATUS_OK,
+                    'notes' => $performance?->notes,
+                ];
+            });
+
+        return self::rank($rows, $event->performanceOrder());
+    }
+
+    /**
+     * Rank rows by value. Equal values share a rank (1, 2, 2, 4). Rows that
+     * did not finish, did not start, were disqualified or have no value yet
+     * get no rank and are listed last.
+     *
+     * @param  Collection<int, array{value: ?int, status: string}>  $rows
+     */
+    public static function rank(Collection $rows, string $order = 'asc'): Collection
+    {
+        $ranked = $rows->filter(fn (array $row) => self::isRankable($row))
+            ->sort(fn (array $a, array $b) => $order === 'desc' ? $b['value'] <=> $a['value'] : $a['value'] <=> $b['value'])
+            ->values();
+
+        $previous = null;
+        $ranked = $ranked->map(function (array $row, int $index) use (&$previous): array {
+            $row['rank'] = $previous !== null && $previous['value'] === $row['value'] ? $previous['rank'] : $index + 1;
+            $previous = $row;
+
+            return $row;
+        });
+
+        $statusOrder = array_flip(EventPerformance::STATUSES);
+        $unranked = $rows->reject(fn (array $row) => self::isRankable($row))
+            ->sortBy(fn (array $row) => [$row['value'] === null && $row['status'] === EventPerformance::STATUS_OK ? 0 : 1, $statusOrder[$row['status']] ?? 9])
+            ->map(fn (array $row) => [...$row, 'rank' => null])
+            ->values();
+
+        return $ranked->concat($unranked)->values();
+    }
+
+    /**
+     * Save the recorded performances of an event. Rows left empty are removed.
+     *
+     * @param  array<int, array{participant_id: string, value?: ?int, status?: ?string, notes?: ?string}>  $rows
+     */
+    public function save(Event $event, array $rows): void
+    {
+        DB::transaction(function () use ($event, $rows): void {
+            $event = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
+            $this->assertTimed($event);
+
+            if ($event->performancesApproved()) {
+                throw ValidationException::withMessages([
+                    'rows' => ['These results are official. Withdraw the approval before changing them.'],
+                ]);
+            }
+
+            $confirmed = EventParticipant::query()
+                ->where('event_id', $event->id)
+                ->where('status', EventParticipant::STATUS_CONFIRMED)
+                ->pluck('participant_id')
+                ->all();
+
+            foreach ($rows as $index => $row) {
+                $participantId = $row['participant_id'];
+                if (! in_array($participantId, $confirmed, true)) {
+                    throw ValidationException::withMessages([
+                        "rows.$index.participant_id" => ['This participant is not confirmed for the event.'],
+                    ]);
+                }
+
+                $status = $row['status'] ?? EventPerformance::STATUS_OK;
+                $value = $status === EventPerformance::STATUS_OK ? ($row['value'] ?? null) : null;
+                $notes = filled($row['notes'] ?? null) ? trim($row['notes']) : null;
+
+                $existing = EventPerformance::query()
+                    ->where('event_id', $event->id)
+                    ->where('participant_id', $participantId)
+                    ->first();
+
+                if ($status === EventPerformance::STATUS_OK && $value === null && $notes === null) {
+                    $existing?->delete();
+
+                    continue;
+                }
+
+                $attributes = ['value' => $value, 'status' => $status, 'notes' => $notes];
+                if ($existing) {
+                    $existing->update($attributes);
+                } else {
+                    EventPerformance::query()->create([
+                        ...$attributes,
+                        'organization_id' => $event->organization_id,
+                        'event_id' => $event->id,
+                        'participant_id' => $participantId,
+                    ]);
+                }
+            }
+        });
+
+        $this->forgetPublicCache($event);
+    }
+
+    /**
+     * Make the results official: they appear on public pages and award medals.
+     */
+    public function approve(Event $event, User $actor): void
+    {
+        DB::transaction(function () use ($event, $actor): void {
+            $event = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
+            $this->assertTimed($event);
+
+            $ranked = $this->sheet($event)->whereNotNull('rank');
+            if ($ranked->isEmpty()) {
+                throw ValidationException::withMessages([
+                    'rows' => ['Record at least one finishing time before approving.'],
+                ]);
+            }
+
+            $event->forceFill([
+                'performances_approved_by' => $actor->uuid,
+                'performances_approved_at' => now(),
+            ])->save();
+
+            activity()->performedOn($event)->causedBy($actor)->event('performances_approved')->log('Timed results approved');
+        });
+
+        $this->forgetPublicCache($event);
+    }
+
+    /**
+     * Take the official status back so the results can be corrected.
+     */
+    public function unapprove(Event $event, User $actor, string $reason): void
+    {
+        DB::transaction(function () use ($event, $actor, $reason): void {
+            $event = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
+            $this->assertTimed($event);
+
+            $event->forceFill([
+                'performances_approved_by' => null,
+                'performances_approved_at' => null,
+            ])->save();
+
+            activity()->performedOn($event)->causedBy($actor)->event('performances_unapproved')
+                ->withProperties(['reason' => $reason])
+                ->log('Timed results approval withdrawn');
+        });
+
+        $this->forgetPublicCache($event);
+    }
+
+    /**
+     * @param  array{value: ?int, status: string}  $row
+     */
+    private static function isRankable(array $row): bool
+    {
+        return $row['status'] === EventPerformance::STATUS_OK && $row['value'] !== null;
+    }
+
+    private function assertTimed(Event $event): void
+    {
+        if (! $event->isTimed()) {
+            throw ValidationException::withMessages([
+                'event' => ['This event is not a timed event.'],
+            ]);
+        }
+    }
+
+    private function forgetPublicCache(Event $event): void
+    {
+        if ($event->organization_id) {
+            app(PublicPortalService::class)->forgetForOrganization($event->organization_id);
+        }
+    }
+}

@@ -119,6 +119,7 @@ class PublicPortalService
                         Cache::forget('public-sport:v2:'.$sessionId.':'.$slug);
                         Cache::forget('public-sport:v3:'.$sessionId.':'.$slug);
                         Cache::forget('public-sport:v4:'.$sessionId.':'.$slug);
+                        Cache::forget('public-sport:v5:'.$sessionId.':'.$slug);
                     });
             }
 
@@ -263,43 +264,30 @@ class PublicPortalService
             ->with(['sport:id,name,name_ms,slug', 'sportCategory:id,name'])
             ->get();
 
-        // Same rule as the tally: completed final/bronze matches with an official result.
-        $medalMatches = Fixture::query()
-            ->where('organization_id', $organizationId)
-            ->whereIn('event_id', $events->pluck('id'))
-            ->whereIn('stage', [KnockoutStageService::STAGE_FINAL, KnockoutStageService::STAGE_BRONZE])
-            ->where('status', 'completed')
-            ->whereHas('result', fn ($query) => $query->publiclyVisible())
-            ->with(['result', 'homeParticipant:id,name,name_ms,logo_path,inverse_logo_path', 'awayParticipant:id,name,name_ms,logo_path,inverse_logo_path'])
-            ->get()
-            ->groupBy('event_id');
+        // Same rule as the tally: official placings from EventPodiumService.
+        $podium = app(EventPodiumService::class);
+        $medalsByEvent = $events->mapWithKeys(fn (Event $event) => [$event->id => $podium->medals($event)]);
+        $participants = Participant::query()
+            ->whereIn('id', $medalsByEvent->flatten()->unique()->values())
+            ->get(['id', 'name', 'name_ms', 'logo_path', 'inverse_logo_path'])
+            ->keyBy('id');
 
-        $medallist = fn (?Participant $participant): ?array => $participant ? [
-            'id' => $participant->id,
-            'name' => $participant->name,
-            'name_ms' => $participant->name_ms,
-            'logo_url' => $participant->logo_url,
-            'inverse_logo_url' => $participant->inverse_logo_url,
-        ] : null;
-        $winner = fn (?Fixture $match): ?Participant => match (true) {
-            ! $match?->result?->winner_participant_id => null,
-            $match->result->winner_participant_id === $match->home_participant_id => $match->homeParticipant,
-            $match->result->winner_participant_id === $match->away_participant_id => $match->awayParticipant,
-            default => null,
-        };
-        $runnerUp = fn (?Fixture $match): ?Participant => match (true) {
-            ! $match?->result?->winner_participant_id => null,
-            $match->result->winner_participant_id === $match->home_participant_id => $match->awayParticipant,
-            $match->result->winner_participant_id === $match->away_participant_id => $match->homeParticipant,
-            default => null,
+        $medallist = function (array $participantIds) use ($participants): ?array {
+            $participant = $participants->get($participantIds[0] ?? null);
+
+            return $participant ? [
+                'id' => $participant->id,
+                'name' => $participant->name,
+                'name_ms' => $participant->name_ms,
+                'logo_url' => $participant->logo_url,
+                'inverse_logo_url' => $participant->inverse_logo_url,
+            ] : null;
         };
 
         $eventRows = $events
             ->filter(fn (Event $event) => filled($event->sport?->name))
-            ->map(function (Event $event) use ($medalMatches, $medallist, $winner, $runnerUp): array {
-                $matches = $medalMatches->get($event->id) ?? collect();
-                $final = $matches->firstWhere('stage', KnockoutStageService::STAGE_FINAL);
-                $bronze = $matches->firstWhere('stage', KnockoutStageService::STAGE_BRONZE);
+            ->map(function (Event $event) use ($medalsByEvent, $medallist): array {
+                $medals = $medalsByEvent->get($event->id);
 
                 return [
                     'id' => $event->id,
@@ -309,9 +297,9 @@ class PublicPortalService
                     'sport_ms' => $event->sport->name_ms,
                     'sport_slug' => $event->sport->slug,
                     'end_date' => ($event->end_date ?? $event->start_date)?->toDateString(),
-                    'gold' => $medallist($winner($final)),
-                    'silver' => $medallist($runnerUp($final)),
-                    'bronze' => $medallist($winner($bronze)),
+                    'gold' => $medallist($medals['gold']),
+                    'silver' => $medallist($medals['silver']),
+                    'bronze' => $medallist($medals['bronze']),
                 ];
             })
             ->sortBy([['sport', 'asc'], ['name', 'asc']])
@@ -1022,7 +1010,7 @@ class PublicPortalService
         }
 
         return Cache::flexible(
-            'public-sport:v4:'.$session->id.':'.$sportSlug,
+            'public-sport:v5:'.$session->id.':'.$sportSlug,
             [60, 300],
             fn (): ?array => $this->buildSportPage($session, $sportSlug),
         );
@@ -1048,6 +1036,34 @@ class PublicPortalService
             ->sort()
             ->values()
             ->all();
+    }
+
+    /**
+     * Ranked results of a timed event. Times stay hidden until approved,
+     * like unapproved match scores.
+     */
+    private function publicPerformance(Event $event, callable $team): array
+    {
+        if (! $event->performancesApproved()) {
+            return ['official' => false, 'order' => $event->performanceOrder(), 'rows' => []];
+        }
+
+        $rows = app(PerformanceService::class)->sheet($event)
+            ->filter(fn (array $row) => $row['rank'] !== null || $row['status'] !== 'ok');
+        $participants = Participant::query()->whereIn('id', $rows->pluck('participant_id'))->get()->keyBy('id');
+        $leader = $rows->firstWhere('rank', 1)['value'] ?? null;
+
+        return [
+            'official' => true,
+            'order' => $event->performanceOrder(),
+            'rows' => $rows->map(fn (array $row) => [
+                'rank' => $row['rank'],
+                'team' => $team($participants->get($row['participant_id'])),
+                'value' => $row['value'],
+                'gap' => $row['rank'] !== null && $leader !== null ? abs($row['value'] - $leader) : null,
+                'status' => $row['status'],
+            ])->filter(fn (array $row) => $row['team'] !== null)->values()->all(),
+        ];
     }
 
     private function buildSportPage(Session $session, string $sportSlug): ?array
@@ -1144,6 +1160,7 @@ class PublicPortalService
                 ],
                 'groups' => $groups,
                 'knockout' => $fixtures->filter(fn (array $match) => $match['pool_id'] === null || ($match['stage'] ?? 'group') !== 'group')->values()->all(),
+                'performance' => $event->isTimed() ? $this->publicPerformance($event, $team) : null,
             ];
         })->sortBy([['category', 'asc'], ['name', 'asc']])->values()->all();
 

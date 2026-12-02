@@ -3,7 +3,8 @@
 namespace App\Services\Rankings;
 
 use App\Contracts\RankingStrategy;
-use App\Services\KnockoutStageService;
+use App\Models\Participant;
+use App\Services\EventPodiumService;
 use Illuminate\Support\Collection;
 
 class MedalTallyRankingStrategy implements RankingStrategy
@@ -18,44 +19,27 @@ class MedalTallyRankingStrategy implements RankingStrategy
         return 'Medal Tally';
     }
 
+    public function __construct(
+        private readonly EventPodiumService $podiumService,
+    ) {}
+
     public function rank(Collection $stats, array $rules, ?Collection $tournaments = null): Collection
     {
         $medals = [];
 
+        // Official placings only (approved/locked results, approved timed
+        // results), matching the public rule that unapproved data stays hidden.
         ($tournaments ?? collect())
-            ->each(function ($tournament): void {
-                $tournament->events->each(function ($event): void {
-                    // Only official (approved/locked) results award medals, matching
-                    // the public rule that unapproved scores stay hidden.
-                    $event->setRelation('matches', $event->matches()
-                        ->with('result')
-                        ->whereIn('stage', [KnockoutStageService::STAGE_FINAL, KnockoutStageService::STAGE_BRONZE])
-                        ->where('status', 'completed')
-                        ->whereHas('result', fn ($query) => $query->publiclyVisible())
-                        ->get());
-                });
-            })
             ->flatMap(fn ($tournament) => $tournament->events)
             ->each(function ($event) use (&$medals): void {
-                $final = $event->matches->firstWhere('stage', KnockoutStageService::STAGE_FINAL);
-                $bronze = $event->matches->firstWhere('stage', KnockoutStageService::STAGE_BRONZE);
-
-                if ($final?->result?->winner_participant_id) {
-                    $this->award($medals, $final->result->winner_participant_id, 'gold');
-                    $loser = $final->home_participant_id === $final->result->winner_participant_id
-                        ? $final->away_participant_id
-                        : $final->home_participant_id;
-
-                    if ($loser) {
-                        $this->award($medals, $loser, 'silver');
+                foreach ($this->podiumService->medals($event) as $medal => $participantIds) {
+                    foreach ($participantIds as $participantId) {
+                        $this->award($medals, $participantId, $medal);
                     }
-                }
-
-                if ($bronze?->result?->winner_participant_id) {
-                    $this->award($medals, $bronze->result->winner_participant_id, 'bronze');
                 }
             });
 
+        $stats = $this->withMedallistsWithoutMatches($stats, array_keys($medals));
         $order = $rules['tiebreakers'];
 
         return $stats->map(function (array $row) use ($medals): array {
@@ -82,6 +66,44 @@ class MedalTallyRankingStrategy implements RankingStrategy
 
             return $ranked;
         }, collect());
+    }
+
+    /**
+     * Stats rows come from match results, so a faculty whose only medal is from
+     * a timed event (no matches) would be missing. Add an empty row for it.
+     *
+     * @param  list<string>  $participantIds
+     */
+    private function withMedallistsWithoutMatches(Collection $stats, array $participantIds): Collection
+    {
+        $missing = array_values(array_diff($participantIds, $stats->keys()->all()));
+        if ($missing === []) {
+            return $stats;
+        }
+
+        $stats = $stats->collect();
+        Participant::query()->whereIn('id', $missing)->get()->each(function (Participant $participant) use ($stats): void {
+            $stats->put($participant->id, [
+                'participant_id' => $participant->id,
+                'participant_name' => $participant->name,
+                'participant_name_ms' => $participant->name_ms,
+                'participant_type' => $participant->participant_type ?? 'individual',
+                'team_name' => $participant->team_name,
+                'logo_url' => $participant->logo_url,
+                'inverse_logo_url' => $participant->inverse_logo_url,
+                'matches_played' => 0,
+                'wins' => 0,
+                'draws' => 0,
+                'losses' => 0,
+                'score_for' => 0,
+                'score_against' => 0,
+                'gold' => 0,
+                'silver' => 0,
+                'bronze' => 0,
+            ]);
+        });
+
+        return $stats;
     }
 
     private function award(array &$medals, string $participantId, string $medal): void
