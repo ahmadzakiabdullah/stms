@@ -169,6 +169,8 @@ export interface Event {
     format?: string | null;
     pool_size?: number | null;
     qualifiers_per_pool?: number | null;
+    performance_order?: 'asc' | 'desc' | null;
+    performances_approved_at?: string | null;
     created_at: string;
     updated_at: string;
 }

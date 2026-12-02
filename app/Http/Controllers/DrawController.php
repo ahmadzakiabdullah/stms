@@ -23,6 +23,11 @@ class DrawController extends Controller
     {
         Gate::authorize('update', $event);
 
+        if ($event->isTimed()) {
+            return redirect()->route('events.performances', $event)
+                ->with('error', 'Timed events have no draw. Record the times instead.');
+        }
+
         $format = $request->input('format', 'group_knockout');
         if (! in_array($format, ['league', 'group_knockout', 'knockout'], true)) {
             $format = 'group_knockout';
@@ -129,9 +134,13 @@ class DrawController extends Controller
         }
     }
 
-    public function show(Event $event): Response
+    public function show(Event $event): Response|RedirectResponse
     {
         Gate::authorize('view', $event);
+
+        if ($event->isTimed()) {
+            return redirect()->route('events.performances', $event);
+        }
 
         $event->load(['tournament', 'sport', 'sportCategory']);
 

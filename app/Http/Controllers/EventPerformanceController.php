@@ -1,0 +1,71 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Actions\EventPerformances\SaveEventPerformances;
+use App\Actions\EventPerformances\TransitionEventPerformances;
+use App\Http\Requests\EventPerformance\SavePerformancesRequest;
+use App\Http\Requests\EventPerformance\UnapprovePerformancesRequest;
+use App\Models\Event;
+use App\Services\PerformanceService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Gate;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/**
+ * Result entry for timed events (e.g. cycling): one time per participant.
+ */
+class EventPerformanceController extends Controller
+{
+    public function show(Event $event, PerformanceService $performanceService): Response|RedirectResponse
+    {
+        Gate::authorize('view', $event);
+
+        if (! $event->isTimed()) {
+            return redirect()->route('events.draw-result', $event)
+                ->with('error', 'Times can only be recorded for timed events.');
+        }
+
+        $event->load(['tournament:id,name', 'sport:id,name', 'sportCategory:id,name']);
+        $user = auth()->user();
+
+        return Inertia::render('Performances/Index', [
+            'event' => [
+                'id' => $event->id,
+                'slug' => $event->slug,
+                'name' => $event->name,
+                'tournament' => $event->tournament?->name,
+                'sport' => $event->sport?->name,
+                'category' => $event->sportCategory?->name,
+                'order' => $event->performanceOrder(),
+                'approved_at' => $event->performances_approved_at?->toIso8601String(),
+            ],
+            'rows' => $performanceService->sheet($event)->values()->all(),
+            'canRecord' => $user->can('recordPerformances', $event),
+            'canApprove' => $user->can('approvePerformances', $event),
+        ]);
+    }
+
+    public function update(SavePerformancesRequest $request, Event $event, SaveEventPerformances $action): RedirectResponse
+    {
+        $action->handle($event, $request->validated('rows'));
+
+        return redirect()->route('events.performances', $event)->with('success', 'Times saved.');
+    }
+
+    public function approve(Event $event, TransitionEventPerformances $action): RedirectResponse
+    {
+        Gate::authorize('approvePerformances', $event);
+        $action->handle($event, auth()->user(), 'approve');
+
+        return redirect()->route('events.performances', $event)->with('success', 'Results approved. They are now official and public.');
+    }
+
+    public function unapprove(UnapprovePerformancesRequest $request, Event $event, TransitionEventPerformances $action): RedirectResponse
+    {
+        $action->handle($event, $request->user(), 'unapprove', $request->validated('reason'));
+
+        return redirect()->route('events.performances', $event)->with('success', 'Approval withdrawn. The times can be corrected.');
+    }
+}

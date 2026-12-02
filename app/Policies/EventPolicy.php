@@ -59,4 +59,37 @@ class EventPolicy
 
         return $user->organization_id === $event->organization_id && ($user->hasPermissionTo('delete events') || $user->hasRole('org-admin'));
     }
+
+    /**
+     * Record times of a timed event: the same people who enter match results.
+     */
+    public function recordPerformances(User $user, Event $event): bool
+    {
+        if ($user->hasRole('super-admin')) {
+            return true;
+        }
+
+        if ($user->organization_id !== $event->organization_id) {
+            return false;
+        }
+
+        if ($user->hasRole('org-admin')) {
+            return true;
+        }
+
+        if ($user->hasRole('admin-sport')) {
+            return $user->canManageSport($event->sport_id);
+        }
+
+        return $user->hasPermissionTo('manage_results');
+    }
+
+    /**
+     * Make timed results official (or withdraw that), like approving a match result.
+     */
+    public function approvePerformances(User $user, Event $event): bool
+    {
+        return $user->hasRole('super-admin')
+            || ($user->hasRole('org-admin') && $user->organization_id === $event->organization_id);
+    }
 }

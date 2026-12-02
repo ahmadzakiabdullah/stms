@@ -7,6 +7,7 @@ use App\Http\Controllers\DeanVerificationController;
 use App\Http\Controllers\DrawController;
 use App\Http\Controllers\EventController;
 use App\Http\Controllers\EventParticipantController;
+use App\Http\Controllers\EventPerformanceController;
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\FacultyDashboardController;
 use App\Http\Controllers\HealthCheckController;
@@ -228,6 +229,14 @@ Route::middleware(config('app.email_verification_required') ? ['auth', 'verified
         Route::post('/events/{event}/draw/reorder-pool', [DrawController::class, 'reorderPool'])->name('events.draw.reorder-pool');
         Route::post('/events/{event}/draw/reorder-fixtures', [DrawController::class, 'reorderFixtures'])->name('events.draw.reorder-fixtures');
         Route::post('/events/{event}/draw/move-participant', [DrawController::class, 'moveParticipant'])->name('events.draw.move-participant');
+    });
+
+    // Timed events (e.g. cycling): results are recorded times, not matches.
+    Route::get('/events/{event}/performances', [EventPerformanceController::class, 'show'])->name('events.performances');
+    Route::middleware('throttle:30,1,results')->group(function () {
+        Route::put('/events/{event}/performances', [EventPerformanceController::class, 'update'])->name('events.performances.update');
+        Route::post('/events/{event}/performances/approve', [EventPerformanceController::class, 'approve'])->name('events.performances.approve');
+        Route::post('/events/{event}/performances/unapprove', [EventPerformanceController::class, 'unapprove'])->name('events.performances.unapprove');
     });
 
     // M3: Participant & Registration

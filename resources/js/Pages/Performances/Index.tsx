@@ -1,0 +1,299 @@
+import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { formatDateTime, useI18n } from '@/lib/i18n';
+import { PERFORMANCE_STATUSES, formatTime, parseTime, rankPerformances, type PerformanceStatus } from '@/lib/performance';
+import { Head, Link, router } from '@inertiajs/react';
+import { ArrowLeft, BadgeCheck, Save, Timer, Undo2 } from 'lucide-react';
+import { useEffect, useMemo, useState, type ClipboardEvent } from 'react';
+
+type Row = {
+    participant_id: string;
+    participant: { id: string; name: string; name_ms: string | null };
+    value: number | null;
+    status: PerformanceStatus;
+    notes: string | null;
+    rank: number | null;
+};
+
+type Props = {
+    event: {
+        id: string;
+        slug: string;
+        name: string;
+        tournament: string | null;
+        sport: string | null;
+        category: string | null;
+        order: 'asc' | 'desc';
+        approved_at: string | null;
+    };
+    rows: Row[];
+    canRecord: boolean;
+    canApprove: boolean;
+};
+
+type Draft = { participant_id: string; name: string; time: string; status: PerformanceStatus; notes: string };
+
+const STATUS_LABELS: Record<PerformanceStatus, string> = {
+    ok: 'Finished',
+    dnf: 'DNF (did not finish)',
+    dns: 'DNS (did not start)',
+    dq: 'DQ (disqualified)',
+};
+
+export default function PerformancesIndex({ event, rows, canRecord, canApprove }: Props) {
+    const { t, locale } = useI18n();
+    const approved = event.approved_at !== null;
+    const editable = canRecord && !approved;
+
+    // Rebuild the baseline only when the saved data changes, so a failed save keeps the edits.
+    const rowsKey = JSON.stringify(rows);
+    const initial = useMemo<Draft[]>(() => rows.map((row) => ({
+        participant_id: row.participant_id,
+        name: locale === 'ms' ? row.participant.name_ms || row.participant.name : row.participant.name,
+        time: formatTime(row.value),
+        status: row.status,
+        notes: row.notes ?? '',
+    })), [rowsKey, locale]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    const [drafts, setDrafts] = useState<Draft[]>(initial);
+    // After saving, the server's normalised times become the new baseline.
+    useEffect(() => setDrafts(initial), [initial]);
+    const [saving, setSaving] = useState(false);
+    const [unapproveOpen, setUnapproveOpen] = useState(false);
+    const [reason, setReason] = useState('');
+
+    const parsed = drafts.map((draft) => ({ ...draft, value: parseTime(draft.time) }));
+    const ranks = rankPerformances(parsed, event.order);
+    const invalid = parsed.filter((row) => row.status === 'ok' && Number.isNaN(row.value));
+    const dirty = JSON.stringify(drafts) !== JSON.stringify(initial);
+    const rankedCount = parsed.filter((row) => ranks.get(row) !== null).length;
+
+    const update = (index: number, patch: Partial<Draft>) =>
+        setDrafts((current) => current.map((draft, i) => (i === index ? { ...draft, ...patch } : draft)));
+
+    // Pasting a column of times from a spreadsheet fills this row and the rows below.
+    const handlePaste = (index: number, e: ClipboardEvent<HTMLInputElement>) => {
+        const lines = e.clipboardData.getData('text').split(/\r?\n/).map((line) => line.split('\t').pop()?.trim() ?? '');
+        while (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
+        if (lines.length < 2) return;
+        e.preventDefault();
+        setDrafts((current) => current.map((draft, i) => (i >= index && i - index < lines.length ? { ...draft, time: lines[i - index] } : draft)));
+    };
+
+    const save = () => {
+        if (invalid.length > 0) return;
+        setSaving(true);
+        router.put(route('events.performances.update', event.slug), {
+            rows: parsed.map((row) => ({
+                participant_id: row.participant_id,
+                value: row.status === 'ok' ? row.value : null,
+                status: row.status,
+                notes: row.notes.trim() || null,
+            })),
+        }, { preserveScroll: true, onFinish: () => setSaving(false) });
+    };
+
+    const approve = () => router.post(route('events.performances.approve', event.slug), {}, { preserveScroll: true });
+
+    const unapprove = () => router.post(route('events.performances.unapprove', event.slug), { reason }, {
+        preserveScroll: true,
+        onSuccess: () => {
+            setUnapproveOpen(false);
+            setReason('');
+        },
+    });
+
+    const sorted = [...parsed].sort((a, b) => (ranks.get(a) ?? Number.MAX_SAFE_INTEGER) - (ranks.get(b) ?? Number.MAX_SAFE_INTEGER));
+
+    return (
+        <AuthenticatedLayout
+            header={
+                <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-4">
+                    <Link href={route('events.index')}>
+                        <Button variant="ghost" size="sm" className="px-2 sm:px-3">
+                            <ArrowLeft className="mr-1 size-4" />
+                            {t('Back')}
+                        </Button>
+                    </Link>
+                    <h2 className="min-w-0 flex-1 truncate text-lg font-semibold leading-tight sm:text-xl">{t('Timed Results')}</h2>
+                    <div className="order-3 flex w-full items-center justify-end gap-2 sm:order-none sm:ml-auto sm:w-auto">
+                        {editable && (
+                            <Button size="sm" onClick={save} disabled={!dirty || saving || invalid.length > 0}>
+                                <Save className="mr-1 size-4" /> {saving ? t('Saving...') : t('Save')}
+                            </Button>
+                        )}
+                        {canApprove && !approved && (
+                            <Button size="sm" variant="outline" onClick={approve} disabled={dirty || rankedCount === 0}
+                                title={dirty ? t('Save the times before approving.') : undefined}>
+                                <BadgeCheck className="mr-1 size-4" /> {t('Approve as official')}
+                            </Button>
+                        )}
+                        {canApprove && approved && (
+                            <Button size="sm" variant="outline" onClick={() => setUnapproveOpen(true)}>
+                                <Undo2 className="mr-1 size-4" /> {t('Withdraw approval')}
+                            </Button>
+                        )}
+                    </div>
+                </div>
+            }
+        >
+            <Head title={`${t('Timed Results')} · ${event.name}`} />
+
+            <div className="space-y-5 sm:space-y-6">
+                <Card className="overflow-hidden border-border shadow-sm">
+                    <div className="h-1.5 bg-gradient-to-r from-emerald-500 via-emerald-400 to-teal-400" />
+                    <CardHeader className="p-4 sm:p-6">
+                        <div className="mb-2 flex flex-wrap items-center gap-2">
+                            {event.sport && <Badge variant="secondary">{event.sport}</Badge>}
+                            {event.category && <Badge variant="outline">{event.category}</Badge>}
+                            {event.tournament && <Badge variant="outline">{event.tournament}</Badge>}
+                            {approved ? (
+                                <Badge className="bg-emerald-600 text-white hover:bg-emerald-600">{t('Official')}</Badge>
+                            ) : (
+                                <Badge variant="outline">{t('Not yet official')}</Badge>
+                            )}
+                        </div>
+                        <CardTitle className="text-xl sm:text-2xl">{event.name}</CardTitle>
+                        <CardDescription className="mt-1">
+                            {event.order === 'asc' ? t('Fastest time ranks first.') : t('Highest value ranks first.')}{' '}
+                            {approved
+                                ? `${t('Approved')} ${formatDateTime(event.approved_at as string, locale)}. ${t('Withdraw the approval to correct a time.')}`
+                                : t('Times stay hidden from the public and medal table until approved.')}
+                        </CardDescription>
+                    </CardHeader>
+                </Card>
+
+                <Card className="border-border shadow-sm">
+                    <CardHeader className="p-4 pb-2 sm:p-6 sm:pb-2">
+                        <CardTitle className="flex items-center gap-2 text-base">
+                            <Timer className="size-4" /> {t('Record times')}
+                        </CardTitle>
+                        <CardDescription>
+                            {t('Type a time as h:mm:ss.000, m:ss.000 or seconds. You can paste a column of times from Excel into the first time box.')}
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent className="p-0 sm:p-0">
+                        {drafts.length === 0 ? (
+                            <p className="p-6 text-sm text-muted-foreground">{t('No confirmed participants in this event.')}</p>
+                        ) : (
+                            <div className="overflow-x-auto">
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead className="w-12">{t('No.')}</TableHead>
+                                            <TableHead>{t('Faculty')}</TableHead>
+                                            <TableHead className="w-40">{t('Time')}</TableHead>
+                                            <TableHead className="w-52">{t('Status')}</TableHead>
+                                            <TableHead>{t('Notes')}</TableHead>
+                                            <TableHead className="w-20 text-center">{t('Rank')}</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {parsed.map((row, index) => {
+                                            const rank = ranks.get(row);
+                                            const bad = row.status === 'ok' && Number.isNaN(row.value);
+
+                                            return (
+                                                <TableRow key={row.participant_id}>
+                                                    <TableCell className="text-muted-foreground">{index + 1}</TableCell>
+                                                    <TableCell className="font-medium">{row.name}</TableCell>
+                                                    <TableCell>
+                                                        <Input
+                                                            aria-label={`${t('Time')} ${row.name}`}
+                                                            value={row.time}
+                                                            inputMode="decimal"
+                                                            placeholder="0:00.000"
+                                                            disabled={!editable || row.status !== 'ok'}
+                                                            aria-invalid={bad}
+                                                            className={bad ? 'border-destructive' : undefined}
+                                                            onChange={(e) => update(index, { time: e.target.value })}
+                                                            onPaste={(e) => handlePaste(index, e)}
+                                                        />
+                                                    </TableCell>
+                                                    <TableCell>
+                                                        <Select value={row.status} disabled={!editable} onValueChange={(value) => update(index, { status: value as PerformanceStatus })}>
+                                                            <SelectTrigger aria-label={`${t('Status')} ${row.name}`} className="h-9 w-full">
+                                                                <SelectValue />
+                                                            </SelectTrigger>
+                                                            <SelectContent>
+                                                                {PERFORMANCE_STATUSES.map((status) => (
+                                                                    <SelectItem key={status} value={status}>{t(STATUS_LABELS[status])}</SelectItem>
+                                                                ))}
+                                                            </SelectContent>
+                                                        </Select>
+                                                    </TableCell>
+                                                    <TableCell>
+                                                        <Input
+                                                            aria-label={`${t('Notes')} ${row.name}`}
+                                                            value={row.notes}
+                                                            maxLength={500}
+                                                            disabled={!editable}
+                                                            onChange={(e) => update(index, { notes: e.target.value })}
+                                                        />
+                                                    </TableCell>
+                                                    <TableCell className="text-center font-semibold">{rank ?? '–'}</TableCell>
+                                                </TableRow>
+                                            );
+                                        })}
+                                    </TableBody>
+                                </Table>
+                            </div>
+                        )}
+                        {invalid.length > 0 && (
+                            <p className="px-4 pb-4 text-sm text-destructive sm:px-6">{t('Some times are not valid. Use h:mm:ss.000, m:ss.000 or seconds.')}</p>
+                        )}
+                    </CardContent>
+                </Card>
+
+                {rankedCount > 0 && (
+                    <Card className="border-border shadow-sm">
+                        <CardHeader className="p-4 pb-2 sm:p-6 sm:pb-2">
+                            <CardTitle className="text-base">{t('Standings')}</CardTitle>
+                        </CardHeader>
+                        <CardContent className="p-4 pt-0 sm:p-6 sm:pt-0">
+                            <ol className="divide-y divide-border">
+                                {sorted.map((row) => {
+                                    const rank = ranks.get(row);
+
+                                    return (
+                                        <li key={row.participant_id} className="flex items-center gap-3 py-2 text-sm">
+                                            <span className="w-8 text-center font-bold">{rank ?? '–'}</span>
+                                            <span className="min-w-0 flex-1 truncate">{row.name}</span>
+                                            <span className="tabular-nums text-muted-foreground">
+                                                {row.status === 'ok' ? formatTime(row.value) || '–' : row.status.toUpperCase()}
+                                            </span>
+                                        </li>
+                                    );
+                                })}
+                            </ol>
+                        </CardContent>
+                    </Card>
+                )}
+            </div>
+
+            <Dialog open={unapproveOpen} onOpenChange={setUnapproveOpen}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>{t('Withdraw approval')}</DialogTitle>
+                        <DialogDescription>{t('The results stop being official and leave the medal table until approved again.')}</DialogDescription>
+                    </DialogHeader>
+                    <div className="grid gap-2">
+                        <Label htmlFor="unapprove-reason">{t('Reason')}</Label>
+                        <Input id="unapprove-reason" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} />
+                    </div>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setUnapproveOpen(false)}>{t('Cancel')}</Button>
+                        <Button onClick={unapprove} disabled={reason.trim().length < 3}>{t('Withdraw approval')}</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+        </AuthenticatedLayout>
+    );
+}

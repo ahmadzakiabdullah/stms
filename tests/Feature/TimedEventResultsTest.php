@@ -1,0 +1,319 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Event;
+use App\Models\EventParticipant;
+use App\Models\EventPerformance;
+use App\Models\Fixture;
+use App\Models\Organization;
+use App\Models\Participant;
+use App\Models\Pool;
+use App\Models\Result;
+use App\Models\Session;
+use App\Models\Sport;
+use App\Models\Tournament;
+use App\Services\EventPodiumService;
+use App\Services\RankingService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\TestCase;
+use Tests\Traits\CreatesTenantUsers;
+
+/**
+ * Timed events (e.g. cycling) are ranked by recorded times, and their
+ * approved results award medals like a final does.
+ */
+class TimedEventResultsTest extends TestCase
+{
+    use CreatesTenantUsers, RefreshDatabase;
+
+    private Organization $org;
+
+    private Session $session;
+
+    private Tournament $tournament;
+
+    private Sport $sport;
+
+    private Event $event;
+
+    /** @var array<string, Participant> */
+    private array $faculties = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Http::fake(['api.open-meteo.com/*' => Http::response(['current' => ['temperature_2m' => 30.2]])]);
+
+        $this->org = Organization::factory()->create(['is_active' => true]);
+        $this->session = Session::factory()->create(['organization_id' => $this->org->id, 'is_active' => true]);
+        config(['app.public_org_slug' => $this->org->slug, 'app.public_session_slug' => $this->session->slug]);
+        $this->tournament = Tournament::factory()->forSession($this->session)->create();
+        $this->sport = Sport::factory()->create(['organization_id' => $this->org->id, 'name' => 'Berbasikal', 'slug' => 'berbasikal']);
+        $this->event = Event::factory()->forTournament($this->tournament)->create([
+            'sport_id' => $this->sport->id,
+            'name' => 'Berbasikal Lelaki',
+            'format' => Event::FORMAT_TIMED,
+        ]);
+
+        foreach (['FTKE', 'FTKEK', 'FTKM', 'FTMK', 'OUT'] as $code) {
+            $this->faculties[$code] = Participant::factory()->create([
+                'organization_id' => $this->org->id,
+                'session_id' => $this->session->id,
+                'name' => $code,
+                'is_active' => true,
+            ]);
+            EventParticipant::query()->create([
+                'organization_id' => $this->org->id,
+                'event_id' => $this->event->id,
+                'participant_id' => $this->faculties[$code]->id,
+                'registration_date' => now(),
+                'status' => $code === 'OUT' ? 'withdrawn' : 'confirmed',
+            ]);
+        }
+    }
+
+    private function rows(array $times): array
+    {
+        return collect($times)->map(fn ($value, $code) => [
+            'participant_id' => $this->faculties[$code]->id,
+            'value' => is_int($value) ? $value : null,
+            'status' => is_int($value) ? 'ok' : ($value ?? 'ok'),
+            'notes' => null,
+        ])->values()->all();
+    }
+
+    private function recordTimes(): void
+    {
+        $this->actingAs($this->createOrgAdmin($this->org))
+            ->put(route('events.performances.update', $this->event), ['rows' => $this->rows([
+                'FTKE' => 3_725_400,   // 1:02:05.4
+                'FTKEK' => 3_600_000,  // 1:00:00
+                'FTKM' => 'dnf',
+                'FTMK' => 3_650_250,
+            ])])
+            ->assertRedirect(route('events.performances', $this->event))
+            ->assertSessionHasNoErrors();
+    }
+
+    public function test_admin_records_times_and_sees_the_live_ranking(): void
+    {
+        $this->recordTimes();
+
+        $this->actingAs($this->createOrgAdmin($this->org))
+            ->get(route('events.performances', $this->event))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Performances/Index')
+                ->has('rows', 4) // withdrawn faculty is not listed
+                ->where('rows.0.participant.name', 'FTKEK')->where('rows.0.rank', 1)
+                ->where('rows.1.participant.name', 'FTMK')->where('rows.1.rank', 2)
+                ->where('rows.2.participant.name', 'FTKE')->where('rows.2.value', 3_725_400)
+                ->where('rows.3.participant.name', 'FTKM')->where('rows.3.status', 'dnf')->where('rows.3.rank', null)
+                ->where('canApprove', true));
+
+        // A DNF never keeps a stray time.
+        $this->assertNull(EventPerformance::query()->where('participant_id', $this->faculties['FTKM']->id)->value('value'));
+    }
+
+    public function test_times_cannot_be_recorded_for_a_participant_not_confirmed_in_the_event(): void
+    {
+        $this->actingAs($this->createOrgAdmin($this->org))
+            ->put(route('events.performances.update', $this->event), ['rows' => $this->rows(['OUT' => 1000])])
+            ->assertSessionHasErrors('rows.0.participant_id');
+
+        $this->assertSame(0, EventPerformance::query()->count());
+    }
+
+    public function test_clearing_a_time_removes_the_entry(): void
+    {
+        $this->recordTimes();
+
+        $this->actingAs($this->createOrgAdmin($this->org))
+            ->put(route('events.performances.update', $this->event), ['rows' => [[
+                'participant_id' => $this->faculties['FTKE']->id, 'value' => null, 'status' => 'ok', 'notes' => '',
+            ]]])
+            ->assertSessionHasNoErrors();
+
+        $this->assertFalse(EventPerformance::query()->where('participant_id', $this->faculties['FTKE']->id)->exists());
+        $this->assertSame(3, EventPerformance::query()->count());
+    }
+
+    public function test_staff_without_result_rights_cannot_record_or_approve(): void
+    {
+        $staff = $this->createStaffUser($this->org);
+
+        $this->actingAs($staff)
+            ->put(route('events.performances.update', $this->event), ['rows' => $this->rows(['FTKE' => 1000])])
+            ->assertForbidden();
+
+        $this->actingAs($staff)->post(route('events.performances.approve', $this->event))->assertForbidden();
+    }
+
+    public function test_admin_sport_records_times_for_their_sport_but_cannot_approve(): void
+    {
+        $adminSport = $this->createAdminSport($this->org);
+        $adminSport->sports()->attach($this->sport->id, ['organization_id' => $this->org->id]);
+
+        $this->actingAs($adminSport)
+            ->put(route('events.performances.update', $this->event), ['rows' => $this->rows(['FTKE' => 1000])])
+            ->assertSessionHasNoErrors();
+
+        $this->actingAs($adminSport)->post(route('events.performances.approve', $this->event))->assertForbidden();
+    }
+
+    public function test_other_organizations_cannot_see_the_event(): void
+    {
+        $other = Organization::factory()->create();
+
+        $this->actingAs($this->createOrgAdmin($other))
+            ->put(route('events.performances.update', $this->event), ['rows' => $this->rows(['FTKE' => 1000])])
+            ->assertNotFound();
+
+        $this->assertSame(0, EventPerformance::query()->count());
+    }
+
+    public function test_approved_times_award_medals_and_appear_publicly(): void
+    {
+        $this->recordTimes();
+
+        // Not official yet: no medals, no public times.
+        $this->assertSame(['gold' => [], 'silver' => [], 'bronze' => []], app(EventPodiumService::class)->medals($this->event->fresh()));
+        $this->get(route('public.sports.show', 'berbasikal'))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('events.0.performance.official', false)->where('events.0.performance.rows', []));
+
+        $this->actingAs($this->createOrgAdmin($this->org))
+            ->post(route('events.performances.approve', $this->event))
+            ->assertSessionHas('success');
+
+        $this->assertNotNull($this->event->fresh()->performances_approved_at);
+
+        $medals = app(EventPodiumService::class)->medals($this->event->fresh());
+        $this->assertSame([$this->faculties['FTKEK']->id], $medals['gold']);
+        $this->assertSame([$this->faculties['FTMK']->id], $medals['silver']);
+        $this->assertSame([$this->faculties['FTKE']->id], $medals['bronze']);
+
+        // The tally includes faculties that have no match results at all.
+        $tally = app(RankingService::class)->calculateMedalTallyForSession($this->session)->keyBy('participant_id');
+        $this->assertSame(1, $tally[$this->faculties['FTKEK']->id]['gold']);
+        $this->assertSame(1, $tally[$this->faculties['FTMK']->id]['silver']);
+        $this->assertSame(1, $tally[$this->faculties['FTKE']->id]['bronze']);
+
+        auth()->logout();
+        $this->get(route('public.sports.show', 'berbasikal'))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('events.0.format', 'timed')
+                ->where('events.0.performance.official', true)
+                ->has('events.0.performance.rows', 4)
+                ->where('events.0.performance.rows.0.team.name', 'FTKEK')
+                ->where('events.0.performance.rows.0.gap', 0)
+                ->where('events.0.performance.rows.1.gap', 50_250)
+                ->where('events.0.performance.rows.3.status', 'dnf'));
+
+        $this->get(route('public.medals'))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('events.0.gold.name', 'FTKEK')
+                ->where('events.0.silver.name', 'FTMK')
+                ->where('events.0.bronze.name', 'FTKE'));
+    }
+
+    public function test_official_times_are_frozen_until_the_approval_is_withdrawn_with_a_reason(): void
+    {
+        $this->recordTimes();
+        $admin = $this->createOrgAdmin($this->org);
+        $this->actingAs($admin)->post(route('events.performances.approve', $this->event));
+
+        $this->actingAs($admin)
+            ->put(route('events.performances.update', $this->event), ['rows' => $this->rows(['FTKE' => 1])])
+            ->assertSessionHasErrors('rows');
+        $this->assertSame(3_725_400, EventPerformance::query()->where('participant_id', $this->faculties['FTKE']->id)->value('value'));
+
+        $this->actingAs($admin)->post(route('events.performances.unapprove', $this->event), ['reason' => ''])
+            ->assertSessionHasErrors('reason');
+
+        $this->actingAs($admin)->post(route('events.performances.unapprove', $this->event), ['reason' => 'Masa FTKE salah catat'])
+            ->assertSessionHas('success');
+
+        $this->assertNull($this->event->fresh()->performances_approved_at);
+        $this->assertSame([], app(EventPodiumService::class)->medals($this->event->fresh())['gold']);
+
+        $this->actingAs($admin)
+            ->put(route('events.performances.update', $this->event), ['rows' => $this->rows(['FTKE' => 1])])
+            ->assertSessionHasNoErrors();
+    }
+
+    public function test_approval_needs_at_least_one_finishing_time(): void
+    {
+        $this->actingAs($this->createOrgAdmin($this->org))
+            ->post(route('events.performances.approve', $this->event))
+            ->assertSessionHasErrors('rows');
+
+        $this->assertNull($this->event->fresh()->performances_approved_at);
+    }
+
+    public function test_timed_events_have_no_draw(): void
+    {
+        $admin = $this->createOrgAdmin($this->org);
+
+        $this->actingAs($admin)->get(route('events.draw-result', $this->event))
+            ->assertRedirect(route('events.performances', $this->event));
+
+        $this->actingAs($admin)->post(route('events.draw', $this->event), ['format' => 'group_knockout'])
+            ->assertRedirect(route('events.performances', $this->event));
+
+        $this->assertSame('timed', $this->event->fresh()->format);
+        $this->assertSame(0, Pool::query()->where('event_id', $this->event->id)->count());
+    }
+
+    public function test_non_timed_events_have_no_times_page(): void
+    {
+        $this->event->update(['format' => 'group_knockout']);
+
+        $this->actingAs($this->createOrgAdmin($this->org))
+            ->get(route('events.performances', $this->event))
+            ->assertRedirect(route('events.draw-result', $this->event));
+    }
+
+    public function test_a_completed_league_awards_medals_from_its_official_table(): void
+    {
+        $league = Event::factory()->forTournament($this->tournament)->create(['format' => 'league']);
+        $pool = Pool::query()->create(['organization_id' => $this->org->id, 'event_id' => $league->id, 'name' => 'Group A', 'sort_order' => 0]);
+        [$a, $b, $c] = [$this->faculties['FTKE'], $this->faculties['FTKEK'], $this->faculties['FTKM']];
+        foreach ([$a, $b, $c] as $team) {
+            EventParticipant::query()->create([
+                'organization_id' => $this->org->id, 'event_id' => $league->id, 'participant_id' => $team->id,
+                'pool_id' => $pool->id, 'registration_date' => now(), 'status' => 'confirmed',
+            ]);
+        }
+
+        $fixture = fn (Participant $home, Participant $away) => Fixture::factory()->create([
+            'organization_id' => $this->org->id, 'event_id' => $league->id, 'pool_id' => $pool->id, 'stage' => 'group',
+            'home_participant_id' => $home->id, 'away_participant_id' => $away->id, 'status' => 'scheduled',
+        ]);
+        $play = function (Fixture $fixture, int $homeScore, int $awayScore, string $status = Result::STATUS_APPROVED): void {
+            $fixture->update(['status' => 'completed']);
+            Result::factory()->forOrganization($this->org)->create([
+                'match_id' => $fixture->id, 'score_home' => $homeScore, 'score_away' => $awayScore,
+                'winner_participant_id' => $homeScore > $awayScore ? $fixture->home_participant_id : $fixture->away_participant_id,
+                'status' => $status,
+            ]);
+        };
+        [$ab, $bc, $ac] = [$fixture($a, $b), $fixture($b, $c), $fixture($a, $c)];
+
+        $play($ab, 2, 0);
+        $play($bc, 3, 1);
+        $podium = app(EventPodiumService::class);
+        $this->assertSame([], $podium->medals($league)['gold'], 'An unfinished league awards nothing.');
+
+        $play($ac, 1, 0, Result::STATUS_SUBMITTED);
+        $this->assertSame([], $podium->medals($league)['gold'], 'Results awaiting approval do not count.');
+
+        Result::query()->where('status', Result::STATUS_SUBMITTED)->update(['status' => Result::STATUS_APPROVED]);
+        $this->assertSame(
+            ['gold' => [$a->id], 'silver' => [$b->id], 'bronze' => [$c->id]],
+            $podium->medals($league),
+        );
+    }
+}

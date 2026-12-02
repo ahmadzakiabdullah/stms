@@ -6,14 +6,17 @@ import PublicPageHero from '@/components/PublicPageHero';
 import PublicLayout from '@/Layouts/PublicLayout';
 import { useI18n } from '@/lib/i18n';
 import { matchNumberLabelFromParts } from '@/lib/matchNumber';
-import { CalendarDays, Clock3, FileText, GitBranch, Info, LayoutGrid, ListOrdered, MapPin, Trophy } from 'lucide-react';
+import { formatGap, formatTime } from '@/lib/performance';
+import { CalendarDays, Clock3, FileText, GitBranch, Info, LayoutGrid, ListOrdered, MapPin, Timer, Trophy } from 'lucide-react';
 import { type ComponentType, type ReactNode, useEffect, useMemo, useState } from 'react';
 
 type Team = { id: string; name: string; name_ms: string | null; logo_url: string | null; inverse_logo_url: string | null };
 type StandingRow = { rank: number; team: Team; played: number; won: number; drawn: number; lost: number; goals_for: number; goals_against: number; goal_difference: number; points: number };
 type Group = { id: string; name: string; teams: { slot: string; team: Team }[]; standings: StandingRow[]; fixtures: PublicFixtureCardMatch[] };
 type Quota = { mode: string | null; total: number | null; male: number | null; female: number | null; officials: number | null; min_male: number | null; min_female: number | null };
-type SportEvent = { id: string; name: string; category: string | null; format: string | null; start_date: string | null; end_date: string | null; venues: string[]; quota: Quota; groups: Group[]; knockout: PublicFixtureCardMatch[] };
+type PerformanceRow = { rank: number | null; team: Team; value: number | null; gap: number | null; status: 'ok' | 'dnf' | 'dns' | 'dq' };
+type Performance = { official: boolean; order: 'asc' | 'desc'; rows: PerformanceRow[] };
+type SportEvent = { id: string; name: string; category: string | null; format: string | null; start_date: string | null; end_date: string | null; venues: string[]; quota: Quota; groups: Group[]; knockout: PublicFixtureCardMatch[]; performance?: Performance | null };
 type SportDocument = { title: string; url: string; file_name: string; mime_type: string; file_size: number };
 type Props = {
     app_name: string;
@@ -24,7 +27,7 @@ type Props = {
     updated_at?: string;
 };
 type Translate = (key: string) => string;
-type View = 'groups' | 'fixtures' | 'knockout' | 'info';
+type View = 'groups' | 'fixtures' | 'knockout' | 'results' | 'info';
 
 const eventLabel = (event: SportEvent) => event.category && !event.name.includes(event.category) ? `${event.name} · ${event.category}` : event.name;
 const eventFixtures = (event: SportEvent) => [...event.groups.flatMap(group => group.fixtures), ...event.knockout];
@@ -132,9 +135,14 @@ function EventSection({ event, documents, teamName, t, locale, updatedLabel }: {
     const progress = fixtures.length ? Math.round((completed / fixtures.length) * 100) : 0;
     const groupFixtureCount = event.groups.reduce((n, group) => n + group.fixtures.length, 0);
     // Before the draw there is nothing to show in the group tabs, so open the event info instead.
-    const [view, setView] = useState<View>(() => (event.groups.length > 0 || event.knockout.length > 0 ? 'groups' : 'info'));
+    // Timed events (e.g. cycling) have ranked times instead of groups and matches.
+    const timed = event.format === 'timed';
+    const [view, setView] = useState<View>(() => (timed ? 'results' : event.groups.length > 0 || event.knockout.length > 0 ? 'groups' : 'info'));
 
-    const views: { id: View; label: string; icon: ComponentType<{ className?: string }>; count?: number }[] = [
+    const views: { id: View; label: string; icon: ComponentType<{ className?: string }>; count?: number }[] = timed ? [
+        { id: 'results', label: t('Results'), icon: Timer },
+        { id: 'info', label: t('Event info'), icon: Info, count: documents.length > 0 ? documents.length : undefined },
+    ] : [
         { id: 'groups', label: t('Groups & standings'), icon: LayoutGrid, count: event.groups.length },
         { id: 'fixtures', label: t('Group matches'), icon: ListOrdered, count: groupFixtureCount },
         ...(event.knockout.length > 0 ? [{ id: 'knockout' as View, label: t('Knockout stage'), icon: GitBranch, count: event.knockout.length }] : []),
@@ -197,6 +205,7 @@ function EventSection({ event, documents, teamName, t, locale, updatedLabel }: {
                 {view === 'groups' && <GroupsView event={event} teamName={teamName} t={t} />}
                 {view === 'fixtures' && <FixturesView event={event} t={t} />}
                 {view === 'knockout' && <KnockoutView matches={event.knockout} t={t} />}
+                {view === 'results' && <TimedResultsView performance={event.performance ?? null} teamName={teamName} t={t} />}
                 {view === 'info' && <InfoView event={event} documents={documents} t={t} locale={locale} />}
             </div>
         </section>
@@ -296,6 +305,48 @@ function GroupsView({ event, teamName, t }: { event: SportEvent; teamName: (team
                 {' '}<abbr title={t('Played')} className="no-underline">P</abbr> · <abbr title={t('Wins')} className="no-underline">{t('W')}</abbr> · <abbr title={t('Draws')} className="no-underline">{t('D')}</abbr> · <abbr title={t('Losses')} className="no-underline">{t('L')}</abbr> · <abbr title={t('Goal difference')} className="no-underline">+/-</abbr> · <abbr title={t('Points')} className="no-underline">{t('Pts')}</abbr>
             </p>
         </>
+    );
+}
+
+function TimedResultsView({ performance, teamName, t }: { performance: Performance | null; teamName: (team: Team) => string; t: Translate }) {
+    if (!performance?.official || performance.rows.length === 0) {
+        return <PublicEmptyState text={t('Results will appear here once they are official.')} />;
+    }
+
+    const statusLabel: Record<PerformanceRow['status'], string> = { ok: '', dnf: 'DNF', dns: 'DNS', dq: 'DQ' };
+
+    return (
+        <article className="overflow-hidden rounded-2xl border border-[var(--public-dark-border)] bg-white shadow-[0_18px_50px_-40px_rgba(7,27,51,.7)]">
+            <header className="flex items-center justify-between gap-3 bg-[var(--public-dark)] px-5 py-3.5 text-white">
+                <h3 className="text-lg font-black tracking-[-.02em]">{t('Official results')}</h3>
+                <span className="text-xs font-bold text-white/70">{performance.order === 'asc' ? t('Fastest time ranks first') : t('Highest value ranks first')}</span>
+            </header>
+            <table className="w-full text-sm">
+                <thead className="bg-[var(--public-background)]">
+                    <tr className="text-xs font-black uppercase tracking-wider text-[var(--public-dark-faint)]">
+                        <th scope="col" className="w-12 py-2.5 pl-4 text-left sm:pl-5">#</th>
+                        <th scope="col" className="py-2.5 pr-2 text-left">{t('Faculty')}</th>
+                        <th scope="col" className="py-2.5 px-2 text-right">{t('Time')}</th>
+                        <th scope="col" className="hidden py-2.5 pl-2 pr-4 text-right sm:table-cell sm:pr-5">{t('Gap')}</th>
+                    </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--public-dark-border)]">
+                    {performance.rows.map(row => (
+                        <tr key={row.team.id} className={row.rank === 1 ? 'bg-[var(--public-primary-soft)]/50' : ''}>
+                            <td className="py-3 pl-4 font-black tabular-nums text-[var(--public-text)] sm:pl-5">{row.rank ?? '–'}</td>
+                            <td className="py-3 pr-2">
+                                <span className="flex min-w-0 items-center gap-2.5">
+                                    <ParticipantLogo participant={{ ...row.team, name: teamName(row.team) }} size="sm" alt="" />
+                                    <span className="line-clamp-2 font-bold leading-snug text-[var(--public-text)]">{teamName(row.team)}</span>
+                                </span>
+                            </td>
+                            <td className="px-2 py-3 text-right font-black tabular-nums text-[var(--public-text)]">{row.status === 'ok' ? formatTime(row.value) : statusLabel[row.status]}</td>
+                            <td className="hidden py-3 pl-2 pr-4 text-right tabular-nums text-[var(--public-dark-faint)] sm:table-cell sm:pr-5">{formatGap(row.gap)}</td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        </article>
     );
 }
 
