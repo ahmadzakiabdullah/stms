@@ -25,10 +25,11 @@ Jika nombor atau status bercanggah, sumber bertarikh paling baharu menang; dakwa
 - `deployment/operations-runbook.md` — incident triage, rollback, worker/scheduler recovery, restore-drill evidence dan release evidence pack.
 - `design-system/` — frontend/design usage semasa.
 - `security/` — controls dan production checklist.
-- `testing/` — current quality gates dan rekod drill.
+- `testing/` — current quality gates (`README.md`) dan rekod drill.
 - `testing/concurrency.md` — deterministic duplicate-request and race-regression coverage serta staging evidence requirements.
 - `audits/` — point-in-time reports.
-- `api/` — future REST API placeholders; bukan endpoint aktif.
+- `api/` — future REST API placeholder (README sahaja); bukan endpoint aktif.
+- `reference/` — spec reka bentuk luar (SUKMA 2026); bukan sistem semasa.
 
 ## Dokumen Sejarah
 

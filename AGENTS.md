@@ -21,7 +21,7 @@ Before performing any task, **always** read the following files in order:
 9. `docs/architecture/*`
 10. `docs/database/*`
 
-Documentation takes precedence over assumptions. Docs marked as historical/superseded (everything under `docs/archive/`, `TODOSUIUX.md`, `STMS_HARDENING_PLAN.md`, dated `docs/audits/*`) must not be used as evidence of current status.
+Documentation takes precedence over assumptions. Docs marked as historical/superseded (everything under `docs/archive/`, dated `docs/audits/*`) must not be used as evidence of current status.
 
 ## Core Rules for AI Agents
 

@@ -16,3 +16,5 @@ Untuk status semasa, rujuk:
 | `IMPLEMENTATION_STATUS.md` | Pendua `CURRENT_STATE.md`. |
 | `MASTER_PROMPT.md` | Prompt permulaan generik, bukan dokumentasi projek. |
 | `UIUX-REFACTOR.md` | Prompt refactor generik yang merujuk Blade/Vue/Livewire; tidak sepadan dengan stack React/Inertia. |
+| `STMS_HARDENING_PLAN.md` | Diarkibkan 2 Disember 2026 — snapshot 17 Ogos 2026; digantikan oleh `CURRENT_STATE.md` dan `TODOS.md`. |
+| `TODOSUIUX.md` | Diarkibkan 2 Disember 2026 — baseline UI/UX 17 Ogos 2026; digantikan oleh `CURRENT_STATE.md` dan `TODOS.md`. |
