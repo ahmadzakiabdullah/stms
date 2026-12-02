@@ -182,7 +182,12 @@ class TimedEventResultsTest extends TestCase
         // Not official yet: no medals, no public times.
         $this->assertSame(['gold' => [], 'silver' => [], 'bronze' => []], app(EventPodiumService::class)->medals($this->event->fresh()));
         $this->get(route('public.sports.show', 'berbasikal'))->assertOk()
-            ->assertInertia(fn (Assert $page) => $page->where('events.0.performance.official', false)->where('events.0.performance.rows', []));
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('events.0.performance.official', false)
+                // Every confirmed faculty is listed, but no unapproved time or rank leaks out.
+                ->has('events.0.performance.rows', 4)
+                ->where('events.0.performance.rows', fn ($rows) => collect($rows)->every(fn ($row) => $row['value'] === null && $row['rank'] === null && $row['status'] === 'ok'))
+                ->where('events.0.performance.rows.0.team.name', 'FTKE'));
 
         $this->actingAs($this->createOrgAdmin($this->org))
             ->post(route('events.performances.approve', $this->event))

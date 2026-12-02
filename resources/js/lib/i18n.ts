@@ -973,6 +973,7 @@ const en: Translations = {
     'Results will appear here once they are official.': 'Results will appear here once they are official.',
     'Official results': 'Official results',
     'Gap': 'Gap',
+    'No results yet. Times and rankings will appear once they are official.': 'No results yet. Times and rankings will appear once they are official.',
     'Reason': 'Reason',
 };
 
@@ -2776,6 +2777,7 @@ Object.assign(ms, {
     'Results will appear here once they are official.': 'Keputusan akan dipaparkan di sini apabila sudah rasmi.',
     'Official results': 'Keputusan rasmi',
     'Gap': 'Beza',
+    'No results yet. Times and rankings will appear once they are official.': 'Belum ada keputusan. Masa dan kedudukan akan dipaparkan apabila sudah rasmi.',
 });
 
 const dictionaries: Record<string, Translations> = { en, ms };

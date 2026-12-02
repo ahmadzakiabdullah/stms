@@ -309,7 +309,7 @@ function GroupsView({ event, teamName, t }: { event: SportEvent; teamName: (team
 }
 
 function TimedResultsView({ performance, teamName, t }: { performance: Performance | null; teamName: (team: Team) => string; t: Translate }) {
-    if (!performance?.official || performance.rows.length === 0) {
+    if (!performance || performance.rows.length === 0) {
         return <PublicEmptyState text={t('Results will appear here once they are official.')} />;
     }
 
@@ -318,9 +318,14 @@ function TimedResultsView({ performance, teamName, t }: { performance: Performan
     return (
         <article className="overflow-hidden rounded-2xl border border-[var(--public-dark-border)] bg-white shadow-[0_18px_50px_-40px_rgba(7,27,51,.7)]">
             <header className="flex items-center justify-between gap-3 bg-[var(--public-dark)] px-5 py-3.5 text-white">
-                <h3 className="text-lg font-black tracking-[-.02em]">{t('Official results')}</h3>
+                <h3 className="text-lg font-black tracking-[-.02em]">{performance.official ? t('Official results') : t('Results')}</h3>
                 <span className="text-xs font-bold text-white/70">{performance.order === 'asc' ? t('Fastest time ranks first') : t('Highest value ranks first')}</span>
             </header>
+            {!performance.official && (
+                <p className="border-b border-[var(--public-dark-border)] bg-[var(--public-background)] px-4 py-2.5 text-xs font-bold text-[var(--public-dark-faint)] sm:px-5">
+                    {t('No results yet. Times and rankings will appear once they are official.')}
+                </p>
+            )}
             <table className="w-full text-sm">
                 <thead className="bg-[var(--public-background)]">
                     <tr className="text-xs font-black uppercase tracking-wider text-[var(--public-dark-faint)]">
@@ -340,7 +345,7 @@ function TimedResultsView({ performance, teamName, t }: { performance: Performan
                                     <span className="line-clamp-2 font-bold leading-snug text-[var(--public-text)]">{teamName(row.team)}</span>
                                 </span>
                             </td>
-                            <td className="px-2 py-3 text-right font-black tabular-nums text-[var(--public-text)]">{row.status === 'ok' ? formatTime(row.value) : statusLabel[row.status]}</td>
+                            <td className="px-2 py-3 text-right font-black tabular-nums text-[var(--public-text)]">{row.status === 'ok' ? formatTime(row.value) || '–' : statusLabel[row.status]}</td>
                             <td className="hidden py-3 pl-2 pr-4 text-right tabular-nums text-[var(--public-dark-faint)] sm:table-cell sm:pr-5">{formatGap(row.gap)}</td>
                         </tr>
                     ))}
