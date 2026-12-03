@@ -41,6 +41,9 @@ class DoubleEliminationService
         self::STAGE_LOWER_FINAL,
     ];
 
+    /** The playoff takes the top four of the league table. */
+    public const QUALIFIERS = 4;
+
     /**
      * slot => [stage, index within stage, home source, away source].
      * A source is ['rank', n], ['winner', slot] or ['loser', slot].
@@ -80,7 +83,7 @@ class DoubleEliminationService
         }
 
         $standings = $this->leagueTableService->standings($pool)->pluck('participant_id')->values();
-        if ($standings->count() < 4) {
+        if ($standings->count() < self::QUALIFIERS) {
             throw new \InvalidArgumentException('The group needs at least 4 participants for the playoff.');
         }
 

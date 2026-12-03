@@ -17,6 +17,7 @@ use App\Models\SportCategory;
 use App\Models\SportDocument;
 use App\Models\SquadMember;
 use App\Models\Tournament;
+use App\Services\DoubleEliminationService;
 use App\Services\PublicPortalService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -832,12 +833,44 @@ class PublicPortalTest extends TestCase
             ->has('events.0.groups.0.fixtures', 2)
             ->where('events.0.groups.0.fixtures.0.score_home', 2)
             ->where('events.0.groups.0.fixtures.1.score_home', null)
+            // A single-group league with no playoff ends at the table.
+            ->where('events.0.qualifiers', null)
             ->has('events.0.knockout', 0));
 
         // The unverified FTKM v FTKIP result must not count.
         $standings = collect($response->viewData('page')['props']['events'][0]['groups'][0]['standings']);
         $this->assertSame(0, $standings->firstWhere('team.name', 'FTKM')['played']);
         $this->assertSame(0, $standings->firstWhere('team.name', 'FTKIP')['played']);
+    }
+
+    public function test_public_sport_page_reports_how_many_teams_per_group_qualify(): void
+    {
+        $organization = Organization::factory()->create(['is_active' => true]);
+        $session = Session::factory()->create(['organization_id' => $organization->id, 'is_active' => true]);
+        config(['app.public_org_slug' => $organization->slug, 'app.public_session_slug' => $session->slug]);
+        $tournament = Tournament::factory()->forSession($session)->create();
+        $sport = Sport::factory()->create(['organization_id' => $organization->id, 'name' => 'Bola Sepak', 'slug' => 'bola-sepak']);
+        $men = SportCategory::factory()->forSport($sport)->create(['name' => 'Lelaki']);
+        $women = SportCategory::factory()->forSport($sport)->create(['name' => 'Wanita']);
+
+        // Two groups feeding a cross-group bracket: the event's own setting.
+        $bracket = Event::factory()->forTournament($tournament)->create(['sport_id' => $sport->id, 'sport_category_id' => $men->id, 'name' => 'A Bola Sepak Lelaki', 'qualifiers_per_pool' => 3]);
+        foreach (['Group A' => 1, 'Group B' => 2] as $name => $order) {
+            Pool::factory()->create(['organization_id' => $organization->id, 'event_id' => $bracket->id, 'name' => $name, 'sort_order' => $order]);
+        }
+
+        // One group followed by a double-elimination playoff: always the top four.
+        $playoff = Event::factory()->forTournament($tournament)->create(['sport_id' => $sport->id, 'sport_category_id' => $women->id, 'name' => 'B Bola Sepak Wanita', 'qualifiers_per_pool' => 2]);
+        Pool::factory()->create(['organization_id' => $organization->id, 'event_id' => $playoff->id, 'name' => 'Group A', 'sort_order' => 1]);
+        Fixture::factory()->create(['organization_id' => $organization->id, 'event_id' => $playoff->id, 'pool_id' => null, 'stage' => DoubleEliminationService::STAGE_UPPER_R1, 'match_number' => 1, 'status' => 'scheduled']);
+
+        $this->get(route('public.sports.show', 'bola-sepak'))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('Public/Sport')
+            ->has('events', 2)
+            ->where('events.0.name', 'A Bola Sepak Lelaki')
+            ->where('events.0.qualifiers', 3)
+            ->where('events.1.name', 'B Bola Sepak Wanita')
+            ->where('events.1.qualifiers', DoubleEliminationService::QUALIFIERS));
     }
 
     public function test_public_sport_page_returns_404_for_unknown_or_unscheduled_sport(): void

@@ -123,6 +123,7 @@ class PublicPortalService
                         Cache::forget('public-sport:v3:'.$sessionId.':'.$slug);
                         Cache::forget('public-sport:v4:'.$sessionId.':'.$slug);
                         Cache::forget('public-sport:v5:'.$sessionId.':'.$slug);
+                        Cache::forget('public-sport:v6:'.$sessionId.':'.$slug);
                     });
             }
 
@@ -1020,7 +1021,7 @@ class PublicPortalService
         }
 
         return Cache::flexible(
-            'public-sport:v5:'.$session->id.':'.$sportSlug,
+            'public-sport:v6:'.$session->id.':'.$sportSlug,
             [60, 300],
             fn (): ?array => $this->buildSportPage($session, $sportSlug),
         );
@@ -1190,6 +1191,7 @@ class PublicPortalService
                     'min_female' => $event->sportCategory?->min_female_athletes,
                 ],
                 'groups' => $groups,
+                'qualifiers' => $this->publicQualifiers($event),
                 'knockout' => $fixtures->filter(fn (array $match) => $match['pool_id'] === null || ($match['stage'] ?? 'group') !== 'group')->values()->all(),
                 'performance' => $event->isTimed() ? $this->publicPerformance($event, $team) : null,
             ];
@@ -1231,6 +1233,25 @@ class PublicPortalService
         }
 
         return [...$data, 'pool_id' => $fixture->pool_id];
+    }
+
+    /**
+     * How many teams per group go on to the knockout stage, so the public
+     * table can mark them: four for a single-group league with a
+     * double-elimination playoff, the event's setting for a cross-group
+     * bracket, and none for a league that ends at the table.
+     */
+    private function publicQualifiers(Event $event): ?int
+    {
+        if ($event->isTimed()) {
+            return null;
+        }
+
+        if (app(DoubleEliminationService::class)->exists($event)) {
+            return DoubleEliminationService::QUALIFIERS;
+        }
+
+        return $event->pools->count() > 1 ? $event->qualifiers_per_pool : null;
     }
 
     /** "Group A" + 2 → "A2"; other group names fall back to "#2". */
