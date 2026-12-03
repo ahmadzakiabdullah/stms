@@ -43,6 +43,18 @@ class Participant extends Model
         ];
     }
 
+    /**
+     * Short public label such as "FTKIP", taken from a slug that is a plain
+     * code (2-8 letters or digits). Longer or hyphenated slugs, as used for
+     * individual athletes, give null so the full name is shown instead.
+     */
+    public function publicShortName(): ?string
+    {
+        $slug = $this->attributes['slug'] ?? null;
+
+        return is_string($slug) && preg_match('/^[a-z0-9]{2,8}$/i', $slug) ? strtoupper($slug) : null;
+    }
+
     public function organization(): BelongsTo
     {
         return $this->belongsTo(Organization::class);

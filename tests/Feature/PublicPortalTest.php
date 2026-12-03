@@ -799,7 +799,7 @@ class PublicPortalTest extends TestCase
         $pool = Pool::factory()->create(['organization_id' => $organization->id, 'event_id' => $event->id, 'name' => 'Group A', 'sort_order' => 1]);
 
         $faculties = collect(['FTKE' => 1, 'FTKM' => 2, 'FTKIP' => 3, 'FAIX' => 4])->map(function (int $seed, string $name) use ($organization, $session, $event, $pool) {
-            $participant = Participant::factory()->create(['organization_id' => $organization->id, 'session_id' => $session->id, 'name' => $name, 'is_active' => true]);
+            $participant = Participant::factory()->create(['organization_id' => $organization->id, 'session_id' => $session->id, 'name' => $name, 'slug' => strtolower($name), 'is_active' => true]);
             EventParticipant::factory()->create(['organization_id' => $organization->id, 'event_id' => $event->id, 'pool_id' => $pool->id, 'participant_id' => $participant->id, 'status' => 'confirmed', 'seed_number' => $seed]);
 
             return $participant;
@@ -824,6 +824,8 @@ class PublicPortalTest extends TestCase
             ->has('events.0.groups.0.teams', 4)
             ->where('events.0.groups.0.teams.0.slot', 'A1')
             ->where('events.0.groups.0.teams.0.team.name', 'FTKE')
+            // A slug that is a plain code doubles as the short public label.
+            ->where('events.0.groups.0.teams.0.team.short_name', 'FTKE')
             ->where('events.0.groups.0.teams.3.slot', 'A4')
             ->where('events.0.groups.0.teams.3.team.name', 'FAIX')
             // Only the approved result counts: FAIX leads with 3 points.
@@ -832,6 +834,7 @@ class PublicPortalTest extends TestCase
             ->where('events.0.groups.0.standings.0.played', 1)
             ->has('events.0.groups.0.fixtures', 2)
             ->where('events.0.groups.0.fixtures.0.score_home', 2)
+            ->where('events.0.groups.0.fixtures.0.home.short_name', 'FAIX')
             ->where('events.0.groups.0.fixtures.1.score_home', null)
             // A single-group league with no playoff ends at the table.
             ->where('events.0.qualifiers', null)

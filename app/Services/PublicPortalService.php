@@ -39,7 +39,7 @@ class PublicPortalService
             return $this->emptyData();
         }
 
-        $cacheKey = 'public-portal:v20:'.$session->id.':'.($limit ?? 'all');
+        $cacheKey = 'public-portal:v21:'.$session->id.':'.($limit ?? 'all');
 
         return Cache::flexible($cacheKey, [120, 600], function () use ($session, $limit): array {
             return $this->buildData($session, $limit);
@@ -104,6 +104,7 @@ class PublicPortalService
                 Cache::forget('public-portal:v18:'.$sessionId.':'.$limit);
                 Cache::forget('public-portal:v19:'.$sessionId.':'.$limit);
                 Cache::forget('public-portal:v20:'.$sessionId.':'.$limit);
+                Cache::forget('public-portal:v21:'.$sessionId.':'.$limit);
             }
             Cache::forget('public-athletes:v1:'.$sessionId);
             Cache::forget('public-athletes:v2:'.$sessionId);
@@ -124,6 +125,7 @@ class PublicPortalService
                         Cache::forget('public-sport:v4:'.$sessionId.':'.$slug);
                         Cache::forget('public-sport:v5:'.$sessionId.':'.$slug);
                         Cache::forget('public-sport:v6:'.$sessionId.':'.$slug);
+                        Cache::forget('public-sport:v7:'.$sessionId.':'.$slug);
                     });
             }
 
@@ -1021,7 +1023,7 @@ class PublicPortalService
         }
 
         return Cache::flexible(
-            'public-sport:v6:'.$session->id.':'.$sportSlug,
+            'public-sport:v7:'.$session->id.':'.$sportSlug,
             [60, 300],
             fn (): ?array => $this->buildSportPage($session, $sportSlug),
         );
@@ -1060,7 +1062,7 @@ class PublicPortalService
             $participants = EventParticipant::query()
                 ->where('event_id', $event->id)
                 ->where('status', EventParticipant::STATUS_CONFIRMED)
-                ->with('participant:id,name,name_ms,logo_path,inverse_logo_path')
+                ->with('participant:id,name,name_ms,slug,logo_path,inverse_logo_path')
                 ->get()
                 ->pluck('participant')
                 ->filter()
@@ -1121,7 +1123,7 @@ class PublicPortalService
                     ->orderByRaw('CASE WHEN seed_number IS NULL THEN 1 ELSE 0 END')
                     ->orderBy('seed_number')
                     ->orderBy('created_at'),
-                'pools.eventParticipants.participant:id,name,name_ms,logo_path,inverse_logo_path',
+                'pools.eventParticipants.participant:id,name,name_ms,slug,logo_path,inverse_logo_path',
             ])
             ->get();
 
@@ -1132,7 +1134,7 @@ class PublicPortalService
         $fixturesByEvent = Fixture::query()
             ->where('organization_id', $organizationId)
             ->whereIn('event_id', $events->pluck('id'))
-            ->with(['event.sport', 'event.sportCategory', 'pool:id,name', 'homeParticipant:id,name,name_ms,team_name,logo_path,inverse_logo_path', 'awayParticipant:id,name,name_ms,team_name,logo_path,inverse_logo_path', 'result.scoringEvents.squadMember'])
+            ->with(['event.sport', 'event.sportCategory', 'pool:id,name', 'homeParticipant:id,name,name_ms,slug,team_name,logo_path,inverse_logo_path', 'awayParticipant:id,name,name_ms,slug,team_name,logo_path,inverse_logo_path', 'result.scoringEvents.squadMember'])
             ->orderBy('match_number')
             ->get()
             ->groupBy('event_id');
@@ -1141,6 +1143,7 @@ class PublicPortalService
             'id' => $participant->id,
             'name' => $participant->name,
             'name_ms' => $participant->name_ms,
+            'short_name' => $participant->publicShortName(),
             'logo_url' => $participant->logo_url,
             'inverse_logo_url' => $participant->inverse_logo_url,
         ] : null;
@@ -1284,7 +1287,7 @@ class PublicPortalService
 
         $fixtureQuery = fn () => Fixture::query()->where('organization_id', $organizationId)
             ->whereHas('event', fn ($query) => $query->whereIn('tournament_id', $tournamentIds))
-            ->with(['event.sport', 'event.sportCategory', 'pool:id,name', 'homeParticipant:id,name,name_ms,team_name,logo_path,inverse_logo_path', 'awayParticipant:id,name,name_ms,team_name,logo_path,inverse_logo_path', 'result.scoringEvents.squadMember']);
+            ->with(['event.sport', 'event.sportCategory', 'pool:id,name', 'homeParticipant:id,name,name_ms,slug,team_name,logo_path,inverse_logo_path', 'awayParticipant:id,name,name_ms,slug,team_name,logo_path,inverse_logo_path', 'result.scoringEvents.squadMember']);
 
         $upcomingFixtures = $fixtureQuery()->whereIn('status', ['scheduled', 'in_progress'])
             ->orderByRaw('scheduled_at IS NULL')
@@ -1424,6 +1427,7 @@ class PublicPortalService
             'id' => $value->id,
             'name' => $value->name,
             'name_ms' => $value->name_ms,
+            'short_name' => $value instanceof Participant ? $value->publicShortName() : null,
             'logo_url' => $value->logo_url,
             'inverse_logo_url' => $value->inverse_logo_url,
         ] : null;
