@@ -326,7 +326,7 @@ export default function SportCategoriesIndex({ categories: categoriesProp, sport
                                             />
 
                                         </div>
-                                        <div className="grid grid-cols-3 gap-3">
+                                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                                             {quotaMode !== 'gender_based' && (
                                             <div className="grid gap-2">
                                                 <Label htmlFor="max_athletes_total">{t('Max Total Athletes')}</Label>

@@ -137,7 +137,7 @@ export default function ParticipantsIndex({ participants: participantsProp, sess
                                         {t('Add Participant')}
                                     </Button>
                                 </DialogTrigger>
-                                <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+                                <DialogContent className="max-h-[90vh] sm:max-w-2xl overflow-y-auto">
                                     <ParticipantFormDialog
                                         key={editingParticipant?.id ?? 'create'}
                                         participant={editingParticipant}
@@ -262,7 +262,7 @@ export default function ParticipantsIndex({ participants: participantsProp, sess
             />
 
             <Dialog open={!!viewParticipant} onOpenChange={(isOpen) => !isOpen && setViewParticipant(null)}>
-                <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
+                <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto">
                     <DialogHeader>
                         <div className="flex items-center gap-3">
                             {viewParticipant && <ParticipantLogo participant={viewParticipant} size="lg" alt="" />}
@@ -291,7 +291,7 @@ export default function ParticipantsIndex({ participants: participantsProp, sess
 
                             <div>
                                 <h4 className="mb-2 font-semibold text-foreground">{t('Participant Information')}</h4>
-                                <div className="grid grid-cols-2 gap-3 rounded-md border bg-muted/30 p-3">
+                                <div className="grid grid-cols-1 gap-3 break-words rounded-md border bg-muted/30 p-3 sm:grid-cols-2">
                                     <div><span className="text-muted-foreground">{t('Name')}</span><p className="font-medium">{displayParticipantName(viewParticipant)}</p></div>
                                     <div><span className="text-muted-foreground">{t('Slug')}</span><p className="font-medium">{viewParticipant.slug}</p></div>
                                     <div><span className="text-muted-foreground">{t('Email')}</span><p className="font-medium">{viewParticipant.email || '—'}</p></div>
@@ -311,7 +311,7 @@ export default function ParticipantsIndex({ participants: participantsProp, sess
                                 {viewParticipant.users && viewParticipant.users.length > 0 ? (
                                     <div className="space-y-2">
                                         {viewParticipant.users.map(u => (
-                                            <div key={u.uuid} className="grid grid-cols-2 gap-3 rounded-md border bg-muted/30 p-3">
+                                            <div key={u.uuid} className="grid grid-cols-1 gap-3 break-words rounded-md border bg-muted/30 p-3 sm:grid-cols-2">
                                                 <div><span className="text-muted-foreground">{t('Name')}</span><p className="font-medium">{u.name}</p></div>
                                                 <div><span className="text-muted-foreground">{t('Email')}</span><p className="font-medium">{u.email}</p></div>
                                                 <div className="col-span-2">
@@ -343,7 +343,7 @@ export default function ParticipantsIndex({ participants: participantsProp, sess
             </Dialog>
 
             <Dialog open={importOpen} onOpenChange={(isOpen) => { if (!isOpen) setImportOpen(false); }}>
-                <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+                <DialogContent className="max-h-[90vh] sm:max-w-2xl overflow-y-auto">
                     <ImportParticipantsDialog
                         sessions={sessions}
                         initialPreview={importPreview}

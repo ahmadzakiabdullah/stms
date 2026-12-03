@@ -36,7 +36,7 @@ function AlertDialogContent({ className, ...props }) {
             <AlertDialogPrimitive.Content
                 data-slot="alert-dialog-content"
                 className={cn(
-                    'fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border border-border bg-background p-6 shadow-lg sm:max-w-lg',
+                    'fixed top-[50%] left-[50%] z-50 grid max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] grid-cols-[minmax(0,1fr)] gap-4 overflow-x-hidden overflow-y-auto overscroll-contain rounded-lg border border-border bg-background p-6 shadow-lg sm:max-w-lg',
                     className,
                 )}
                 {...props}
@@ -49,7 +49,7 @@ function AlertDialogHeader({ className, ...props }) {
     return (
         <div
             data-slot="alert-dialog-header"
-            className={cn('flex flex-col gap-2 text-center sm:text-left', className)}
+            className={cn('flex flex-col gap-2 text-center break-words sm:text-left', className)}
             {...props}
         />
     );

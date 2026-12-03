@@ -267,7 +267,7 @@ function AddEventDialog({
 
     return (
         <Dialog open={open} onOpenChange={(o) => { if (!o) reset(); }}>
-            <DialogContent className="max-w-lg">
+            <DialogContent className="sm:max-w-lg">
                 <DialogHeader>
                     <DialogTitle>{t('Register to Event')}</DialogTitle>
                     <DialogDescription>{participantName
@@ -508,7 +508,7 @@ function ImportDialog({ open, onClose, participantId, faculties }: {
 
     return (
         <Dialog open={open} onOpenChange={(o) => { if (!o) close(); }}>
-            <DialogContent className="max-w-lg">
+            <DialogContent className="sm:max-w-lg">
                 <DialogHeader>
                     <DialogTitle>{t('Import registrations')}</DialogTitle>
                     <DialogDescription>{t('Upload a CSV or Excel file listing the events to register for the selected faculty.')}</DialogDescription>

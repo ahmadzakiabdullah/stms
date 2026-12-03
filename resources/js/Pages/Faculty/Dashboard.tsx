@@ -626,7 +626,7 @@ export default function FacultyDashboard({
 
             {/* Register for Event Dialog */}
             <Dialog open={newRegOpen} onOpenChange={(o) => { if (!o) { setNewRegOpen(false); setRegSearch(''); setSelectedEventIds([]); } }}>
-                <DialogContent className="max-w-lg">
+                <DialogContent className="sm:max-w-lg">
                     <DialogHeader>
                         <DialogTitle>{t('Register for Events')}</DialogTitle>
                         <DialogDescription>
@@ -773,7 +773,7 @@ export default function FacultyDashboard({
                             <Label htmlFor="member-matrix">{t('Matrix No.')} <span className="text-destructive">*</span></Label>
                             <Input id="member-matrix" value={squadForm.matrix_no} onChange={(e) => setSquadForm({ ...squadForm, matrix_no: e.target.value })} placeholder="e.g. B062310001" />
                         </div>
-                        <div className="grid grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <div className="grid gap-2">
                                 <Label htmlFor="member-ic">{t('IC / Passport')}</Label>
                                 <Input id="member-ic" value={squadForm.identification_no} onChange={(e) => setSquadForm({ ...squadForm, identification_no: e.target.value })} />

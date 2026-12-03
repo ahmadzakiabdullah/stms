@@ -170,7 +170,7 @@ export default function RolesIndex({ roles, permissions }: RolesIndexProps) {
             </Card>
 
             <Dialog open={open} onOpenChange={(o) => { if (!o) closeDialog(); }}>
-                <DialogContent className="max-w-xl max-h-[80vh] overflow-y-auto">
+                <DialogContent className="sm:max-w-xl max-h-[80vh] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle>{editingRole ? t('Edit Role') : t('Create Role')}</DialogTitle>
                         <DialogDescription>{t('Define the role name and assign permissions.')}</DialogDescription>

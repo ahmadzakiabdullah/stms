@@ -112,7 +112,7 @@ export default function TournamentsIndex({ tournaments: tournamentsProp, session
                                     {t('Add Tournament')}
                                 </Button>
                             </DialogTrigger>
-                            <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+                            <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
                                 <TournamentFormDialog t={t}
                                     key={editingTournament?.id ?? 'create'}
                                     tournament={editingTournament}

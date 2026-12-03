@@ -364,3 +364,13 @@
     height: 18px !important;
   }
 }
+
+/*
+ * Inside modals, a .grid with no column classes gets one `auto` track, which
+ * grows to the widest unbreakable text (a long team name in a select) and
+ * pushes the content out of the dialog. Give it a shrinkable track instead.
+ * :where() keeps specificity at zero, so any grid-cols-* utility still wins.
+ */
+:where([data-slot='dialog-content'], [data-slot='alert-dialog-content'], [data-slot='sheet-content']) :where(.grid) {
+  grid-template-columns: minmax(0, 1fr);
+}
