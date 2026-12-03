@@ -25,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Import skuad fakulti menyimpan fail dahulu sebelum diimport (ralat "Path must not be empty") dan tidak lagi memaparkan mesej exception kepada pengguna; padam ahli skuad mematuhi tetingkap pendaftaran.
 
 ### Added
+- Halaman awam memaparkan singkatan fakulti (cth. **FTKIP**) dan bukan nama penuh dalam baris perlawanan, jadual kedudukan, carta kalah mati dan keputusan catatan masa.
+  - Singkatan diambil daripada slug peserta apabila slug itu kod ringkas, iaitu 2–8 huruf atau nombor tanpa sempang (`Participant::publicShortName()`); slug lain (cth. atlet individu) terus memaparkan nama penuh.
+  - Nama penuh kekal sebagai tooltip dan untuk pembaca skrin.
+  - Logo dibesarkan: 36px dalam baris perlawanan dan carta, 48px dalam jadual kedudukan.
 - Reka bentuk baharu halaman sukan awam (`/sports/{sport}`):
   - Jalur "Sedang berlangsung / Seterusnya / Keputusan terkini" di bahagian atas.
   - Tab **Ringkasan** (kedudukan kumpulan bersama perlawanan akan datang dan carta kalah mati) menjadi tab lalai.

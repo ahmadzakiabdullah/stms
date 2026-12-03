@@ -22,8 +22,8 @@ export type PublicFixtureCardMatch = {
     /** Venue plus court / table, e.g. "Dewan Sukan · Gelanggang 1". */
     venue_label?: string | null;
     status: string;
-    home: (ParticipantLogoSource & { id?: string; name_ms?: string | null }) | null;
-    away: (ParticipantLogoSource & { id?: string; name_ms?: string | null }) | null;
+    home: (ParticipantLogoSource & { id?: string; name_ms?: string | null; short_name?: string | null }) | null;
+    away: (ParticipantLogoSource & { id?: string; name_ms?: string | null; short_name?: string | null }) | null;
     /** Knockout side not known yet, e.g. "Group A winner". */
     home_placeholder?: SidePlaceholder;
     away_placeholder?: SidePlaceholder;

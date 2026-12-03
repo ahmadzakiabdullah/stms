@@ -1,4 +1,5 @@
 import ParticipantLogo, { type ParticipantLogoSource } from '@/components/ParticipantLogo';
+import ParticipantName from '@/components/ParticipantName';
 import { useI18n } from '@/lib/i18n';
 import { knockoutStageLabel, placeholderLabel, type SidePlaceholder } from '@/lib/knockout';
 import { SportIcon } from '@/lib/sportIcons';
@@ -6,7 +7,7 @@ import { Link } from '@inertiajs/react';
 import { ChevronRight, MapPin } from 'lucide-react';
 import { type ReactNode } from 'react';
 
-export type PublicMatchRowTeam = (ParticipantLogoSource & { name_ms?: string | null }) | null;
+export type PublicMatchRowTeam = (ParticipantLogoSource & { name_ms?: string | null; short_name?: string | null }) | null;
 
 export type PublicMatchRowMatch = {
     id: string;
@@ -126,8 +127,10 @@ function TeamLine({ team, placeholder, score, state, live }: { team: PublicMatch
 
     return (
         <div className="flex min-w-0 items-center gap-2.5">
-            <ParticipantLogo participant={team ? { ...team, name } : team} size="xs" alt="" />
-            <span className={`min-w-0 flex-1 truncate text-sm ${state === 'loss' ? 'font-semibold text-[var(--public-dark-faint)]' : 'font-black text-[var(--public-text)]'}`}>{name}</span>
+            <ParticipantLogo participant={team ? { ...team, name } : team} size="sm" alt="" />
+            {team
+                ? <ParticipantName participant={team} className={`min-w-0 flex-1 truncate text-sm ${state === 'loss' ? 'font-semibold text-[var(--public-dark-faint)]' : 'font-black text-[var(--public-text)]'}`} />
+                : <span className="min-w-0 flex-1 truncate text-sm font-semibold text-[var(--public-dark-faint)]">{name}</span>}
             {score !== undefined && (
                 <span className={`min-w-7 rounded-md px-1.5 py-0.5 text-center text-sm font-black tabular-nums ${live ? 'bg-red-600 text-white' : state === 'win' ? 'bg-[var(--public-dark)] text-white' : 'bg-[var(--public-dark-soft)] text-[var(--public-text)]'}`}>{score ?? '–'}</span>
             )}

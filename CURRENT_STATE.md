@@ -61,7 +61,7 @@ Baris bertanda * disemak oleh `npm run check:inventory` dalam CI; kekalkan frasa
 | Actions | 38 |
 | Models | 23 |
 | Inertia `.tsx` pages | 52 |
-| PHP tests* | 122 PHP test files |
+| PHP tests* | 123 PHP test files |
 | Playwright | `tests/e2e/critical-journeys.spec.ts` (desktop + mobile) |
 
 ## Quality Gates
