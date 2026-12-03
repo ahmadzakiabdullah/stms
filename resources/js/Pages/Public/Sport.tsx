@@ -1,8 +1,7 @@
 import ParticipantLogo from '@/components/ParticipantLogo';
 import ParticipantName from '@/components/ParticipantName';
 import PublicEmptyState from '@/components/PublicEmptyState';
-import { type PublicFixtureCardMatch } from '@/components/PublicFixtureCard';
-import PublicMatchRow from '@/components/PublicMatchRow';
+import PublicFixtureCard, { type PublicFixtureCardMatch } from '@/components/PublicFixtureCard';
 import PublicPageHero from '@/components/PublicPageHero';
 import PublicLayout from '@/Layouts/PublicLayout';
 import { useI18n } from '@/lib/i18n';
@@ -233,8 +232,8 @@ function EventSection({ event, documents, teamName, t, locale }: { event: SportE
 /** What a visitor looks for first: the match being played, the next ones, the latest scores. */
 function NowStrip({ fixtures, t }: { fixtures: Match[]; t: Translate }) {
     const live = fixtures.filter(isLive).sort(byTime);
-    const next = fixtures.filter(isUpcoming).sort(byTime).slice(0, live.length > 0 ? 2 : 3);
-    const latest = fixtures.filter(match => isCompleted(match) && hasScore(match)).sort((a, b) => byTime(b, a)).slice(0, live.length > 0 ? 2 : 3);
+    const next = fixtures.filter(isUpcoming).sort(byTime).slice(0, live.length > 0 ? 1 : 2);
+    const latest = fixtures.filter(match => isCompleted(match) && hasScore(match)).sort((a, b) => byTime(b, a)).slice(0, live.length > 0 ? 1 : 2);
     const panels = [
         { key: 'live', title: t('Live now'), matches: live, live: true },
         { key: 'next', title: t('Up next'), matches: next, live: false },
@@ -246,23 +245,18 @@ function NowStrip({ fixtures, t }: { fixtures: Match[]; t: Translate }) {
     return (
         <div className="mb-8 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {panels.map(panel => (
-                <section key={panel.key} aria-label={panel.title} className={`${CARD} overflow-hidden ${panel.live ? 'border-red-300' : ''}`}>
-                    <h2 className={`flex items-center gap-2 px-4 pt-4 text-xs font-bold uppercase tracking-[.12em] sm:px-5 ${panel.live ? 'text-red-700' : 'text-[var(--public-primary)]'}`}>
+                <section key={panel.key} aria-label={panel.title} className="min-w-0">
+                    <h2 className={`mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-[.12em] ${panel.live ? 'text-red-700' : 'text-[var(--public-primary)]'}`}>
                         {panel.live && <span className="size-2 animate-pulse rounded-full bg-red-600 motion-reduce:animate-none" aria-hidden="true" />}
                         {panel.title}
                     </h2>
-                    <ul className="divide-y divide-[var(--public-dark-border)]">
-                        {panel.matches.map(match => <PublicMatchRow key={match.id} match={match} eyebrow={<MatchEyebrow match={match} t={t} />} hideMeta />)}
-                    </ul>
+                    <div className="grid gap-3">
+                        {panel.matches.map(match => <PublicFixtureCard key={match.id} match={match} compact />)}
+                    </div>
                 </section>
             ))}
         </div>
     );
-}
-
-function MatchEyebrow({ match, t }: { match: Match; t: Translate }) {
-    const label = [matchCode(match), match.group || knockoutStageLabel(match.stage, match.round, t)].filter(Boolean).join(' · ');
-    return <span className="truncate">{label || t('Match')}</span>;
 }
 
 function OverviewView({ event, fixtures, teamName, t, locale, onOpenSchedule }: { event: SportEvent; fixtures: Match[]; teamName: (team: Team) => string; t: Translate; locale: string; onOpenSchedule: () => void }) {
@@ -279,8 +273,8 @@ function OverviewView({ event, fixtures, teamName, t, locale, onOpenSchedule }: 
                 <div className="min-w-0">
                     {hasGroups ? <Standings event={event} teamName={teamName} t={t} /> : <Bracket matches={event.knockout} t={t} locale={locale} />}
                 </div>
-                <section aria-labelledby={`overview-schedule-${event.id}`} className={`${CARD} min-w-0 overflow-hidden`}>
-                    <header className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
+                <section aria-labelledby={`overview-schedule-${event.id}`} className="min-w-0">
+                    <header className="mb-1 flex items-center justify-between gap-3">
                         <h2 id={`overview-schedule-${event.id}`} className="public-display text-xl uppercase tracking-wide">{showUpcoming ? t('Upcoming') : t('Latest results')}</h2>
                         {fixtures.length > shown.length && (
                             <button type="button" onClick={onOpenSchedule} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-[var(--public-primary)] hover:bg-[var(--public-primary-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--public-primary)]/40">
@@ -288,7 +282,7 @@ function OverviewView({ event, fixtures, teamName, t, locale, onOpenSchedule }: 
                             </button>
                         )}
                     </header>
-                    {shown.length === 0 ? <p className="border-t border-[var(--public-dark-border)] px-5 py-8 text-center text-sm text-[var(--public-dark-faint)]">{t('No fixtures published yet.')}</p> : <DayList matches={shown} t={t} locale={locale} />}
+                    {shown.length === 0 ? <PublicEmptyState text={t('No fixtures published yet.')} /> : <DayList matches={shown} t={t} locale={locale} />}
                 </section>
             </div>
             {hasGroups && event.knockout.length > 0 && <Bracket matches={event.knockout} t={t} locale={locale} />}
@@ -297,7 +291,7 @@ function OverviewView({ event, fixtures, teamName, t, locale, onOpenSchedule }: 
 }
 
 /** Matches under one heading per day, in the order given. */
-function DayList({ matches, t, locale }: { matches: Match[]; t: Translate; locale: string }) {
+function DayList({ matches, t, locale, wide = false }: { matches: Match[]; t: Translate; locale: string; wide?: boolean }) {
     const days = useMemo(() => {
         const byDay = new Map<string, Match[]>();
         matches.forEach(match => {
@@ -308,13 +302,16 @@ function DayList({ matches, t, locale }: { matches: Match[]; t: Translate; local
     }, [matches]);
 
     return (
-        <div>
+        <div className="space-y-6">
             {days.map(([key, dayMatches]) => (
                 <section key={key || 'unscheduled'} aria-label={dayLabel(key, t, locale)}>
-                    <h3 className="border-y border-[var(--public-dark-border)] bg-[var(--public-background)] px-4 py-2 text-xs font-bold uppercase tracking-[.08em] text-[var(--public-dark-faint)] sm:px-5">{dayLabel(key, t, locale)}</h3>
-                    <ul className="divide-y divide-[var(--public-dark-border)]">
-                        {dayMatches.map(match => <PublicMatchRow key={match.id} match={match} eyebrow={<MatchEyebrow match={match} t={t} />} hideMeta />)}
-                    </ul>
+                    <h3 className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-[.08em] text-[var(--public-dark-faint)]">
+                        <CalendarDays className="size-4 text-[var(--public-primary)]" aria-hidden="true" />
+                        {dayLabel(key, t, locale)}
+                    </h3>
+                    <div className={`grid gap-3 ${wide ? 'lg:grid-cols-2' : ''}`}>
+                        {dayMatches.map(match => <PublicFixtureCard key={match.id} match={match} compact />)}
+                    </div>
                 </section>
             ))}
         </div>
@@ -340,8 +337,8 @@ function ScheduleView({ event, fixtures, t, locale }: { event: SportEvent; fixtu
     if (fixtures.length === 0) return <PublicEmptyState text={t('The draw for this event has not been made yet.')} />;
 
     return (
-        <section className={`${CARD} overflow-hidden`}>
-            <div className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+        <section className="space-y-6">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <FilterChips label={t('Filter matches')} value={status} onChange={value => setStatus(value as StatusFilter)} options={[
                     { id: 'upcoming', name: t('Upcoming') },
                     { id: 'completed', name: t('Completed') },
@@ -349,7 +346,7 @@ function ScheduleView({ event, fixtures, t, locale }: { event: SportEvent; fixtu
                 ]} />
                 {scopes.length > 1 && <FilterChips label={t('Groups')} value={groupFilter} onChange={setGroupFilter} options={scopes} />}
             </div>
-            {matches.length === 0 ? <p className="border-t border-[var(--public-dark-border)] px-5 py-10 text-center text-sm text-[var(--public-dark-faint)]">{t('No matches in this view.')}</p> : <DayList matches={matches} t={t} locale={locale} />}
+            {matches.length === 0 ? <PublicEmptyState text={t('No matches in this view.')} /> : <DayList matches={matches} t={t} locale={locale} wide />}
         </section>
     );
 }
