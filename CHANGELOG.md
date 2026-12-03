@@ -25,6 +25,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Import skuad fakulti menyimpan fail dahulu sebelum diimport (ralat "Path must not be empty") dan tidak lagi memaparkan mesej exception kepada pengguna; padam ahli skuad mematuhi tetingkap pendaftaran.
 
 ### Added
+- Reka bentuk baharu halaman sukan awam (`/sports/{sport}`):
+  - Jalur "Sedang berlangsung / Seterusnya / Keputusan terkini" di bahagian atas.
+  - Tab **Ringkasan** (kedudukan kumpulan bersama perlawanan akan datang dan carta kalah mati) menjadi tab lalai.
+  - Tab **Jadual** menyusun semua perlawanan ikut hari, dengan penapis Akan datang/Selesai/Semua dan penapis kumpulan.
+  - Peringkat kalah mati dipaparkan sebagai carta bracket (standard dan double elimination).
+  - Jadual kedudukan menanda pasukan yang layak dan menunjukkan prestasi 5 perlawanan terakhir.
+  - Hero menggantikan kotak statistik dengan pemilih acara dan kemajuan acara.
+  - Kuota skuad dipindahkan ke bahagian "Untuk pengurus pasukan".
+  - Halaman dimuat semula setiap 60 saat semasa ada perlawanan langsung.
+  - Payload acara kini membawa `qualifiers`: tetapan `qualifiers_per_pool` untuk bracket merentas kumpulan, 4 untuk playoff double elimination, dan `null` untuk liga yang tamat di jadual.
 - Playoff **double elimination** 4 teratas selepas liga satu kumpulan (cth. e-sukan): peringkat `upper_r1` (Kedudukan 1 vs 4, 2 vs 3), `lower_r1`, `upper_final`, `lower_final` dan `final`. Pasukan diisi automatik daripada jadual liga apabila semua perlawanan kumpulan selesai, dan pemenang/kalah bergerak sendiri ke perlawanan seterusnya apabila keputusan direkod. Pasukan yang belum diketahui dipaparkan sebagai "Kedudukan 1", "Pemenang ML29", "Kalah ML32". Pingat: pemenang akhir emas, kalah akhir perak, kalah `lower_final` gangsa (kalah `lower_r1` tempat ke-4). Logik dalam `DoubleEliminationService`.
 - Format acara baharu **Catatan masa** (`timed`) untuk acara yang disusun mengikut catatan, bukan perlawanan (cth. berbasikal). Penganjur merekod masa setiap fakulti di `/events/{event}/performances` (format `j:mm:ss.000`, `m:ss.000` atau saat; boleh tampal satu lajur dari Excel) dengan status DNF/DNS/DQ; kedudukan dikira automatik (masa sama berkongsi kedudukan). Susunan boleh ditetapkan per acara (terpantas atau nilai tertinggi dahulu). Org-admin meluluskan keputusan sebagai rasmi; hanya keputusan rasmi dipaparkan di halaman sukan awam (tab "Keputusan" dengan masa dan beza masa) dan dikira dalam pingat. Menarik balik kelulusan memerlukan sebab dan direkod dalam log aktiviti. Jadual baharu `event_performances`; lajur `events.performance_order`, `performances_approved_by/at`.
 - Pingat kini dikira daripada `EventPodiumService` untuk semua format: kalah mati (akhir dan tempat ke-3), **liga** (jadual rasmi kumpulan tunggal selepas semua perlawanan diluluskan) dan catatan masa (selepas diluluskan). Sebelum ini acara liga tidak menghasilkan pingat. Fakulti yang mendapat pingat tanpa sebarang keputusan perlawanan kini turut disenaraikan dalam jadual pingat.

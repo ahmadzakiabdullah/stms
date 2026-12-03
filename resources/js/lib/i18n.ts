@@ -3125,6 +3125,29 @@ Object.assign(ms, {
     'Quick navigation': 'Navigasi pantas',
 });
 
+Object.assign(en, {
+    'Up next': 'Up next',
+    'Tomorrow': 'Tomorrow',
+    'Form': 'Form',
+    'Qualifies for the knockout stage': 'Qualifies for the knockout stage',
+    'For team managers': 'For team managers',
+    'Filter matches': 'Filter matches',
+    'Most recent on the right.': 'Most recent on the right.',
+    'No matches in this view.': 'No matches in this view.',
+    'Teams are confirmed after the group stage.': 'Teams are confirmed after the group stage.',
+});
+Object.assign(ms, {
+    'Up next': 'Seterusnya',
+    'Tomorrow': 'Esok',
+    'Form': 'Prestasi',
+    'Qualifies for the knockout stage': 'Layak ke peringkat kalah mati',
+    'For team managers': 'Untuk pengurus pasukan',
+    'Filter matches': 'Tapis perlawanan',
+    'Most recent on the right.': 'terkini di kanan.',
+    'No matches in this view.': 'Tiada perlawanan dalam paparan ini.',
+    'Teams are confirmed after the group stage.': 'Pasukan disahkan selepas peringkat kumpulan.',
+});
+
 export function useI18n() {
     const { locale = 'en' } = usePage<PageProps>().props;
     return {
