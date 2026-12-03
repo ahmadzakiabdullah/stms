@@ -25,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Import skuad fakulti menyimpan fail dahulu sebelum diimport (ralat "Path must not be empty") dan tidak lagi memaparkan mesej exception kepada pengguna; padam ahli skuad mematuhi tetingkap pendaftaran.
 
 ### Added
+- Satu kad perlawanan untuk halaman Jadual dan halaman sukan (`PublicFixtureCard`): pasukan tuan rumah di kiri, skor atau masa di tengah, pasukan lawan di kanan.
+  - Kad memaparkan singkatan fakulti dan logo lebar 96×48px (80×40px di telefon).
+  - Halaman sukan guna mod `compact`, iaitu pengepala satu baris (kod perlawanan dan tempat) tanpa footer, kerana senarai sudah dikumpul ikut hari.
+  - Tab Jadual memaparkan 2 lajur kad di desktop.
 - Logo fakulti di halaman awam dipaparkan dalam kotak lebar 2:1 (`ParticipantLogo` `shape="wide"`), kerana kebanyakan logo fakulti ialah wordmark dengan nisbah 1.4–2.9:1 yang mengecil dalam kotak segi empat:
   - Baris perlawanan dan carta kalah mati: 72×36px.
   - Jadual kedudukan dan keputusan catatan masa: 96×48px (80×40px di telefon).
