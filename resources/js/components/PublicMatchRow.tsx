@@ -127,7 +127,7 @@ function TeamLine({ team, placeholder, score, state, live }: { team: PublicMatch
 
     return (
         <div className="flex min-w-0 items-center gap-2.5">
-            <ParticipantLogo participant={team ? { ...team, name } : team} size="sm" alt="" />
+            <ParticipantLogo participant={team ? { ...team, name } : team} size="sm" shape="wide" alt="" />
             {team
                 ? <ParticipantName participant={team} className={`min-w-0 flex-1 truncate text-sm ${state === 'loss' ? 'font-semibold text-[var(--public-dark-faint)]' : 'font-black text-[var(--public-text)]'}`} />
                 : <span className="min-w-0 flex-1 truncate text-sm font-semibold text-[var(--public-dark-faint)]">{name}</span>}

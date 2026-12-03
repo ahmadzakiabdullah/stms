@@ -448,7 +448,7 @@ function GroupTable({ group, qualifiers, teamName, t }: { group: Group; qualifie
                                         </td>
                                         <td className="py-3 pr-2">
                                             <span className="flex min-w-0 items-center gap-2.5">
-                                                <ParticipantLogo participant={{ ...row.team, name: teamName(row.team) }} size="lg" alt="" />
+                                                <ParticipantLogo participant={{ ...row.team, name: teamName(row.team) }} size="lg" shape="wide" className="h-10 w-20 sm:h-12 sm:w-24" alt="" />
                                                 <span className="min-w-0">
                                                     <ParticipantName participant={row.team} className="line-clamp-2 font-bold leading-snug text-[var(--public-text)]" />
                                                     {row.slot && <span className="mt-0.5 inline-block rounded bg-[var(--public-dark-soft)] px-1.5 text-xs font-semibold text-[var(--public-dark-faint)]">{row.slot}</span>}
@@ -544,7 +544,7 @@ function BracketMatch({ match, t, locale }: { match: Match; t: Translate; locale
         const name = team ? (locale === 'ms' ? team.name_ms || team.name : team.name) : placeholderLabel(placeholder, locale) || t('TBD');
         return (
             <div className="flex min-h-12 items-center gap-2.5 border-t border-[var(--public-dark-border)] px-3 py-2">
-                {team ? <ParticipantLogo participant={{ ...team, name }} size="sm" alt="" /> : <span className="size-9 shrink-0 rounded-full border border-dashed border-[var(--public-dark-border)]" aria-hidden="true" />}
+                {team ? <ParticipantLogo participant={{ ...team, name }} size="sm" shape="wide" alt="" /> : <span className="h-9 w-[4.5rem] shrink-0 rounded-lg border border-dashed border-[var(--public-dark-border)]" aria-hidden="true" />}
                 {team
                     ? <ParticipantName participant={team} className={`min-w-0 flex-1 truncate text-sm ${decided && !won ? 'font-medium text-[var(--public-dark-faint)]' : 'font-bold text-[var(--public-text)]'}`} />
                     : <span className="min-w-0 flex-1 truncate text-sm text-[var(--public-dark-faint)]">{name}</span>}
@@ -650,7 +650,7 @@ function TimedResultsView({ performance, teamName, t }: { performance: Performan
                             <td className="py-3 pl-4 font-bold tabular-nums text-[var(--public-text)] sm:pl-5">{row.rank ?? '–'}</td>
                             <td className="py-3 pr-2">
                                 <span className="flex min-w-0 items-center gap-2.5">
-                                    <ParticipantLogo participant={{ ...row.team, name: teamName(row.team) }} size="lg" alt="" />
+                                    <ParticipantLogo participant={{ ...row.team, name: teamName(row.team) }} size="lg" shape="wide" className="h-10 w-20 sm:h-12 sm:w-24" alt="" />
                                     <ParticipantName participant={row.team} className="line-clamp-2 font-bold leading-snug text-[var(--public-text)]" />
                                 </span>
                             </td>
