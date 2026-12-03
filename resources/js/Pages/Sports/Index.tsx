@@ -687,7 +687,7 @@ export default function SportsIndex({ sports: sportsProp, sessions = [] }: Sport
                                         )}
                                     />
                                 </div>
-                                <div className="grid grid-cols-3 gap-3">
+                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                                     {catQuotaMode !== 'gender_based' && (
                                     <div className="grid gap-2">
                                         <Label htmlFor="cat-max-total">{t('Max Total Athletes')}</Label>

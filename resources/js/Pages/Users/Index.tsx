@@ -153,7 +153,7 @@ function UserFormDialog({
 
     return (
         <Dialog open={true} onOpenChange={(isOpen) => { if (!isOpen) onClose(); }}>
-            <DialogContent className="max-w-lg">
+            <DialogContent className="sm:max-w-lg">
                 <form onSubmit={handleSubmit(onSubmit)}>
                     <DialogHeader>
                         <DialogTitle>{editingUser ? t('Edit User') : t('Create New User')}</DialogTitle>

@@ -156,7 +156,7 @@ function MatchupPreview({ match, t }: { match?: MatchOption; t: (key: string) =>
     return (
         <div className="rounded-lg border bg-muted/30 p-3">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                     <Swords className="size-3.5" />
                     <span>{match.event?.name || 'Match'}</span>
                     {match.pool?.name && <Badge variant="outline">{match.pool.name}</Badge>}
@@ -165,12 +165,12 @@ function MatchupPreview({ match, t }: { match?: MatchOption; t: (key: string) =>
                     )}
                 </div>
             </div>
-            <div className="flex items-center justify-center gap-4">
+            <div className="flex items-center justify-center gap-2 sm:gap-4">
                 <div className="flex min-w-0 flex-1 flex-col items-center gap-1 text-center">
                     <TeamMark participant={match.home_participant} />
-                    <span className="truncate text-sm font-semibold" title={participantFullName(match.home_participant)}>{participantName(match.home_participant)}</span>
+                    <span className="line-clamp-2 max-w-full break-words text-sm font-semibold" title={participantFullName(match.home_participant)}>{participantName(match.home_participant)}</span>
                     {participantFullName(match.home_participant) !== participantName(match.home_participant) && (
-                        <span className="line-clamp-1 max-w-40 text-xs leading-tight text-muted-foreground" title={participantFullName(match.home_participant)}>
+                        <span className="line-clamp-1 max-w-full text-xs leading-tight text-muted-foreground" title={participantFullName(match.home_participant)}>
                             {participantFullName(match.home_participant)}
                         </span>
                     )}
@@ -179,9 +179,9 @@ function MatchupPreview({ match, t }: { match?: MatchOption; t: (key: string) =>
                 <span className="shrink-0 text-sm font-bold text-muted-foreground">{t('VS')}</span>
                 <div className="flex min-w-0 flex-1 flex-col items-center gap-1 text-center">
                     <TeamMark participant={match.away_participant} />
-                    <span className="truncate text-sm font-semibold" title={participantFullName(match.away_participant)}>{participantName(match.away_participant)}</span>
+                    <span className="line-clamp-2 max-w-full break-words text-sm font-semibold" title={participantFullName(match.away_participant)}>{participantName(match.away_participant)}</span>
                     {participantFullName(match.away_participant) !== participantName(match.away_participant) && (
-                        <span className="line-clamp-1 max-w-40 text-xs leading-tight text-muted-foreground" title={participantFullName(match.away_participant)}>
+                        <span className="line-clamp-1 max-w-full text-xs leading-tight text-muted-foreground" title={participantFullName(match.away_participant)}>
                             {participantFullName(match.away_participant)}
                         </span>
                     )}
@@ -540,7 +540,7 @@ export default function ResultsIndex({ results: resultsProp, matches: matchesPro
                                 {t('Add Result')}
                             </Button>
                         </DialogTrigger>
-                        <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+                        <DialogContent className="max-h-[90vh] sm:max-w-lg overflow-y-auto">
                             <form onSubmit={handleSubmit(onSubmit)}>
                                 <DialogHeader>
                                     <DialogTitle>{editingResult ? t('Edit Result') : t('Record Result')}</DialogTitle>
@@ -584,28 +584,28 @@ export default function ResultsIndex({ results: resultsProp, matches: matchesPro
                                     <MatchupPreview match={selectedMatch} t={t} />
 
                                     <div className="grid gap-3 rounded-xl border bg-muted/20 p-3">
-                                        <div className="flex items-center justify-between">
+                                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                                             <Label>{t('Final score')}</Label>
                                             <span className="text-xs text-muted-foreground">{t('Use the buttons or type a score')}</span>
                                         </div>
-                                        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-4">
+                                        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5 sm:gap-4">
                                             <div className="grid min-w-0 justify-items-center gap-2 text-center">
                                                 <TeamMark participant={selectedMatch?.home_participant} size="md" />
-                                                <span className="line-clamp-2 text-xs font-bold sm:text-sm">{participantName(selectedMatch?.home_participant)}</span>
-                                                <div className="flex items-center gap-1">
-                                                    <Button type="button" variant="outline" size="icon" onClick={() => adjustScore('score_home', -1)} aria-label={t('Decrease home score')}><Minus className="size-4" /></Button>
-                                                    <Input id="score_home" type="number" min="0" inputMode="numeric" className="h-12 w-16 text-center text-2xl font-black tabular-nums" {...register('score_home', { valueAsNumber: true })} placeholder="0" aria-label={`${participantName(selectedMatch?.home_participant)} ${t('Score')}`} />
-                                                    <Button type="button" variant="outline" size="icon" onClick={() => adjustScore('score_home', 1)} aria-label={t('Increase home score')}><Plus className="size-4" /></Button>
+                                                <span className="line-clamp-2 break-words text-xs font-bold sm:text-sm">{participantName(selectedMatch?.home_participant)}</span>
+                                                <div className="flex items-center gap-0.5 sm:gap-1">
+                                                    <Button type="button" variant="outline" size="icon" className="size-8 shrink-0 sm:size-9" onClick={() => adjustScore('score_home', -1)} aria-label={t('Decrease home score')}><Minus className="size-4" /></Button>
+                                                    <Input id="score_home" type="number" min="0" inputMode="numeric" className="h-11 w-12 px-1 text-center text-xl font-black tabular-nums sm:h-12 sm:w-16 sm:text-2xl" {...register('score_home', { valueAsNumber: true })} placeholder="0" aria-label={`${participantName(selectedMatch?.home_participant)} ${t('Score')}`} />
+                                                    <Button type="button" variant="outline" size="icon" className="size-8 shrink-0 sm:size-9" onClick={() => adjustScore('score_home', 1)} aria-label={t('Increase home score')}><Plus className="size-4" /></Button>
                                                 </div>
                                             </div>
                                             <span className="text-sm font-black text-muted-foreground">–</span>
                                             <div className="grid min-w-0 justify-items-center gap-2 text-center">
                                                 <TeamMark participant={selectedMatch?.away_participant} size="md" />
-                                                <span className="line-clamp-2 text-xs font-bold sm:text-sm">{participantName(selectedMatch?.away_participant)}</span>
-                                                <div className="flex items-center gap-1">
-                                                    <Button type="button" variant="outline" size="icon" onClick={() => adjustScore('score_away', -1)} aria-label={t('Decrease away score')}><Minus className="size-4" /></Button>
-                                                    <Input id="score_away" type="number" min="0" inputMode="numeric" className="h-12 w-16 text-center text-2xl font-black tabular-nums" {...register('score_away', { valueAsNumber: true })} placeholder="0" aria-label={`${participantName(selectedMatch?.away_participant)} ${t('Score')}`} />
-                                                    <Button type="button" variant="outline" size="icon" onClick={() => adjustScore('score_away', 1)} aria-label={t('Increase away score')}><Plus className="size-4" /></Button>
+                                                <span className="line-clamp-2 break-words text-xs font-bold sm:text-sm">{participantName(selectedMatch?.away_participant)}</span>
+                                                <div className="flex items-center gap-0.5 sm:gap-1">
+                                                    <Button type="button" variant="outline" size="icon" className="size-8 shrink-0 sm:size-9" onClick={() => adjustScore('score_away', -1)} aria-label={t('Decrease away score')}><Minus className="size-4" /></Button>
+                                                    <Input id="score_away" type="number" min="0" inputMode="numeric" className="h-11 w-12 px-1 text-center text-xl font-black tabular-nums sm:h-12 sm:w-16 sm:text-2xl" {...register('score_away', { valueAsNumber: true })} placeholder="0" aria-label={`${participantName(selectedMatch?.away_participant)} ${t('Score')}`} />
+                                                    <Button type="button" variant="outline" size="icon" className="size-8 shrink-0 sm:size-9" onClick={() => adjustScore('score_away', 1)} aria-label={t('Increase away score')}><Plus className="size-4" /></Button>
                                                 </div>
                                             </div>
                                         </div>
@@ -632,13 +632,13 @@ export default function ResultsIndex({ results: resultsProp, matches: matchesPro
                                                 return (
                                                     <div key={participantId} className="grid gap-2 rounded-lg border bg-background p-3">
                                                         <div className="flex flex-wrap items-center justify-between gap-2">
-                                                            <div className="flex items-center gap-2"><TeamMark participant={participant} size="sm" /><span className="text-sm font-bold">{participantName(participant)}</span></div>
+                                                            <div className="flex min-w-0 items-center gap-2"><TeamMark participant={participant} size="sm" /><span className="truncate text-sm font-bold">{participantName(participant)}</span></div>
                                                             <span className="text-xs font-semibold text-muted-foreground">{eventIndexes.length} / {score} {t('scorers')}</span>
                                                         </div>
 
                                                         {eventIndexes.length === 0 && <p className="rounded-md border border-dashed p-2 text-xs text-muted-foreground">{t('No scorers added yet.')}</p>}
                                                         {eventIndexes.map((index) => (
-                                                            <div key={scoringFields[index].id} className="grid gap-2 sm:grid-cols-[1fr_72px_72px_auto]">
+                                                            <div key={scoringFields[index].id} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2 sm:grid-cols-[minmax(0,1fr)_72px_72px_auto] [&>button[role=combobox]]:col-span-3 sm:[&>button[role=combobox]]:col-span-1">
                                                                 <Controller
                                                                     control={control}
                                                                     name={`scoring_events.${index}.squad_member_id`}

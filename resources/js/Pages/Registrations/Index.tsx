@@ -161,7 +161,7 @@ export default function RegistrationsIndex({ registrations: registrationsProp, t
                                     {t('Add Registration')}
                                 </Button>
                             </DialogTrigger>
-                            <DialogContent className="max-w-lg">
+                            <DialogContent className="sm:max-w-lg">
                                 <form onSubmit={handleSubmit(onSubmit)}>
                                     <DialogHeader>
                                         <DialogTitle>{editingRegistration ? t('Edit Registration') : t('Register Participant')}</DialogTitle>
@@ -211,7 +211,7 @@ export default function RegistrationsIndex({ registrations: registrationsProp, t
                                             {errors.participant_id && <p className="text-sm text-destructive">{errors.participant_id.message}</p>}
                                         </div>
 
-                                        <div className="grid grid-cols-2 gap-4">
+                                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                             <div className="grid gap-2">
                                                 <Label htmlFor="status">{t('Status')}</Label>
                                                 <Controller

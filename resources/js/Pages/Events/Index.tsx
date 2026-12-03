@@ -357,7 +357,7 @@ const formatForDateInput = (dateStr: string | null | undefined) => {
                             </Button>
                         </DialogTrigger>
                         )}
-                        <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+                        <DialogContent className="max-h-[90vh] sm:max-w-lg overflow-y-auto">
                             <form onSubmit={handleSubmit(onSubmit)}>
                                 <DialogHeader>
                                     <DialogTitle>{editingEvent ? t('Edit Event') : t('Create New Event')}</DialogTitle>
@@ -513,7 +513,7 @@ const formatForDateInput = (dateStr: string | null | undefined) => {
                                         {serverErrors.match_duration_minutes && <p className="text-sm text-destructive">{serverErrors.match_duration_minutes}</p>}
                                     </div>
 
-                                    <div className="grid grid-cols-2 gap-4">
+                                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                         <div className="grid gap-2">
                                             <Label htmlFor="start_date">{t('Start Date')}</Label>
                                             <Input

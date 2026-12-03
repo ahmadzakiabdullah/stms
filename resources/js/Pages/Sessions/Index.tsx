@@ -220,7 +220,7 @@ export default function SessionsIndex({ sessions: sessionsProp, organizations = 
                                 {t('Add Session')}
                             </Button>
                         </DialogTrigger>
-                        <DialogContent className="max-w-lg">
+                        <DialogContent className="sm:max-w-lg">
                             <form onSubmit={handleSubmit(onSubmit)}>
                                 <DialogHeader>
                                     <DialogTitle>{t(editingSession ? 'Edit Session' : 'Create New Session')}</DialogTitle>
@@ -324,7 +324,7 @@ export default function SessionsIndex({ sessions: sessionsProp, organizations = 
                                         </div>
                                     </div>
 
-                                    <div className="grid grid-cols-2 gap-4">
+                                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                         <div className="grid gap-2">
                                             <Label htmlFor="start_date">{t('Start Date')}</Label>
                                             <Input
@@ -348,7 +348,7 @@ export default function SessionsIndex({ sessions: sessionsProp, organizations = 
                                         </div>
                                     </div>
 
-                                    <div className="grid grid-cols-2 gap-4">
+                                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                       <div className="grid gap-2">
                                         <Label htmlFor="event_registration_start_date">{t('Event Registration Opens')}</Label>
                                         <Input
@@ -368,7 +368,7 @@ export default function SessionsIndex({ sessions: sessionsProp, organizations = 
                                         {errors.event_registration_deadline && <p className="text-sm text-destructive">{errors.event_registration_deadline.message}</p>}
                                       </div>
                                     </div>
-                                    <div className="grid grid-cols-2 gap-4">
+                                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                       <div className="grid gap-2">
                                         <Label htmlFor="squad_registration_start_date">{t('Officials & Athletes Open')}</Label>
                                         <Input
@@ -513,7 +513,7 @@ export default function SessionsIndex({ sessions: sessionsProp, organizations = 
             </Card>
 
             <Dialog open={!!documentSession} onOpenChange={(open) => !open && setDocumentSession(null)}>
-                <DialogContent className="max-w-2xl">
+                <DialogContent className="sm:max-w-2xl">
                     <DialogHeader><DialogTitle>{t('Session Documents')}</DialogTitle><DialogDescription>{documentSession?.name}</DialogDescription></DialogHeader>
                     <div className="space-y-2">{(documentSession?.documents?.length ?? 0) === 0 ? <p className="text-sm text-muted-foreground">{t('No documents yet.')}</p> : documentSession?.documents?.map((document) => <div key={document.id} className="flex items-center justify-between rounded border px-3 py-2 text-sm"><span><span className="font-medium">{document.title}</span><span className="ml-2 text-xs text-muted-foreground">{document.file_name}</span></span><span className="flex gap-1"><a href={document.url} target="_blank" rel="noopener noreferrer"><Button type="button" size="sm" variant="ghost"><ExternalLink className="mr-1 size-3" />{t('View')}</Button></a><Button type="button" size="sm" variant="ghost" className="text-destructive" onClick={() => deleteDocument(document)}><Trash2 className="size-3" /></Button></span></div>)}</div>
                     <form onSubmit={uploadDocument} className="grid gap-3 border-t pt-4"><Label>{t('Select General Rules Document')}</Label><Input value={documentTitle} onChange={(event) => setDocumentTitle(event.target.value)} placeholder={t('Document title')} required /><Select value={documentFile ?? ''} onValueChange={setDocumentFile as (value: string) => void}><SelectTrigger><SelectValue placeholder={t('Select existing PDF or Markdown file')} /></SelectTrigger><SelectContent>{availableFiles.map((file) => <SelectItem key={file.path} value={file.path}>{file.name}</SelectItem>)}</SelectContent></Select><div className="flex justify-end"><Button type="submit" disabled={!documentFile || !documentTitle}><FileText className="mr-2 size-4" />{t('Link Document')}</Button></div></form>
