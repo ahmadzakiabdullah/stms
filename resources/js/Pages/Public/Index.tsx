@@ -72,6 +72,22 @@ const localDateKey = (value: string | null | undefined) => {
     return `${part('year')}-${part('month')}-${part('day')}`;
 };
 
+type PhaseState = 'done' | 'now' | 'upcoming';
+type CompetitionPhase = (typeof competitionPhases)[number];
+const phaseStartsAt = (phase: CompetitionPhase) => new Date(`${phase.start_date}T00:00:00+08:00`).getTime();
+const phaseEndsAt = (phase: CompetitionPhase) => new Date(`${phase.end_date}T23:59:59+08:00`).getTime();
+
+export const competitionPhaseState = (phase: CompetitionPhase, now: number): PhaseState => {
+    if (now > phaseEndsAt(phase)) return 'done';
+    return now >= phaseStartsAt(phase) ? 'now' : 'upcoming';
+};
+
+/** Day number within a running phase, counted in Malaysian calendar days. */
+export const competitionPhaseDay = (phase: CompetitionPhase, now: number) => ({
+    day: Math.floor((now - phaseStartsAt(phase)) / 86400000) + 1,
+    total: Math.round((phaseEndsAt(phase) + 1000 - phaseStartsAt(phase)) / 86400000),
+});
+
 type RegistrationState = 'tba' | 'soon' | 'open' | 'closed';
 const registrationLabels: Record<RegistrationState, string> = { tba: 'Dates to be announced', soon: 'Opens soon', open: 'Registration open', closed: 'Registration closed' };
 
@@ -88,13 +104,16 @@ export const registrationStatus = (start: string | null | undefined, end: string
 
 export type HomePhase = 'before' | 'during' | 'after';
 
-type HomeSection = 'banner' | 'progress' | 'liveBanner' | 'overview' | 'explore' | 'sports' | 'live' | 'faculties' | 'medals';
+type HomeSection = 'banner' | 'progress' | 'overview' | 'explore' | 'sports' | 'live' | 'faculties' | 'medals';
 
-/** Before: dates and programme first. During: live results first. After: final medals first. */
+/**
+ * Before: dates and programme first. During: live results first. After: final medals first.
+ * Once matches are being played the live section carries the progress figures itself.
+ */
 export const homeSectionOrder: Record<HomePhase, HomeSection[]> = {
-    before: ['banner', 'progress', 'liveBanner', 'overview', 'explore', 'sports', 'live', 'faculties', 'medals'],
-    during: ['live', 'progress', 'medals', 'sports', 'faculties', 'banner'],
-    after: ['medals', 'live', 'progress', 'sports', 'faculties', 'banner'],
+    before: ['banner', 'progress', 'overview', 'explore', 'sports', 'live', 'faculties', 'medals'],
+    during: ['live', 'medals', 'sports', 'faculties', 'banner'],
+    after: ['medals', 'live', 'sports', 'faculties', 'banner'],
 };
 
 
@@ -106,8 +125,8 @@ export const homePhase = (now: number, hasLiveMatches: boolean): HomePhase => {
     if (hasLiveMatches) return 'during';
     const first = competitionPhases[0];
     const last = competitionPhases[competitionPhases.length - 1];
-    if (now < new Date(`${first.start_date}T00:00:00+08:00`).getTime()) return 'before';
-    if (now > new Date(`${last.end_date}T23:59:59+08:00`).getTime()) return 'after';
+    if (now < phaseStartsAt(first)) return 'before';
+    if (now > phaseEndsAt(last)) return 'after';
     return 'during';
 };
 
@@ -120,12 +139,10 @@ export default function PublicIndex({ app_name, competition, stats, sports_catal
     const hasPublishedFixtures = stats.total_matches > 0;
     const hasMedals = medals.some(row => row.total_medals > 0);
     const liveMatches = upcoming.filter(match => match.status === 'in_progress');
-    const countdownPhase = competitionPhases.find(phase => new Date(`${phase.start_date}T00:00:00+08:00`).getTime() > now);
-    const startTime = countdownPhase?.start_date ? new Date(`${countdownPhase.start_date}T00:00:00+08:00`).getTime() : NaN;
-    const countdown = countdownParts(startTime, now);
     const nextMatch = upcoming[0];
     const nextMeta = nextMatch ? [nextMatch.group, nextMatch.round ? `${t('Round')} ${nextMatch.round}` : ''].filter(Boolean).join(' · ') : '';
     const phase = homePhase(now, liveMatches.length > 0);
+    const compactHero = phase !== 'before';
     const eventRegistration = registrationStatus(competition?.event_registration_start_date, competition?.event_registration_deadline, now);
     const squadRegistration = registrationStatus(competition?.squad_registration_start_date, competition?.squad_registration_deadline, now);
     // Once both windows have closed the panel is just noise in the hero.
@@ -197,16 +214,6 @@ export default function PublicIndex({ app_name, competition, stats, sports_catal
             </div>
         </section>
     );
-    const liveBannerSection = (
-        <section aria-label={competition?.name || app_name} className="mx-auto max-w-7xl px-4 pt-14 sm:px-6 sm:pt-16">
-            {liveMatches.length > 0 && (
-                <a href="#live-updates" className="mt-4 flex items-center justify-between gap-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-black text-red-700 transition hover:border-red-300 hover:bg-red-100">
-                    <span className="inline-flex items-center gap-2"><span className="size-2 animate-pulse rounded-full bg-red-500" />{liveMatches.length} {t('Live')} {t('matches')}</span>
-                    <span className="inline-flex items-center gap-1.5">{t('Watch now')}<ArrowRight className="size-4" /></span>
-                </a>
-            )}
-        </section>
-    );
     const overviewSection = (
         <section id="overview" className="public-below-fold relative mx-auto max-w-7xl scroll-mt-24 px-4 py-20 sm:px-6 sm:py-24">
             <div className="grid grid-cols-[auto_1fr] items-center gap-4 sm:gap-8">
@@ -240,21 +247,21 @@ export default function PublicIndex({ app_name, competition, stats, sports_catal
             </section>
         );
     const sportsSection = (
-        <section id="sports" className="public-below-fold relative scroll-mt-24 border-y border-[var(--public-dark-border)] bg-[var(--public-dark-soft)] py-20 sm:py-24"><div className="mx-auto max-w-7xl px-4 sm:px-6">
+        <section id="sports" className={`public-below-fold relative scroll-mt-24 border-y border-[var(--public-dark-border)] bg-[var(--public-dark-soft)] ${compactHero ? 'py-14 sm:py-16' : 'py-20 sm:py-24'}`}><div className="mx-auto max-w-7xl px-4 sm:px-6">
             <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end"><PublicSectionHeading eyebrow={t('Sports programme')} title={t('Explore the sports')} description={t('Every official sport and event in the competition.')} /><Link href={route('public.sports')} className="inline-flex min-h-11 items-center gap-2 self-start rounded-xl border border-[var(--public-dark-border)] bg-white px-4 text-sm font-black transition hover:border-[var(--public-primary-border)] hover:text-[var(--public-primary)] sm:self-auto">{t('View all sports')}<ArrowRight className="size-4" /></Link></div>
-            <div className="mt-12 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+            <div className={`grid ${compactHero ? 'mt-8 grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8' : 'mt-12 grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5'}`}>
                 {sports_catalog.map(sport => (
-                    <Link key={sport.name} href={sport.slug ? route('public.sports.show', sport.slug) : route('public.schedule', { sport: sport.name })} aria-label={`${sport.name} — ${t(sport.slug ? 'View groups & standings' : 'View fixtures')}`} className="public-card group flex min-w-0 flex-col items-center p-3 text-center transition hover:-translate-y-1 sm:p-4">
+                    <Link key={sport.name} href={sport.slug ? route('public.sports.show', sport.slug) : route('public.schedule', { sport: sport.name })} aria-label={`${sport.name} — ${t(sport.slug ? 'View groups & standings' : 'View fixtures')}`} className={`public-card group flex min-w-0 flex-col items-center text-center transition hover:-translate-y-1 ${compactHero ? 'p-2 sm:p-3' : 'p-3 sm:p-4'}`}>
                         <span className="relative z-10 flex aspect-square w-full max-h-56 items-center justify-center overflow-hidden rounded-2xl bg-[var(--public-primary-soft)]">
                             <SafeImage src={sport.icon} alt={`${sport.name} mascot`} className="size-full object-contain p-1 drop-shadow-lg transition-transform duration-300 group-hover:scale-105" fallback={<SportIcon name={sport.name} className="text-6xl leading-none" />} />
-                            {sport.has_groups || sport.has_entries ? (
+                            {!compactHero && (sport.has_groups || sport.has_entries) ? (
                                 <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2 py-0.5 text-xs font-black uppercase tracking-wide text-white shadow-sm sm:text-xs">
                                     <span aria-hidden="true" className="size-1.5 rounded-full bg-white" />
                                     {sport.has_groups ? t('Groups ready') : t('Entries ready')}
                                 </span>
                             ) : null}
                         </span>
-                        <span className="mt-3 line-clamp-2 text-sm font-black text-[var(--public-text)] sm:text-base">{sport.name}</span>
+                        <span className={`mt-3 line-clamp-2 font-black text-[var(--public-text)] ${compactHero ? 'text-xs sm:text-sm' : 'text-sm sm:text-base'}`}>{sport.name}</span>
                     </Link>
                 ))}
             </div>
@@ -279,14 +286,14 @@ export default function PublicIndex({ app_name, competition, stats, sports_catal
         </div></section>
     );
     const medalsSection = (
-        <section id="medals" className="public-below-fold relative scroll-mt-24 overflow-hidden bg-[var(--public-dark-soft)] py-20 sm:py-24">
+        <section id="medals" className={`public-below-fold relative scroll-mt-24 overflow-hidden bg-[var(--public-dark-soft)] ${hasMedals ? 'py-20 sm:py-24' : 'py-14 sm:py-16'}`}>
             <div className="absolute -right-32 -top-32 size-96 rounded-full bg-[var(--public-highlight-soft)] blur-3xl" />
             <div className="relative mx-auto max-w-7xl px-4 sm:px-6">
                 <div className="grid items-center gap-6 sm:grid-cols-[1fr_auto]">
                     <PublicSectionHeading eyebrow={t('Standings')} title={t('Medal standings')} description={t('Official standings based on confirmed results.')} />
-                    <figure className="mx-auto h-64 w-44 overflow-hidden rounded-2xl sm:mx-0 sm:h-80 sm:w-56">
+                    {hasMedals && <figure className="mx-auto h-64 w-44 overflow-hidden rounded-2xl sm:mx-0 sm:h-80 sm:w-56">
                         <SafeImage src="/images/mascots/pose-piala.webp" alt={locale === 'ms' ? 'Maskot SAF 20 meraikan kemenangan dengan piala dan pingat' : 'SAF 20 mascot celebrating with a trophy and medal'} loading="lazy" decoding="async" className="size-full object-contain drop-shadow-xl" />
-                    </figure>
+                    </figure>}
                 </div>
                 {hasMedals ? (
                     <div className="mt-10 grid gap-4 lg:grid-cols-[1.1fr_.9fr]">
@@ -300,17 +307,17 @@ export default function PublicIndex({ app_name, competition, stats, sports_catal
                             <Link href={route('public.medals')} className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/15 px-4 text-sm font-bold text-white transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--public-highlight)]">{t('View full standings')}<ArrowRight className="size-4" aria-hidden="true" /></Link>
                         </div>
                     </div>
-                ) : <div className="mt-12"><PublicEmptyState text={t('Medal standings will be updated after the final events are completed.')}><Link href={route('public.medals')} className="inline-flex min-h-11 items-center gap-2 text-sm font-bold text-[var(--public-primary)] hover:underline">{t('View medal table')}<ArrowRight className="size-4" aria-hidden="true" /></Link></PublicEmptyState></div>}
+                ) : <div className="mt-8"><PublicEmptyState text={t('Medal standings will be updated after the final events are completed.')}><Link href={route('public.medals')} className="inline-flex min-h-11 items-center gap-2 text-sm font-bold text-[var(--public-primary)] hover:underline">{t('View medal table')}<ArrowRight className="size-4" aria-hidden="true" /></Link></PublicEmptyState></div>}
             </div>
         </section>
     );
-    const sections: Record<HomeSection, ReactNode> = { banner: bannerSection, progress: progressSection, liveBanner: liveBannerSection, overview: overviewSection, explore: exploreSection, sports: sportsSection, live: liveSection, faculties: facultiesSection, medals: medalsSection };
+    const sections: Record<HomeSection, ReactNode> = { banner: bannerSection, progress: progressSection, overview: overviewSection, explore: exploreSection, sports: sportsSection, live: liveSection, faculties: facultiesSection, medals: medalsSection };
 
     return (
         <PublicLayout title={competition?.name || app_name} appName={app_name} current="home" description={competition?.description || t('Official competition schedules, results, athletes and medal standings.')} canonical={route('public.index')}>
             <Head>
                 {phase === 'before' && <link rel="preload" as="image" href="/images/banner/banner-saf-20-2026.webp" fetchPriority="high" />}
-                <link rel="preload" as="image" href="/images/mascots/pose-welcome.webp" />
+                {!compactHero && <link rel="preload" as="image" href="/images/mascots/pose-welcome.webp" />}
             </Head>
             <main>
                 {error && <div className="mx-auto max-w-7xl px-4 pt-8 sm:px-6"><PublicErrorState title={t('Competition data unavailable')} description={error} onRetry={() => router.reload()} /></div>}
@@ -319,6 +326,7 @@ export default function PublicIndex({ app_name, competition, stats, sports_catal
                     title={competition?.name || app_name}
                     intro={competition?.description || t('Follow schedules, latest results and medal standings in one official view.')}
                     icon={<Trophy className="size-4" />}
+                    compact={compactHero}
                     media={
                         <div className="relative mx-auto flex min-h-72 w-full max-w-[20rem] items-end justify-center sm:min-h-96 sm:max-w-[26rem] lg:min-h-[45rem] lg:max-w-[36rem]">
                             <div aria-hidden="true" className="absolute bottom-5 size-64 rounded-full bg-[var(--public-primary)]/25 blur-3xl sm:size-80 lg:size-[28rem]" />
@@ -326,22 +334,26 @@ export default function PublicIndex({ app_name, competition, stats, sports_catal
                         </div>
                     }
                 >
-                    <div className="mt-7">
+                    <div className={compactHero ? 'mt-6' : 'mt-7'}>
+                            {liveMatches.length > 0 && (
+                                <a href="#live-updates" className="mb-4 inline-flex min-h-11 items-center gap-2.5 rounded-full border border-red-400/40 bg-red-500/15 px-4 text-sm font-black text-white transition hover:bg-red-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300">
+                                    <span className="relative flex size-2" aria-hidden="true"><span className="absolute inline-flex size-full animate-ping rounded-full bg-red-400 opacity-75 motion-reduce:animate-none" /><span className="relative inline-flex size-2 rounded-full bg-red-500" /></span>
+                                    {t('Live now')}
+                                    <span className="rounded-full bg-red-500 px-2 py-0.5 text-xs tabular-nums">{liveMatches.length}</span>
+                                    <span className="inline-flex items-center gap-1 text-red-200">{t('Watch now')}<ArrowRight className="size-4" aria-hidden="true" /></span>
+                                </a>
+                            )}
                             <div className="flex flex-wrap items-center gap-3">
                                 <Button asChild size="lg" className="public-action-highlight min-h-11 bg-[var(--public-highlight)] px-5 text-sm font-bold text-[var(--public-dark)] hover:brightness-105">
                                     <Link href={hasPublishedFixtures ? route('public.schedule') : route('public.sports')}>{t(hasPublishedFixtures ? 'View schedule & results' : 'Explore sports programme')}<ArrowRight className="size-4" /></Link>
                                 </Button>
                                 <Button asChild variant="outline" size="lg" className="min-h-11 border-white/15 bg-white/5 px-5 text-sm font-bold text-white hover:bg-white/10 hover:text-white">
-                                    <Link href={route('public.athletes')}>{t('Athletes & Teams')}</Link>
+                                    {phase === 'before'
+                                        ? <Link href={route('public.athletes')}>{t('Athletes & Teams')}</Link>
+                                        : <Link href={route('public.medals')}><Medal className="size-4" aria-hidden="true" />{t('Medal standings')}</Link>}
                                 </Button>
                             </div>
-                            <div className="mt-5 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
-                                <section aria-label={t('Competition dates')} className="min-w-0 rounded-2xl border border-white/10 bg-white/5 p-4 text-left">
-                                    <div className="flex items-center gap-2.5"><span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-white/10 text-[var(--public-highlight)]"><CalendarDays className="size-4" aria-hidden="true" /></span><h2 className="text-xs font-black uppercase tracking-[.16em] text-white/80">{t('Competition dates')}</h2></div>
-                                    <div className="mt-3 grid gap-2 sm:grid-cols-2">{competitionPhases.map((phase) => <div key={phase.id} className="min-w-0 rounded-xl border border-white/10 bg-slate-950/40 px-3 py-2.5"><p className="truncate text-xs font-black uppercase tracking-[.12em] text-[var(--public-highlight)]">{t(phase.label)}</p><p className="mt-1 text-sm font-bold tabular-nums text-white">{formatDateRange(phase.start_date, phase.end_date, locale, t)}</p></div>)}</div>
-                                </section>
-                                {countdown && <div className="inline-flex items-center gap-3 rounded-xl border border-[var(--public-highlight)]/25 bg-[var(--public-highlight)]/10 px-4 py-3 text-sm text-white/75"><span className="flex size-8 items-center justify-center rounded-lg bg-[var(--public-highlight)]/15 text-[var(--public-highlight)]"><Clock3 className="size-4" /></span><span><small className="block text-xs font-black uppercase tracking-[.12em] text-[var(--public-highlight)]">{t('Starts in')} · {t(countdownPhase.label)}</small><b className="font-black tabular-nums text-white">{countdown.days}d {countdown.hours}h {countdown.minutes}m</b></span></div>}
-                            </div>
+                            <PhaseTimeline now={now} locale={locale} t={t} />
                             {competition && showRegistration && <section aria-label={t('Registration dates & alerts')} className="mt-4 w-full rounded-2xl border border-white/15 bg-slate-950/45 p-4 text-left shadow-lg backdrop-blur-sm sm:p-5">
                                 <div className="flex items-start gap-3">
                                     <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-[var(--public-highlight)]/15 text-[var(--public-highlight)]"><BellRing className="size-4" aria-hidden="true" /></span>
@@ -361,6 +373,30 @@ export default function PublicIndex({ app_name, competition, stats, sports_catal
             </main>
         </PublicLayout>
     );
+}
+
+/** Both competition phases with where each one stands: finished, running today, or counting down. */
+function PhaseTimeline({ now, locale, t }: { now: number; locale: string; t: Translate }) {
+    return <section aria-label={t('Competition dates')} className="mt-5 grid gap-2 sm:grid-cols-2">
+        {competitionPhases.map((item) => {
+            const state = competitionPhaseState(item, now);
+            const countdown = state === 'upcoming' ? countdownParts(phaseStartsAt(item), now) : null;
+            const { day, total } = competitionPhaseDay(item, now);
+            const tone = state === 'now'
+                ? 'border-[var(--public-highlight)]/50 bg-[var(--public-highlight)]/10'
+                : state === 'done' ? 'border-white/10 bg-white/[.03]' : 'border-white/10 bg-slate-950/40';
+
+            return <div key={item.id} aria-current={state === 'now' ? 'step' : undefined} className={`min-w-0 rounded-2xl border px-4 py-3 text-left ${tone}`}>
+                <div className="flex min-h-6 items-center justify-between gap-3">
+                    <p className="truncate text-xs font-black uppercase tracking-[.14em] text-[var(--public-highlight)]">{t(item.label)}</p>
+                    {state === 'now' && <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--public-highlight)] px-2.5 py-0.5 text-xs font-black text-[var(--public-dark)]"><span aria-hidden="true" className="size-1.5 rounded-full bg-[var(--public-dark)]" />{t('Day')} {day} {t('of')} {total}</span>}
+                    {state === 'done' && <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-white/60"><CheckCircle2 className="size-3.5" aria-hidden="true" />{t('Completed')}</span>}
+                    {countdown && <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold tabular-nums text-white/75"><Clock3 className="size-3.5 text-[var(--public-highlight)]" aria-hidden="true" />{t('Starts in')} {countdown.days}d {countdown.hours}h {countdown.minutes}m</span>}
+                </div>
+                <p className={`mt-1.5 flex items-center gap-2 text-sm font-bold tabular-nums ${state === 'done' ? 'text-white/60' : 'text-white'}`}><CalendarDays className="size-3.5 shrink-0 text-white/50" aria-hidden="true" />{formatDateRange(item.start_date, item.end_date, locale, t)}</p>
+            </div>;
+        })}
+    </section>;
 }
 
 function RegistrationWindow({ label, detail, start, end, status, locale, t }: {

@@ -38,9 +38,10 @@ export default function PublicLiveUpdates({ upcoming, results, completedMatches,
     const scheduled = upcoming.filter((match) => match.status !== 'in_progress');
     const updatedLabel = formatUpdated(updatedAt, locale);
     const scheduleUrl = route('public.schedule');
+    const progress = totalMatches > 0 ? Math.round((completedMatches / totalMatches) * 100) : 0;
 
     return (
-        <section id="live-updates" aria-labelledby="live-updates-heading" className="public-below-fold scroll-mt-24 border-y border-[var(--public-dark-border)] bg-white py-20 sm:py-24">
+        <section id="live-updates" aria-labelledby="live-updates-heading" className="public-below-fold scroll-mt-24 border-y border-[var(--public-dark-border)] bg-white py-14 sm:py-16">
             <div className="mx-auto max-w-7xl px-4 sm:px-6">
                 <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
                     <PublicSectionHeading id="live-updates-heading" eyebrow={t('Latest')} title={t('Live competition updates')} description={t('Fixtures and results update automatically throughout the competition.')} />
@@ -67,6 +68,14 @@ export default function PublicLiveUpdates({ upcoming, results, completedMatches,
                     <SummaryStat label={t('Upcoming')} value={scheduled.length} />
                     <SummaryStat label={t('Completed')} value={totalMatches > 0 ? `${completedMatches}/${totalMatches}` : completedMatches} />
                 </dl>
+                {totalMatches > 0 && (
+                    <div className="mt-3 flex items-center gap-3">
+                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--public-dark-soft)]" role="progressbar" aria-label={t('Competition progress')} aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
+                            <div className="h-full rounded-full bg-gradient-to-r from-[var(--public-primary)] via-[var(--public-accent)] to-[var(--public-highlight)]" style={{ width: `${progress}%` }} />
+                        </div>
+                        <span className="shrink-0 text-xs font-black tabular-nums text-[var(--public-dark-faint)]">{progress}%</span>
+                    </div>
+                )}
 
                 {live.length > 0 && (
                     <div className="mt-8 overflow-hidden rounded-2xl border border-red-200 bg-red-50/60">
