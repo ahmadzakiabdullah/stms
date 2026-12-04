@@ -117,7 +117,7 @@ class User extends Authenticatable implements MustVerifyEmail
 
         if ($this->hasRole('technical-sport')) {
             return $this->organization_id !== null
-                && Sport::withoutGlobalScopes()->whereKey($sportId)->where('organization_id', $this->organization_id)->exists();
+                && Sport::query()->whereKey($sportId)->where('organization_id', $this->organization_id)->exists();
         }
 
         if ($this->hasRole('admin-sport')) {
