@@ -183,6 +183,7 @@ class ResultController extends Controller
         Gate::authorize('update', $result);
         $organization = $result->organization;
         abort_unless($organization, 404);
+        $wasApproved = $result->status === Result::STATUS_APPROVED;
 
         $result = $action->handle(
             $organization,
@@ -193,7 +194,9 @@ class ResultController extends Controller
         $this->notifyMatchParticipants($result, 'updated');
 
         return redirect()->route('results.index')
-            ->with('success', 'Result updated successfully.');
+            ->with('success', $wasApproved && $result->status === Result::STATUS_SUBMITTED
+                ? 'Result updated. It was sent back for approval.'
+                : 'Result updated successfully.');
     }
 
     public function destroy(Result $result, DeleteResult $action): RedirectResponse
