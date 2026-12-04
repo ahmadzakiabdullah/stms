@@ -40,6 +40,7 @@ use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Http\Request;
+use Illuminate\Routing\RedirectController;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
@@ -83,9 +84,14 @@ Route::get('/sports/{sport}', [PublicPortalController::class, 'sport'])->where('
 Route::get('/faculties', [PublicPortalController::class, 'faculties'])->name('public.faculties');
 Route::get('/venues', [PublicPortalController::class, 'venues'])->name('public.venues');
 // Matches, results and live all share the same data as the consolidated schedule page.
-Route::redirect('/matches', '/schedule', 301)->name('public.matches');
-Route::redirect('/results', '/schedule', 301)->name('public.results');
-Route::redirect('/live', '/schedule', 301)->name('public.live');
+// GET-only: Route::redirect() registers every verb, and under route:cache the first match wins,
+// so it swallowed POST /results (results.store) in production. See CompiledRoutesTest.
+foreach (['matches', 'results', 'live'] as $legacy) {
+    Route::get('/'.$legacy, RedirectController::class)
+        ->defaults('destination', '/schedule')
+        ->defaults('status', 301)
+        ->name('public.'.$legacy);
+}
 Route::get('/news', [PublicPortalController::class, 'info'])->defaults('section', 'news')->name('public.news');
 Route::get('/downloads', [PublicPortalController::class, 'info'])->defaults('section', 'downloads')->name('public.downloads');
 Route::get('/faq', [PublicPortalController::class, 'info'])->defaults('section', 'faq')->name('public.faq');
