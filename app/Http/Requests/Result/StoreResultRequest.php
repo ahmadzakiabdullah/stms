@@ -16,7 +16,10 @@ class StoreResultRequest extends FormRequest
     {
         $organizationId = $this->user()?->organization_id;
         $isSuperAdmin = $this->user()?->hasRole('super-admin');
-        $tenant = fn ($query) => $isSuperAdmin ? $query : $query->where('organization_id', $organizationId);
+        // Global admin-sport users have no organization; ResultPolicy limits them to their
+        // assigned sports and ResultService keeps the winner inside the match's organization.
+        $unscoped = $isSuperAdmin || $this->user()?->isGlobalSportAdmin();
+        $tenant = fn ($query) => $unscoped ? $query : $query->where('organization_id', $organizationId);
 
         return [
             'match_id' => ['required', 'uuid', Rule::exists('matches', 'id')->where($tenant)],

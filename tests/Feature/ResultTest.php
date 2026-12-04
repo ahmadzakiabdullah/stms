@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Notifications\MatchResultNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 use Tests\Traits\CreatesTenantUsers;
 
@@ -381,5 +382,81 @@ class ResultTest extends TestCase
             fn ($n) => $n->action === 'removed');
         Notification::assertSentTo($data['awayUser'], MatchResultNotification::class,
             fn ($n) => $n->action === 'removed');
+    }
+
+    /**
+     * @return array{org: Organization, sport: Sport, match: Fixture, home: Participant, user: User}
+     */
+    private function seedGlobalAdminSportMatch(): array
+    {
+        $org = Organization::factory()->create();
+        $sport = Sport::factory()->create(['organization_id' => $org->id]);
+        $event = Event::factory()->create(['organization_id' => $org->id, 'sport_id' => $sport->id]);
+        $home = Participant::factory()->create(['organization_id' => $org->id]);
+        $away = Participant::factory()->create(['organization_id' => $org->id]);
+        $match = Fixture::factory()->create([
+            'organization_id' => $org->id, 'event_id' => $event->id,
+            'home_participant_id' => $home->id, 'away_participant_id' => $away->id,
+        ]);
+
+        // A global admin-sport user: no organization, sports assigned across tenants.
+        $user = User::factory()->create(['organization_id' => null]);
+        $user->assignRole(Role::firstOrCreate(['name' => 'admin-sport', 'guard_name' => 'web']));
+        $user->sports()->attach($sport->id, ['organization_id' => $org->id]);
+
+        return compact('org', 'sport', 'match', 'home', 'user');
+    }
+
+    public function test_global_admin_sport_can_record_and_edit_a_result_for_an_assigned_sport(): void
+    {
+        $data = $this->seedGlobalAdminSportMatch();
+
+        $this->actingAs($data['user'])->post(route('results.store'), [
+            'match_id' => $data['match']->id,
+            'score_home' => 2,
+            'score_away' => 1,
+            'winner_participant_id' => $data['home']->id,
+        ])->assertSessionHasNoErrors()->assertRedirect(route('results.index'));
+
+        $result = Result::withoutGlobalScopes()->where('match_id', $data['match']->id)->firstOrFail();
+        $this->assertSame($data['org']->id, $result->organization_id);
+
+        $this->actingAs($data['user'])->put(route('results.update', $result), [
+            'match_id' => $data['match']->id,
+            'score_home' => 2,
+            'score_away' => 0,
+            'winner_participant_id' => $data['home']->id,
+        ])->assertSessionHasNoErrors()->assertRedirect(route('results.index'));
+
+        $this->assertSame(0, $result->fresh()->score_away);
+    }
+
+    public function test_global_admin_sport_cannot_record_a_result_for_an_unassigned_sport(): void
+    {
+        $data = $this->seedGlobalAdminSportMatch();
+        $data['user']->sports()->detach();
+
+        $this->actingAs($data['user'])->post(route('results.store'), [
+            'match_id' => $data['match']->id,
+            'score_home' => 2,
+            'score_away' => 1,
+        ])->assertForbidden();
+
+        $this->assertDatabaseMissing('results', ['match_id' => $data['match']->id]);
+    }
+
+    public function test_global_admin_sport_cannot_pick_a_winner_from_another_organization(): void
+    {
+        $data = $this->seedGlobalAdminSportMatch();
+        $outsider = Participant::factory()->create(['organization_id' => Organization::factory()->create()->id]);
+
+        $this->actingAs($data['user'])->post(route('results.store'), [
+            'match_id' => $data['match']->id,
+            'score_home' => 2,
+            'score_away' => 1,
+            'winner_participant_id' => $outsider->id,
+        ])->assertSessionHasErrors('winner_participant_id');
+
+        $this->assertDatabaseMissing('results', ['match_id' => $data['match']->id]);
     }
 }

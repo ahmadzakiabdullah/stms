@@ -104,6 +104,17 @@ class User extends Authenticatable implements MustVerifyEmail
      * Whether the user may manage matches/results for the given sport.
      * Admin-sport users are limited to the sports assigned to them.
      */
+    /**
+     * An admin-sport user not bound to an organization, who manages their assigned
+     * sports across organizations.
+     */
+    public function isGlobalSportAdmin(): bool
+    {
+        return $this->organization_id === null
+            && $this->hasRole('admin-sport')
+            && ! $this->hasRole(['super-admin', 'org-admin']);
+    }
+
     public function canManageSport(string $sportId): bool
     {
         if ($this->hasRole('super-admin') || $this->hasRole('org-admin')) {

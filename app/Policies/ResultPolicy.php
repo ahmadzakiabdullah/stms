@@ -19,6 +19,10 @@ class ResultPolicy
             return true;
         }
 
+        if ($user->isGlobalSportAdmin()) {
+            return $user->canManageSport($result->match->event->sport_id);
+        }
+
         return $user->organization_id === $result->organization_id;
     }
 
@@ -41,19 +45,7 @@ class ResultPolicy
             return false;
         }
 
-        if ($user->hasRole('super-admin')) {
-            return true;
-        }
-
-        if ($user->organization_id !== $result->organization_id) {
-            return false;
-        }
-
-        if ($user->hasRole('org-admin')) {
-            return true;
-        }
-
-        return $user->canManageSport($result->match->event->sport_id);
+        return $this->managesResult($user, $result);
     }
 
     public function delete(User $user, Result $result): bool
@@ -62,19 +54,7 @@ class ResultPolicy
             return false;
         }
 
-        if ($user->hasRole('super-admin')) {
-            return true;
-        }
-
-        if ($user->organization_id !== $result->organization_id) {
-            return false;
-        }
-
-        if ($user->hasRole('org-admin')) {
-            return true;
-        }
-
-        return $user->canManageSport($result->match->event->sport_id);
+        return $this->managesResult($user, $result);
     }
 
     public function submit(User $user, Result $result): bool
@@ -97,5 +77,27 @@ class ResultPolicy
     {
         return $user->hasRole('super-admin')
             || ($user->hasRole('org-admin') && $user->organization_id === $result->organization_id);
+    }
+
+    private function managesResult(User $user, Result $result): bool
+    {
+        if ($user->hasRole('super-admin')) {
+            return true;
+        }
+
+        // Global admin-sport users have no organization to compare: their sports decide.
+        if ($user->isGlobalSportAdmin()) {
+            return $user->canManageSport($result->match->event->sport_id);
+        }
+
+        if ($user->organization_id !== $result->organization_id) {
+            return false;
+        }
+
+        if ($user->hasRole('org-admin')) {
+            return true;
+        }
+
+        return $user->canManageSport($result->match->event->sport_id);
     }
 }
