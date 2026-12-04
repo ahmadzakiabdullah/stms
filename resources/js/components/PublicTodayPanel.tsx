@@ -1,6 +1,7 @@
 import { type PublicMatch } from '@/components/PublicMatchCard';
 import PublicMatchRow from '@/components/PublicMatchRow';
 import { useI18n } from '@/lib/i18n';
+import { scheduleMatchUrl } from '@/lib/scheduleLink';
 import { SportIcon } from '@/lib/sportIcons';
 import { Link } from '@inertiajs/react';
 import { ArrowRight, CalendarDays, ChevronDown, Star } from 'lucide-react';
@@ -74,7 +75,7 @@ export default function PublicTodayPanel({ matches, myFacultyId, loading }: Prop
             </div>
 
             <ul aria-busy={loading} className={`grid gap-px bg-[var(--public-dark-border)] transition-opacity lg:grid-cols-2 [&>li]:bg-white lg:[&>li:last-child:nth-child(odd)]:col-span-2 ${loading ? 'opacity-60' : ''}`}>
-                {visible.map((match) => <PublicMatchRow key={match.id} match={match} href={`${scheduleUrl}#match-${match.id}`} />)}
+                {visible.map((match) => <PublicMatchRow key={match.id} match={match} href={scheduleMatchUrl(match.id)} />)}
             </ul>
 
             {ordered.length > COLLAPSED && (

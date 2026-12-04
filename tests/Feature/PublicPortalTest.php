@@ -457,6 +457,76 @@ class PublicPortalTest extends TestCase
             ->missing('faculty_fixtures'));
     }
 
+    public function test_schedule_sends_one_day_of_matches_and_counts_every_day(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-05 10:00', 'Asia/Kuala_Lumpur'));
+        $organization = Organization::factory()->create(['is_active' => true]);
+        $session = Session::factory()->create(['organization_id' => $organization->id, 'is_active' => true]);
+        config(['app.public_org_slug' => $organization->slug, 'app.public_session_slug' => $session->slug]);
+        $tournament = Tournament::factory()->forSession($session)->create();
+        $event = Event::factory()->forTournament($tournament)->create();
+        $home = Participant::factory()->create(['organization_id' => $organization->id, 'session_id' => $session->id, 'is_active' => true]);
+        $away = Participant::factory()->create(['organization_id' => $organization->id, 'session_id' => $session->id, 'is_active' => true]);
+        $match = fn (string $state, ?string $at) => Fixture::factory()->{$state}()->create([
+            'organization_id' => $organization->id, 'event_id' => $event->id,
+            'home_participant_id' => $home->id, 'away_participant_id' => $away->id,
+            'scheduled_at' => $at ? CarbonImmutable::parse($at, 'Asia/Kuala_Lumpur')->setTimezone(config('app.timezone')) : null,
+        ]);
+
+        $yesterday = $match('completed', '2026-12-04 15:00');
+        $todayResult = $match('completed', '2026-12-05 08:00');
+        $todayFixture = $match('scheduled', '2026-12-05 20:00');
+        // 6 Dec in Melaka although still 5 Dec in UTC.
+        $tomorrow = $match('scheduled', '2026-12-06 00:30');
+        $undated = $match('scheduled', null);
+
+        $days = [
+            ['key' => '2026-12-04', 'count' => 1],
+            ['key' => '2026-12-05', 'count' => 2],
+            ['key' => '2026-12-06', 'count' => 1],
+            ['key' => 'tbc', 'count' => 1],
+        ];
+
+        // Opens on today while today has matches, and sends only today's.
+        $this->get('/schedule')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('Public/Schedule')
+            ->where('day', '2026-12-05')
+            ->where('days', $days)
+            ->where('total_matches', 5)
+            ->has('upcoming', 1)->where('upcoming.0.id', $todayFixture->id)
+            ->has('completed', 1)->where('completed.0.id', $todayResult->id)
+            ->missing('results'));
+
+        $this->get('/schedule?day=2026-12-06')->assertInertia(fn (Assert $page) => $page
+            ->where('day', '2026-12-06')->has('upcoming', 1)->where('upcoming.0.id', $tomorrow->id)->has('completed', 0));
+
+        $this->get('/schedule?day=tbc')->assertInertia(fn (Assert $page) => $page
+            ->where('day', 'tbc')->has('upcoming', 1)->where('upcoming.0.id', $undated->id));
+
+        $this->get('/schedule?day=all')->assertInertia(fn (Assert $page) => $page
+            ->where('day', 'all')->has('upcoming', 3)->has('completed', 2));
+
+        // A link to one match opens its day, whatever ?day says.
+        $this->get('/schedule?day=2026-12-06&match='.$yesterday->id)->assertInertia(fn (Assert $page) => $page
+            ->where('day', '2026-12-04')->has('completed', 1)->where('completed.0.id', $yesterday->id));
+
+        // An unknown day falls back to the default.
+        $this->get('/schedule?day=2027-01-01')->assertInertia(fn (Assert $page) => $page->where('day', '2026-12-05'));
+    }
+
+    public function test_schedule_shows_every_day_when_today_has_no_matches(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-11-20 10:00', 'Asia/Kuala_Lumpur'));
+        $organization = Organization::factory()->create(['is_active' => true]);
+        $session = Session::factory()->create(['organization_id' => $organization->id, 'is_active' => true]);
+        config(['app.public_org_slug' => $organization->slug, 'app.public_session_slug' => $session->slug]);
+        $tournament = Tournament::factory()->forSession($session)->create();
+        $event = Event::factory()->forTournament($tournament)->create();
+        Fixture::factory()->count(2)->scheduled()->create(['organization_id' => $organization->id, 'event_id' => $event->id, 'scheduled_at' => now()->addDays(15)]);
+
+        $this->get('/schedule')->assertOk()->assertInertia(fn (Assert $page) => $page->where('day', 'all')->has('upcoming', 2));
+    }
+
     public function test_public_matches_inherit_the_event_venue_and_venues_list_combines_sources(): void
     {
         $organization = Organization::factory()->create(['is_active' => true]);

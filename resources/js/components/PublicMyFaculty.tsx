@@ -2,6 +2,7 @@ import ParticipantLogo from '@/components/ParticipantLogo';
 import { type PublicMatch } from '@/components/PublicMatchCard';
 import PublicMatchRow from '@/components/PublicMatchRow';
 import { useI18n } from '@/lib/i18n';
+import { scheduleMatchUrl } from '@/lib/scheduleLink';
 import { Link } from '@inertiajs/react';
 import { ArrowRight, CalendarClock, CheckCircle2, Star, X } from 'lucide-react';
 
@@ -32,7 +33,6 @@ export default function PublicMyFaculty({ faculties, fixtures, today, facultyId,
     const { t, locale } = useI18n();
     const displayName = (faculty: FollowableFaculty) => (locale === 'ms' ? faculty.name_ms || faculty.name : faculty.name);
     const faculty = faculties.find((item) => item.id === facultyId);
-    const scheduleUrl = route('public.schedule');
 
     if (faculties.length === 0) return null;
 
@@ -86,8 +86,8 @@ export default function PublicMyFaculty({ faculties, fixtures, today, facultyId,
                     <Link href={route('public.athletes', { faculty: faculty.name })} className="inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-[var(--public-primary)] hover:underline">{t('View contingent')}<ArrowRight className="size-4" aria-hidden="true" /></Link>
                 </div>
                 <div className="mt-3 grid gap-4 lg:grid-cols-2">
-                    <FacultyMatch title={t(next?.status === 'in_progress' ? 'Live now' : 'Next match')} icon={CalendarClock} match={next} empty={t('No upcoming fixtures scheduled.')} href={next ? `${scheduleUrl}#match-${next.id}` : undefined} />
-                    <FacultyMatch title={t('Latest result')} icon={CheckCircle2} match={last} empty={t('No official results recorded yet.')} href={last ? `${scheduleUrl}#match-${last.id}` : undefined} />
+                    <FacultyMatch title={t(next?.status === 'in_progress' ? 'Live now' : 'Next match')} icon={CalendarClock} match={next} empty={t('No upcoming fixtures scheduled.')} href={next ? scheduleMatchUrl(next.id) : undefined} />
+                    <FacultyMatch title={t('Latest result')} icon={CheckCircle2} match={last} empty={t('No official results recorded yet.')} href={last ? scheduleMatchUrl(last.id) : undefined} />
                 </div>
             </div>
         </section>
