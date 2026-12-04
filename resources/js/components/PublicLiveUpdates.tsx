@@ -38,6 +38,7 @@ export default function PublicLiveUpdates({ upcoming, results, completedMatches,
     const scheduled = upcoming.filter((match) => match.status !== 'in_progress');
     const updatedLabel = formatUpdated(updatedAt, locale);
     const scheduleUrl = route('public.schedule');
+    const hasResults = results.length > 0;
     const progress = totalMatches > 0 ? Math.round((completedMatches / totalMatches) * 100) : 0;
 
     return (
@@ -86,10 +87,12 @@ export default function PublicLiveUpdates({ upcoming, results, completedMatches,
                     </div>
                 )}
 
-                <div className="mt-8 grid gap-6 lg:grid-cols-2">
-                    <Panel id="schedule" icon={CalendarClock} title={t('Coming up')} count={scheduled.length} href={scheduleUrl} matches={scheduled.slice(0, limit)} variant="upcoming" loading={refreshing} empty={t('Schedule will be shown after publication.')} t={t} />
-                    <Panel id="results" icon={CheckCircle2} title={t('Recent results')} count={results.length} href={scheduleUrl} matches={results.slice(0, limit)} variant="result" loading={refreshing} empty={t('No official results recorded yet.')} t={t} />
+                {/* Until the first result is in, "Coming up" takes the full width instead of sitting beside an empty panel. */}
+                <div className={`mt-8 grid gap-6 ${hasResults ? 'lg:grid-cols-2' : ''}`}>
+                    <Panel id="schedule" icon={CalendarClock} title={t('Coming up')} count={scheduled.length} href={scheduleUrl} matches={scheduled.slice(0, hasResults ? limit : limit + 1)} variant="upcoming" loading={refreshing} empty={t('Schedule will be shown after publication.')} wide={!hasResults} t={t} />
+                    {hasResults && <Panel id="results" icon={CheckCircle2} title={t('Recent results')} count={results.length} href={scheduleUrl} matches={results.slice(0, limit)} variant="result" loading={refreshing} empty={t('No official results recorded yet.')} t={t} />}
                 </div>
+                {!hasResults && totalMatches > 0 && <p id="results" className="mt-4 flex scroll-mt-24 items-center gap-2 text-sm text-[var(--public-dark-faint)]"><CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />{t('No official results recorded yet.')}</p>}
             </div>
         </section>
     );
@@ -123,7 +126,7 @@ function PanelHeader({ icon: Icon, title, count, href, tone = 'default', t }: { 
     );
 }
 
-function Panel({ id, icon, title, count, href, matches, variant, loading, empty, t }: { id: string; icon: ComponentType<{ className?: string }>; title: string; count: number; href: string; matches: PublicMatch[]; variant: RowVariant; loading: boolean; empty: string; t: (key: string) => string }) {
+function Panel({ id, icon, title, count, href, matches, variant, loading, empty, wide = false, t }: { id: string; icon: ComponentType<{ className?: string }>; title: string; count: number; href: string; matches: PublicMatch[]; variant: RowVariant; loading: boolean; empty: string; wide?: boolean; t: (key: string) => string }) {
     return (
         <div id={id} className="flex scroll-mt-24 flex-col overflow-hidden rounded-2xl border border-[var(--public-dark-border)] bg-white shadow-[0_18px_50px_-40px_rgba(7,27,51,.7)]">
             <PanelHeader icon={icon} title={title} count={count} href={href} t={t} />
@@ -135,7 +138,7 @@ function Panel({ id, icon, title, count, href, matches, variant, loading, empty,
                     <p className="max-w-xs text-sm text-[var(--public-dark-faint)]">{empty}</p>
                 </div>
             ) : (
-                <ul aria-busy={loading} className={`divide-y divide-[var(--public-dark-border)] transition-opacity ${loading ? 'opacity-60' : ''}`}>
+                <ul aria-busy={loading} className={`transition-opacity ${wide ? 'grid gap-px bg-[var(--public-dark-border)] lg:grid-cols-2 [&>li]:bg-white lg:[&>li:last-child:nth-child(odd)]:col-span-2' : 'divide-y divide-[var(--public-dark-border)]'} ${loading ? 'opacity-60' : ''}`}>
                     {matches.map((match) => <PublicMatchRow key={match.id} match={match} variant={variant} href={`${href}#match-${match.id}`} />)}
                 </ul>
             )}

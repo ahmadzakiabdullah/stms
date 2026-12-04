@@ -17,12 +17,13 @@ export default function PublicPageHero({ eyebrow, title, breadcrumbParent, intro
     const heading = (
         <>
             {icon ? (
-                <p className="flex items-center gap-2 text-xs font-black uppercase tracking-[.24em] text-[var(--public-accent)]">
+                <p className={`items-center gap-2 text-xs font-black uppercase tracking-[.24em] text-[var(--public-accent)] ${compact ? 'hidden sm:flex' : 'flex'}`}>
                     {icon}{eyebrow}
                 </p>
             ) : null}
-            <h1 className="mt-4 max-w-3xl text-3xl font-bold leading-tight tracking-[-.035em] sm:text-5xl">{title}</h1>
-            {intro ? <p className="mt-4 max-w-2xl text-sm leading-6 text-white/75 sm:text-base sm:leading-7">{intro}</p> : null}
+            <h1 className={`max-w-3xl text-3xl font-bold leading-tight tracking-[-.035em] sm:mt-4 sm:text-5xl ${compact ? 'mt-0' : 'mt-4'}`}>{title}</h1>
+            {/* On phones a compact hero drops the intro so live matches come into view sooner. */}
+            {intro ? <p className={`mt-4 max-w-2xl text-sm leading-6 text-white/75 sm:text-base sm:leading-7 ${compact ? 'hidden sm:block' : ''}`}>{intro}</p> : null}
         </>
     );
 

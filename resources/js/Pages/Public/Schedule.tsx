@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { useI18n } from '@/lib/i18n';
+import { sportEventLabel } from '@/lib/eventLabel';
 import { Link, router } from '@inertiajs/react';
 import { CalendarDays, Clock3, List, Printer, Radio, Rows3, Search, SlidersHorizontal, Trophy, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -422,7 +423,7 @@ function CalendarMatchRow({ match, locale, t }: { match: ScheduleMatch; locale: 
             <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                     <p className="truncate text-sm font-black text-[var(--public-text)]">{teams}</p>
-                    <p className="mt-1 truncate text-xs font-semibold text-[var(--public-dark-faint)]">{match.sport} · {match.event}</p>
+                    <p className="mt-1 truncate text-xs font-semibold text-[var(--public-dark-faint)]">{sportEventLabel(match.sport, match.event)}</p>
                     <p className="mt-1 truncate text-xs text-[var(--public-dark-faint)]">{match.venue_label || match.venue || t('Venue TBC')}</p>
                 </div>
                 <span className="shrink-0 rounded-lg bg-[var(--public-primary-soft)] px-2 py-1 text-xs font-black text-[var(--public-primary)]">{time}</span>
