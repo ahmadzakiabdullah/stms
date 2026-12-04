@@ -11,6 +11,7 @@ import SafeImage from '@/components/SafeImage';
 import { Button } from '@/components/ui/button';
 import { SportIcon } from '@/lib/sportIcons';
 import { useI18n } from '@/lib/i18n';
+import { sportEventLabel } from '@/lib/eventLabel';
 import { Head, Link, router } from '@inertiajs/react';
 import { Activity, ArrowRight, BellRing, CalendarDays, CheckCircle2, Clock3, MapPin, Medal, Trophy, Users } from 'lucide-react';
 import { type ComponentType, Fragment, type ReactNode, useEffect, useState } from 'react';
@@ -44,14 +45,6 @@ const formatDate = (value: string | null, locale: string, includeTime = false) =
         timeZone: 'Asia/Kuala_Lumpur',
         ...(includeTime ? { hour: '2-digit', minute: '2-digit' } : {}),
     }).format(new Date(value));
-};
-
-const formatDateRange = (start: string | null, end: string | null, locale: string, t: Translate) => {
-    if (!start && !end) return t('Dates to be announced');
-    if (!start) return formatDate(end, locale) ?? t('Dates to be announced');
-    const startLabel = formatDate(start, locale) ?? t('Dates to be announced');
-    if (!end || start === end) return startLabel;
-    return `${startLabel} – ${formatDate(end, locale)}`;
 };
 
 const countdownParts = (target: number, now: number) => {
@@ -209,7 +202,7 @@ export default function PublicIndex({ app_name, competition, stats, sports_catal
                 </div>
                 <div className="rounded-2xl bg-[var(--public-dark)] p-5 text-white sm:p-6">
                     <div className="flex items-center justify-between gap-3"><p className="text-xs font-black uppercase tracking-[.18em] text-white/75">{t('Next fixture')}</p><Clock3 className="size-4 text-[var(--public-accent)]" /></div>
-                    {nextMatch ? <div className="mt-4"><p className="truncate text-xs font-bold text-[var(--public-accent)]"><span className="inline-flex items-center gap-1.5"><SportIcon name={nextMatch.sport || ''} className="text-sm leading-none" />{nextMatch.sport} · {nextMatch.event}</span></p><div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-center gap-3"><PublicTeamRow team={nextMatch.home} surface="dark" size="lg" /><span className="rounded-lg bg-white/10 px-2.5 py-1.5 text-xs font-black">{t('VS')}</span><PublicTeamRow team={nextMatch.away} surface="dark" size="lg" right /></div><p className="mt-3 flex items-center gap-1.5 text-xs text-white/75"><CalendarDays className="size-3.5" />{nextMatch.scheduled_at ? formatDate(nextMatch.scheduled_at, locale, true) : nextMeta || t('To be determined')}</p></div> : <p className="mt-3 text-sm text-white/75">{t('Schedule will be shown after publication.')}</p>}
+                    {nextMatch ? <div className="mt-4"><p className="truncate text-xs font-bold text-[var(--public-accent)]"><span className="inline-flex items-center gap-1.5"><SportIcon name={nextMatch.sport || ''} className="text-sm leading-none" />{sportEventLabel(nextMatch.sport, nextMatch.event)}</span></p><div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-center gap-3"><PublicTeamRow team={nextMatch.home} surface="dark" size="lg" /><span className="rounded-lg bg-white/10 px-2.5 py-1.5 text-xs font-black">{t('VS')}</span><PublicTeamRow team={nextMatch.away} surface="dark" size="lg" right /></div><p className="mt-3 flex items-center gap-1.5 text-xs text-white/75"><CalendarDays className="size-3.5" />{nextMatch.scheduled_at ? formatDate(nextMatch.scheduled_at, locale, true) : nextMeta || t('To be determined')}</p></div> : <p className="mt-3 text-sm text-white/75">{t('Schedule will be shown after publication.')}</p>}
                 </div>
             </div>
         </section>
@@ -336,18 +329,22 @@ export default function PublicIndex({ app_name, competition, stats, sports_catal
                 >
                     <div className={compactHero ? 'mt-6' : 'mt-7'}>
                             {liveMatches.length > 0 && (
-                                <a href="#live-updates" className="mb-4 inline-flex min-h-11 items-center gap-2.5 rounded-full border border-red-400/40 bg-red-500/15 px-4 text-sm font-black text-white transition hover:bg-red-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300">
+                                <a href="#live-updates" className="mb-4 inline-flex min-h-11 items-center gap-2.5 whitespace-nowrap rounded-full border border-red-400/40 bg-red-500/15 px-4 text-sm font-black text-white transition hover:bg-red-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300">
                                     <span className="relative flex size-2" aria-hidden="true"><span className="absolute inline-flex size-full animate-ping rounded-full bg-red-400 opacity-75 motion-reduce:animate-none" /><span className="relative inline-flex size-2 rounded-full bg-red-500" /></span>
                                     {t('Live now')}
                                     <span className="rounded-full bg-red-500 px-2 py-0.5 text-xs tabular-nums">{liveMatches.length}</span>
-                                    <span className="inline-flex items-center gap-1 text-red-200">{t('Watch now')}<ArrowRight className="size-4" aria-hidden="true" /></span>
+                                    <span className="inline-flex items-center gap-1 text-red-200"><span className="sr-only sm:not-sr-only">{t('Watch now')}</span><ArrowRight className="size-4" aria-hidden="true" /></span>
                                 </a>
                             )}
-                            <div className="flex flex-wrap items-center gap-3">
-                                <Button asChild size="lg" className="public-action-highlight min-h-11 bg-[var(--public-highlight)] px-5 text-sm font-bold text-[var(--public-dark)] hover:brightness-105">
-                                    <Link href={hasPublishedFixtures ? route('public.schedule') : route('public.sports')}>{t(hasPublishedFixtures ? 'View schedule & results' : 'Explore sports programme')}<ArrowRight className="size-4" /></Link>
+                            {/* Compact hero: both actions share one row on phones, with a shorter visible label. */}
+                            <div className={compactHero ? 'grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-center' : 'flex flex-wrap items-center gap-3'}>
+                                <Button asChild size="lg" className={`public-action-highlight min-h-11 bg-[var(--public-highlight)] text-sm font-bold text-[var(--public-dark)] hover:brightness-105 ${compactHero ? 'px-3 sm:px-5' : 'px-5'}`}>
+                                    <Link href={hasPublishedFixtures ? route('public.schedule') : route('public.sports')} aria-label={t(hasPublishedFixtures ? 'View schedule & results' : 'Explore sports programme')}>
+                                        {compactHero && hasPublishedFixtures ? <><span className="sm:hidden">{t('Schedule & results')}</span><span className="hidden sm:inline">{t('View schedule & results')}</span></> : t(hasPublishedFixtures ? 'View schedule & results' : 'Explore sports programme')}
+                                        <ArrowRight className={`size-4 ${compactHero ? 'hidden sm:block' : ''}`} />
+                                    </Link>
                                 </Button>
-                                <Button asChild variant="outline" size="lg" className="min-h-11 border-white/15 bg-white/5 px-5 text-sm font-bold text-white hover:bg-white/10 hover:text-white">
+                                <Button asChild variant="outline" size="lg" className={`min-h-11 border-white/15 bg-white/5 text-sm font-bold text-white hover:bg-white/10 hover:text-white ${compactHero ? 'px-3 sm:px-5' : 'px-5'}`}>
                                     {phase === 'before'
                                         ? <Link href={route('public.athletes')}>{t('Athletes & Teams')}</Link>
                                         : <Link href={route('public.medals')}><Medal className="size-4" aria-hidden="true" />{t('Medal standings')}</Link>}
@@ -375,9 +372,21 @@ export default function PublicIndex({ app_name, competition, stats, sports_catal
     );
 }
 
+/** "4 – 6 Dis 2026": the year and month are said once when the phase stays inside them. */
+const formatPhaseRange = (start: string, end: string, locale: string) => {
+    const formatter = new Intl.DateTimeFormat(locale === 'ms' ? 'ms-MY' : 'en-MY', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kuala_Lumpur' });
+    const from = new Date(`${start}T00:00:00+08:00`);
+    const to = new Date(`${end}T00:00:00+08:00`);
+
+    // formatRange is ES2021; the project's TS lib predates it, every supported browser has it.
+    const ranged = formatter as Intl.DateTimeFormat & { formatRange?: (from: Date, to: Date) => string };
+
+    return ranged.formatRange ? ranged.formatRange(from, to) : `${formatter.format(from)} – ${formatter.format(to)}`;
+};
+
 /** Both competition phases with where each one stands: finished, running today, or counting down. */
 function PhaseTimeline({ now, locale, t }: { now: number; locale: string; t: Translate }) {
-    return <section aria-label={t('Competition dates')} className="mt-5 grid gap-2 sm:grid-cols-2">
+    return <section aria-label={t('Competition dates')} className="mt-4 grid gap-2 sm:mt-5 sm:grid-cols-2">
         {competitionPhases.map((item) => {
             const state = competitionPhaseState(item, now);
             const countdown = state === 'upcoming' ? countdownParts(phaseStartsAt(item), now) : null;
@@ -386,14 +395,15 @@ function PhaseTimeline({ now, locale, t }: { now: number; locale: string; t: Tra
                 ? 'border-[var(--public-highlight)]/50 bg-[var(--public-highlight)]/10'
                 : state === 'done' ? 'border-white/10 bg-white/[.03]' : 'border-white/10 bg-slate-950/40';
 
-            return <div key={item.id} aria-current={state === 'now' ? 'step' : undefined} className={`min-w-0 rounded-2xl border px-4 py-3 text-left ${tone}`}>
-                <div className="flex min-h-6 items-center justify-between gap-3">
-                    <p className="truncate text-xs font-black uppercase tracking-[.14em] text-[var(--public-highlight)]">{t(item.label)}</p>
-                    {state === 'now' && <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--public-highlight)] px-2.5 py-0.5 text-xs font-black text-[var(--public-dark)]"><span aria-hidden="true" className="size-1.5 rounded-full bg-[var(--public-dark)]" />{t('Day')} {day} {t('of')} {total}</span>}
-                    {state === 'done' && <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-white/60"><CheckCircle2 className="size-3.5" aria-hidden="true" />{t('Completed')}</span>}
-                    {countdown && <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold tabular-nums text-white/75"><Clock3 className="size-3.5 text-[var(--public-highlight)]" aria-hidden="true" />{t('Starts in')} {countdown.days}d {countdown.hours}h {countdown.minutes}m</span>}
+            // Phones: one line per phase (label, dates, status). Wider screens: status beside the label, dates below.
+            return <div key={item.id} aria-current={state === 'now' ? 'step' : undefined} className={`flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-2xl border px-4 py-2.5 text-left sm:py-3 ${tone}`}>
+                <div className="flex min-w-0 items-baseline gap-2.5 sm:block">
+                    <p className="shrink-0 text-xs font-black uppercase tracking-[.14em] text-[var(--public-highlight)]">{t(item.label)}</p>
+                    <p className={`flex min-w-0 items-center gap-2 text-sm font-bold tabular-nums sm:mt-1.5 ${state === 'done' ? 'text-white/60' : 'text-white'}`}><CalendarDays className="hidden size-3.5 shrink-0 text-white/50 sm:block" aria-hidden="true" /><span className="truncate">{formatPhaseRange(item.start_date, item.end_date, locale)}</span></p>
                 </div>
-                <p className={`mt-1.5 flex items-center gap-2 text-sm font-bold tabular-nums ${state === 'done' ? 'text-white/60' : 'text-white'}`}><CalendarDays className="size-3.5 shrink-0 text-white/50" aria-hidden="true" />{formatDateRange(item.start_date, item.end_date, locale, t)}</p>
+                {state === 'now' && <span className="inline-flex shrink-0 items-center gap-1.5 self-center rounded-full bg-[var(--public-highlight)] px-2.5 py-0.5 text-xs font-black text-[var(--public-dark)] sm:self-start"><span aria-hidden="true" className="size-1.5 rounded-full bg-[var(--public-dark)]" />{t('Day')} {day} {t('of')} {total}</span>}
+                {state === 'done' && <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-white/60 sm:self-start"><CheckCircle2 className="size-3.5" aria-hidden="true" />{t('Completed')}</span>}
+                {countdown && <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold tabular-nums text-white/75 sm:self-start"><Clock3 className="size-3.5 text-[var(--public-highlight)]" aria-hidden="true" /><span className="sr-only sm:not-sr-only">{t('Starts in')}</span> {countdown.days}d {countdown.hours}h</span>}
             </div>;
         })}
     </section>;

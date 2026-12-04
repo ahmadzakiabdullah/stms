@@ -1,6 +1,7 @@
 import ParticipantLogo, { type ParticipantLogoSource } from '@/components/ParticipantLogo';
 import ParticipantName from '@/components/ParticipantName';
 import { useI18n } from '@/lib/i18n';
+import { sportEventLabel } from '@/lib/eventLabel';
 import { knockoutStageLabel, placeholderLabel, type SidePlaceholder } from '@/lib/knockout';
 import { SportIcon } from '@/lib/sportIcons';
 import { Link } from '@inertiajs/react';
@@ -90,7 +91,7 @@ export default function PublicMatchRow({ match, variant, href, eyebrow, hideMeta
                 <p className="flex min-w-0 items-center gap-1.5 text-xs font-black uppercase tracking-[.1em] text-[var(--public-primary)]">
                     {eyebrow ?? <>
                         <SportIcon name={match.sport || ''} className="shrink-0 text-xs leading-none" />
-                        <span className="truncate">{[match.sport, match.event].filter(Boolean).join(' · ') || t('Competition')}</span>
+                        <span className="truncate">{sportEventLabel(match.sport, match.event) || t('Competition')}</span>
                     </>}
                 </p>
                 <div className="mt-2 grid gap-1.5">

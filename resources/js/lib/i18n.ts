@@ -3151,10 +3151,12 @@ Object.assign(ms, {
 Object.assign(en, {
     'Day': 'Day',
     'View schedule & results': 'View schedule & results',
+    'Schedule & results': 'Schedule & results',
 });
 Object.assign(ms, {
     'Day': 'Hari',
     'View schedule & results': 'Lihat jadual & keputusan',
+    'Schedule & results': 'Jadual & keputusan',
 });
 
 export function useI18n() {
