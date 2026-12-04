@@ -9,7 +9,7 @@ declare const route: ZiggyRoute;
 declare module '@inertiajs/core' {
     interface PageProps {
         auth?: any;
-        flash?: { success?: string; error?: string };
+        flash?: { success?: string; error?: string; warning?: string };
         errors?: Record<string, string>;
     }
 }

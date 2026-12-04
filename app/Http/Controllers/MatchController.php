@@ -166,9 +166,9 @@ class MatchController extends Controller
         $conflicts = app(MatchScheduleConflictValidator::class)
             ->conflictsFor($organization, $request->validated());
 
-        if (! empty($conflicts)) {
+        if ($blocking = MatchScheduleConflictValidator::blocking($conflicts)) {
             return redirect()->back()
-                ->with('error', $this->conflictMessage($conflicts))
+                ->with('error', $this->conflictMessage($blocking))
                 ->withErrors(['scheduled_at' => 'The schedule clashes with an existing match.']);
         }
 
@@ -177,7 +177,7 @@ class MatchController extends Controller
             $request->validated()
         );
 
-        return redirect()->back()->with('success', 'Match created successfully.');
+        return $this->savedWithWarnings(redirect()->back()->with('success', 'Match created successfully.'), $conflicts);
     }
 
     public function update(UpdateMatchRequest $request, Fixture $match, UpdateMatch $action): RedirectResponse
@@ -193,9 +193,9 @@ class MatchController extends Controller
         $conflicts = app(MatchScheduleConflictValidator::class)
             ->conflictsFor($organization, $request->validated(), $match->id);
 
-        if (! empty($conflicts)) {
+        if ($blocking = MatchScheduleConflictValidator::blocking($conflicts)) {
             return redirect()->back()
-                ->with('error', $this->conflictMessage($conflicts))
+                ->with('error', $this->conflictMessage($blocking))
                 ->withErrors(['scheduled_at' => 'The schedule clashes with an existing match.']);
         }
 
@@ -205,7 +205,7 @@ class MatchController extends Controller
             $request->validated()
         );
 
-        return redirect()->back()->with('success', 'Match updated successfully.');
+        return $this->savedWithWarnings(redirect()->back()->with('success', 'Match updated successfully.'), $conflicts);
     }
 
     public function destroy(Fixture $match, DeleteMatch $action): RedirectResponse
@@ -265,6 +265,21 @@ class MatchController extends Controller
         $fixture->setAttribute('away_placeholder', $labels['away']);
 
         return $fixture;
+    }
+
+    /** Adds a warning naming athletes who also play another match at the same time. */
+    private function savedWithWarnings(RedirectResponse $response, array $conflicts): RedirectResponse
+    {
+        $warnings = MatchScheduleConflictValidator::warnings($conflicts);
+        if ($warnings === []) {
+            return $response;
+        }
+
+        $count = count($warnings);
+        $details = MatchScheduleConflictValidator::describe($warnings, 3);
+
+        return $response->with('warning', "Saved, but athletes also play {$count} other match(es) at that time: {$details}. "
+            .'They must choose one sport; let the team managers know.');
     }
 
     private function conflictMessage(array $conflicts): string

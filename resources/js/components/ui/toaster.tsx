@@ -1,4 +1,4 @@
-import { CheckCircle2, Info, X, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react';
 import { useSyncExternalStore } from 'react';
 
 import { cn } from '@/lib/utils';
@@ -9,6 +9,7 @@ const variants: Record<ToastVariant, { icon: typeof Info; className: string }> =
     success: { icon: CheckCircle2, className: 'text-emerald-600 dark:text-emerald-400' },
     error: { icon: XCircle, className: 'text-destructive' },
     info: { icon: Info, className: 'text-sky-600 dark:text-sky-400' },
+    warning: { icon: AlertTriangle, className: 'text-amber-600 dark:text-amber-400' },
 };
 
 export function Toaster({ locale = 'en' }: { locale?: string }) {
