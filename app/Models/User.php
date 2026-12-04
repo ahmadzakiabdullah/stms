@@ -100,14 +100,24 @@ class User extends Authenticatable implements MustVerifyEmail
             ->withTimestamps();
     }
 
+    /** Roles that run competitions sport by sport. */
+    public const SPORT_MANAGER_ROLES = ['admin-sport', 'technical-sport'];
+
     /**
      * Whether the user may manage matches/results for the given sport.
-     * Admin-sport users are limited to the sports assigned to them.
+     * Technical-sport users (sports centre / chief technical officer) manage
+     * every sport of their organization; admin-sport users are limited to
+     * the sports assigned to them.
      */
     public function canManageSport(string $sportId): bool
     {
         if ($this->hasRole('super-admin') || $this->hasRole('org-admin')) {
             return true;
+        }
+
+        if ($this->hasRole('technical-sport')) {
+            return $this->organization_id !== null
+                && Sport::query()->whereKey($sportId)->where('organization_id', $this->organization_id)->exists();
         }
 
         if ($this->hasRole('admin-sport')) {

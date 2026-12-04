@@ -41,6 +41,7 @@ class DatabaseSeeder extends Seeder
         $superAdmin = Role::firstOrCreate(['name' => 'super-admin', 'guard_name' => 'web']);
         Role::firstOrCreate(['name' => 'org-admin', 'guard_name' => 'web']);
         Role::firstOrCreate(['name' => 'admin-sport', 'guard_name' => 'web']);
+        Role::firstOrCreate(['name' => 'technical-sport', 'guard_name' => 'web']);
         Role::firstOrCreate(['name' => 'staff', 'guard_name' => 'web']);
         Role::firstOrCreate(['name' => 'faculty-representative', 'guard_name' => 'web']);
 
@@ -96,6 +97,13 @@ class DatabaseSeeder extends Seeder
                 'manage_results',
             ]);
         }
+
+        // Technical-sport (sports centre / chief technical officer) manages every
+        // sport of its organization and approves, locks and unlocks results.
+        Role::where('name', 'technical-sport')->first()?->givePermissionTo([
+            'manage_matches',
+            'manage_results',
+        ]);
 
         // Production seeding stops after tenant/RBAC bootstrap unless demo data
         // has been explicitly enabled. This prevents predictable accounts and

@@ -9,7 +9,7 @@ class EventPolicy
 {
     public function viewAny(User $user): bool
     {
-        if ($user->hasAnyRole(['super-admin', 'org-admin', 'admin-sport', 'tournament-manager'])) {
+        if ($user->hasAnyRole(['super-admin', 'org-admin', 'admin-sport', 'technical-sport', 'tournament-manager'])) {
             return true;
         }
 
@@ -26,7 +26,7 @@ class EventPolicy
             return false;
         }
 
-        if ($user->hasRole('admin-sport')) {
+        if ($user->hasAnyRole(User::SPORT_MANAGER_ROLES)) {
             return $user->canManageSport($event->sport_id);
         }
 
@@ -77,7 +77,7 @@ class EventPolicy
             return true;
         }
 
-        if ($user->hasRole('admin-sport')) {
+        if ($user->hasAnyRole(User::SPORT_MANAGER_ROLES)) {
             return $user->canManageSport($event->sport_id);
         }
 

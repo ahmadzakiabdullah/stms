@@ -30,8 +30,8 @@ class ResultController extends Controller
         $dataLoadFailed = false;
 
         $user = auth()->user();
-        $canApproveResults = $user->hasRole(['super-admin', 'org-admin']);
-        $scopeToAdminSports = $user->hasRole('admin-sport') && ! $user->hasRole(['super-admin', 'org-admin']);
+        $canApproveResults = $user->hasRole(['super-admin', 'org-admin', 'technical-sport']);
+        $scopeToAdminSports = $user->hasRole('admin-sport') && ! $user->hasRole(['super-admin', 'org-admin', 'technical-sport']);
         $sportIds = $scopeToAdminSports ? $user->sports()->pluck('sports.id') : null;
 
         $results = $this->safePaginatedQuery(function () use ($sportIds, $request) {
@@ -145,7 +145,7 @@ class ResultController extends Controller
             'matches' => $matches,
             'participants' => Participant::query()->active()->orderBy('name')->get(['id', 'name', 'slug']),
             'events' => $events,
-            'canManage' => $user->hasAnyRole(['super-admin', 'org-admin', 'admin-sport']),
+            'canManage' => $user->hasAnyRole(['super-admin', 'org-admin', 'admin-sport', 'technical-sport']),
             'canApproveResults' => $canApproveResults,
             'canUnlockResults' => $canApproveResults,
         ]);

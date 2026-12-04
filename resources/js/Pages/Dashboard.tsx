@@ -117,6 +117,7 @@ interface ActionItem {
 const roleLabels: Record<string, string> = {
     'super-admin': 'Super Administrator',
     'org-admin': 'Organization Administrator',
+    'technical-sport': 'Technical Director',
     'admin-sport': 'Sport Administrator',
     staff: 'Operations Staff',
 };
@@ -179,11 +180,12 @@ export default function Dashboard({
     const pipeline = registrationPipeline && typeof registrationPipeline === 'object' ? registrationPipeline : {};
     const squads = squadStats && typeof squadStats === 'object' ? squadStats : {};
     const roles = new Set((Array.isArray(user?.roles) ? user.roles : []).map((role) => role.name));
-    const primaryRole = ['super-admin', 'org-admin', 'admin-sport', 'staff'].find((role) => roles.has(role)) ?? 'system-user';
+    const primaryRole = ['super-admin', 'org-admin', 'technical-sport', 'admin-sport', 'staff'].find((role) => roles.has(role)) ?? 'system-user';
     const isAdministrator = roles.has('super-admin') || roles.has('org-admin');
     const isSuperAdmin = roles.has('super-admin');
-    const isSportAdministrator = roles.has('admin-sport');
-    const canViewAnalytics = isAdministrator || roles.has('staff');
+    const isTechnicalDirector = roles.has('technical-sport');
+    const isSportAdministrator = isTechnicalDirector || roles.has('admin-sport');
+    const canViewAnalytics = isAdministrator || isTechnicalDirector || roles.has('staff');
 
     const pending = Number(pipeline.pending ?? 0);
     const confirmed = Number(pipeline.confirmed ?? 0);
@@ -221,12 +223,14 @@ export default function Dashboard({
         { label: 'Open Analytics', description: 'Review completion and participation', route: 'reports.index', icon: ClipboardList },
         { label: 'Notifications', description: 'Review system updates', route: 'notifications.index', icon: Activity },
     ];
-    const actions = isAdministrator ? administratorActions : roles.has('admin-sport') ? sportAdminActions : staffActions;
+    const actions = isAdministrator ? administratorActions : isSportAdministrator ? sportAdminActions : staffActions;
     const workspaceLabel = isAdministrator ? 'Administration workspace' : isSportAdministrator ? 'Competition operations' : 'Reporting workspace';
     const workspaceDescription = isAdministrator
         ? 'Monitor registrations, competition readiness and tasks requiring attention.'
         : isSportAdministrator
-            ? 'Manage fixtures and results for your assigned sports.'
+            ? isTechnicalDirector
+                ? 'Manage fixtures and approve results for every sport.'
+                : 'Manage fixtures and results for your assigned sports.'
             : 'Review operational progress and reporting.';
     const secondaryAction = canViewAnalytics ? { label: 'Open Analytics', route: 'reports.index' } : actions[1];
 

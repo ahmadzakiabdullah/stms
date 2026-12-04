@@ -24,7 +24,7 @@ final class EventIndexService
     public function dataFor(User $user, array $filters): array
     {
         $this->dataLoadFailed = false;
-        $scopeToAdminSports = $user->hasRole('admin-sport') && ! $user->hasRole(['super-admin', 'org-admin']);
+        $scopeToAdminSports = $user->hasRole('admin-sport') && ! $user->hasRole(['super-admin', 'org-admin', 'technical-sport']);
         $sportIds = $scopeToAdminSports ? $user->sports()->pluck('sports.id') : null;
 
         $events = $this->safePaginatedQuery(function () use ($sportIds, $filters) {
