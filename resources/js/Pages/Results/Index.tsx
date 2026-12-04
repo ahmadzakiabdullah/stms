@@ -42,6 +42,7 @@ import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { matchLabel as matchCodeLabel } from '@/lib/matchNumber';
 import { useI18n } from '@/lib/i18n';
 import { formatVenueLabel } from '@/lib/venue';
+import { toast } from '@/lib/toast';
 import type { Result, Fixture, Participant, Event, Paginated } from '@/types';
 
 const resultSchema = z.object({
@@ -63,6 +64,12 @@ const resultSchema = z.object({
 });
 
 type ResultForm = z.infer<typeof resultSchema>;
+
+const scoreValue = (value: unknown): number | null => {
+    if (value === '' || value === null || value === undefined) return null;
+    const number = Number(value);
+    return Number.isFinite(number) ? number : null;
+};
 
 type ResultRow = Result;
 
@@ -311,7 +318,7 @@ export default function ResultsIndex({ results: resultsProp, matches: matchesPro
     const participants = useMemo(() => (Array.isArray(participantsProp) ? participantsProp : []), [participantsProp]);
     const events = useMemo(() => (Array.isArray(eventsProp) ? eventsProp : []), [eventsProp]);
 
-    const { register, handleSubmit, reset, watch, setValue, control, formState: { errors, isSubmitting } } = useForm<z.input<typeof resultSchema>, unknown, ResultForm>({
+    const { register, handleSubmit, reset, watch, setValue, setError, control, formState: { errors, isSubmitting } } = useForm<z.input<typeof resultSchema>, unknown, ResultForm>({
         resolver: zodResolver(resultSchema),
         defaultValues: {
             match_id: '',
@@ -474,15 +481,32 @@ export default function ResultsIndex({ results: resultsProp, matches: matchesPro
         ]);
         formData.scoring_events = (formData.scoring_events || []).filter((event) => (scoreByParticipant.get(event.participant_id) || 0) > 0);
 
+        // Server-side rule failures (e.g. draws not allowed, score above the sport's maximum,
+        // duplicate result) come back as Inertia errors; show them in the dialog instead of
+        // leaving it open with no feedback.
+        const onError = (serverErrors: Record<string, string>) => {
+            Object.entries(serverErrors).forEach(([field, message]) => {
+                const key = (field.startsWith('scoring_events') ? 'scoring_events' : field) as keyof ResultForm;
+                setError(key, { type: 'server', message });
+            });
+            toast.error(t('The result was not saved.'), Object.values(serverErrors).map((message) => t(message)).join(' '));
+        };
+
         if (editingResult) {
             router.put(route('results.update', editingResult.id), formData, {
                 onSuccess: () => closeDialog(),
+                onError,
             });
         } else {
             router.post(route('results.store'), formData, {
                 onSuccess: () => closeDialog(),
+                onError,
             });
         }
+    };
+
+    const onInvalid = () => {
+        toast.error(t('The result was not saved.'), t('Check the highlighted fields.'));
     };
 
     const unlockResult = (result: ResultRow) => {
@@ -541,7 +565,7 @@ export default function ResultsIndex({ results: resultsProp, matches: matchesPro
                             </Button>
                         </DialogTrigger>
                         <DialogContent className="max-h-[90vh] sm:max-w-lg overflow-y-auto">
-                            <form onSubmit={handleSubmit(onSubmit)}>
+                            <form onSubmit={handleSubmit(onSubmit, onInvalid)}>
                                 <DialogHeader>
                                     <DialogTitle>{editingResult ? t('Edit Result') : t('Record Result')}</DialogTitle>
                                     <DialogDescription>
@@ -575,7 +599,7 @@ export default function ResultsIndex({ results: resultsProp, matches: matchesPro
                                                 </Select>
                                             )}
                                         />
-                                        {errors.match_id && <p className="text-sm text-destructive">{errors.match_id.message}</p>}
+                                        {errors.match_id && <p className="text-sm text-destructive">{t(errors.match_id.message || '')}</p>}
                                         {dialogMatches.length === 0 && (
                                             <p className="text-sm text-muted-foreground">{t('No matches awaiting a result in this event.')}</p>
                                         )}
@@ -594,7 +618,7 @@ export default function ResultsIndex({ results: resultsProp, matches: matchesPro
                                                 <span className="line-clamp-2 break-words text-xs font-bold sm:text-sm">{participantName(selectedMatch?.home_participant)}</span>
                                                 <div className="flex items-center gap-0.5 sm:gap-1">
                                                     <Button type="button" variant="outline" size="icon" className="size-8 shrink-0 sm:size-9" onClick={() => adjustScore('score_home', -1)} aria-label={t('Decrease home score')}><Minus className="size-4" /></Button>
-                                                    <Input id="score_home" type="number" min="0" inputMode="numeric" className="h-11 w-12 px-1 text-center text-xl font-black tabular-nums sm:h-12 sm:w-16 sm:text-2xl" {...register('score_home', { valueAsNumber: true })} placeholder="0" aria-label={`${participantName(selectedMatch?.home_participant)} ${t('Score')}`} />
+                                                    <Input id="score_home" type="number" min="0" inputMode="numeric" className="h-11 w-12 px-1 text-center text-xl font-black tabular-nums sm:h-12 sm:w-16 sm:text-2xl" {...register('score_home', { setValueAs: scoreValue })} placeholder="0" aria-label={`${participantName(selectedMatch?.home_participant)} ${t('Score')}`} />
                                                     <Button type="button" variant="outline" size="icon" className="size-8 shrink-0 sm:size-9" onClick={() => adjustScore('score_home', 1)} aria-label={t('Increase home score')}><Plus className="size-4" /></Button>
                                                 </div>
                                             </div>
@@ -604,12 +628,16 @@ export default function ResultsIndex({ results: resultsProp, matches: matchesPro
                                                 <span className="line-clamp-2 break-words text-xs font-bold sm:text-sm">{participantName(selectedMatch?.away_participant)}</span>
                                                 <div className="flex items-center gap-0.5 sm:gap-1">
                                                     <Button type="button" variant="outline" size="icon" className="size-8 shrink-0 sm:size-9" onClick={() => adjustScore('score_away', -1)} aria-label={t('Decrease away score')}><Minus className="size-4" /></Button>
-                                                    <Input id="score_away" type="number" min="0" inputMode="numeric" className="h-11 w-12 px-1 text-center text-xl font-black tabular-nums sm:h-12 sm:w-16 sm:text-2xl" {...register('score_away', { valueAsNumber: true })} placeholder="0" aria-label={`${participantName(selectedMatch?.away_participant)} ${t('Score')}`} />
+                                                    <Input id="score_away" type="number" min="0" inputMode="numeric" className="h-11 w-12 px-1 text-center text-xl font-black tabular-nums sm:h-12 sm:w-16 sm:text-2xl" {...register('score_away', { setValueAs: scoreValue })} placeholder="0" aria-label={`${participantName(selectedMatch?.away_participant)} ${t('Score')}`} />
                                                     <Button type="button" variant="outline" size="icon" className="size-8 shrink-0 sm:size-9" onClick={() => adjustScore('score_away', 1)} aria-label={t('Increase away score')}><Plus className="size-4" /></Button>
                                                 </div>
                                             </div>
                                         </div>
                                     </div>
+
+                                    {(errors.score_home || errors.score_away) && (
+                                        <p className="text-sm text-destructive">{t(errors.score_home?.message || errors.score_away?.message || 'Check the scores.')}</p>
+                                    )}
 
                                     <WinnerHint match={selectedMatch} scoreHome={scoreHome} scoreAway={scoreAway} t={t} />
 
@@ -709,6 +737,7 @@ export default function ResultsIndex({ results: resultsProp, matches: matchesPro
                                             )}
                                         />
                                         <p className="text-xs text-muted-foreground">{t('Auto-set from scores — change only for special cases (e.g. forfeit).')}</p>
+                                        {errors.winner_participant_id && <p className="text-sm text-destructive">{t(errors.winner_participant_id.message || '')}</p>}
                                     </div>
 
                                     <div className="grid gap-2">
