@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\User;
 
+use App\Models\Organization;
 use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -65,8 +66,14 @@ class StoreUserRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        if ($this->user() && ! $this->user()->hasRole('super-admin') && ! $this->filled('organization_id')) {
-            $this->merge(['organization_id' => $this->user()->organization_id]);
+        // The users form has no organization picker. Without this, users created by a
+        // super-admin got no organization, so tenant-scoped validation rejected all their data.
+        if (! $this->filled('organization_id')) {
+            $organizationId = $this->user()?->organization_id ?? Organization::soleId();
+
+            if ($organizationId) {
+                $this->merge(['organization_id' => $organizationId]);
+            }
         }
     }
 }
