@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\PublicPortalService;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Inertia\Inertia;
@@ -10,6 +11,12 @@ use Inertia\Response;
 
 class PublicPortalController extends Controller
 {
+    private const SCHEDULE_TIMEZONE = 'Asia/Kuala_Lumpur';
+
+    private const SCHEDULE_ALL_DAYS = 'all';
+
+    private const SCHEDULE_TBC_DAY = 'tbc';
+
     public function __invoke(PublicPortalService $service): Response
     {
         return Inertia::render('Public/Index', $service->data());
@@ -80,12 +87,48 @@ class PublicPortalController extends Controller
         return Inertia::render('Public/Sport', $data);
     }
 
-    public function schedule(PublicPortalService $service): Response
+    public function schedule(Request $request, PublicPortalService $service): Response
     {
         $data = $service->data(null);
-        $data['completed'] = $data['results'];
+        $matches = collect($data['upcoming'])->concat($data['results']);
+        $dayOf = fn (array $match): string => $match['scheduled_at']
+            ? CarbonImmutable::parse($match['scheduled_at'])->setTimezone(self::SCHEDULE_TIMEZONE)->toDateString()
+            : self::SCHEDULE_TBC_DAY;
+        $counts = $matches->countBy($dayOf);
 
-        return Inertia::render('Public/Schedule', $data);
+        // A link to one match (?match=<id>, e.g. from the homepage) opens that match's day.
+        $target = $matches->firstWhere('id', (string) $request->query('match', ''));
+        $requested = $target ? $dayOf($target) : (string) $request->query('day', '');
+        $today = now(self::SCHEDULE_TIMEZONE)->toDateString();
+        $day = $requested === self::SCHEDULE_ALL_DAYS || $counts->has($requested)
+            ? $requested
+            : ($counts->has($today) ? $today : self::SCHEDULE_ALL_DAYS);
+
+        // Only the chosen day's matches are sent: the whole schedule is several hundred KB,
+        // too much for a phone on mobile data, and the page reloads it every minute on match days.
+        $onDay = fn (array $list): array => $day === self::SCHEDULE_ALL_DAYS
+            ? array_values($list)
+            : array_values(array_filter($list, fn (array $match) => $dayOf($match) === $day));
+
+        $days = $counts->keys()
+            ->sort(fn (string $a, string $b) => ($a === self::SCHEDULE_TBC_DAY) <=> ($b === self::SCHEDULE_TBC_DAY) ?: strcmp($a, $b))
+            ->map(fn (string $key) => ['key' => $key, 'count' => $counts[$key]])
+            ->values()
+            ->all();
+
+        $upcoming = $onDay($data['upcoming']);
+        $completed = $onDay($data['results']);
+        // Homepage-only data the schedule never shows.
+        unset($data['results'], $data['stats'], $data['medals']);
+
+        return Inertia::render('Public/Schedule', [
+            ...$data,
+            'upcoming' => $upcoming,
+            'completed' => $completed,
+            'day' => $day,
+            'days' => $days,
+            'total_matches' => $matches->count(),
+        ]);
     }
 
     public function athletes(Request $request, PublicPortalService $service): Response

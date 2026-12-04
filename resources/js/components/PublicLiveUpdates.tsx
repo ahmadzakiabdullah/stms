@@ -5,6 +5,7 @@ import PublicTodayPanel from '@/components/PublicTodayPanel';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useI18n } from '@/lib/i18n';
+import { scheduleMatchUrl } from '@/lib/scheduleLink';
 import { Link } from '@inertiajs/react';
 import { ArrowRight, CalendarClock, CheckCircle2, Radio, RefreshCw } from 'lucide-react';
 import { type ComponentType, type ReactNode } from 'react';
@@ -89,7 +90,7 @@ export default function PublicLiveUpdates({ upcoming, results, completedMatches,
                     <div className="mt-8 overflow-hidden rounded-2xl border border-red-200 bg-red-50/60">
                         <PanelHeader icon={Radio} title={t('Live now')} count={live.length} tone="live" href={scheduleUrl} t={t} />
                         <ul className="grid gap-px border-t border-red-100 bg-red-100 lg:grid-cols-2 [&>li]:bg-white lg:[&>li:last-child:nth-child(odd)]:col-span-2">
-                            {live.slice(0, 4).map((match) => <PublicMatchRow key={match.id} match={match} variant="live" href={`${scheduleUrl}#match-${match.id}`} />)}
+                            {live.slice(0, 4).map((match) => <PublicMatchRow key={match.id} match={match} variant="live" href={scheduleMatchUrl(match.id)} />)}
                         </ul>
                     </div>
                 )}
@@ -148,7 +149,7 @@ function Panel({ id, icon, title, count, href, matches, variant, loading, empty,
                 </div>
             ) : (
                 <ul aria-busy={loading} className={`transition-opacity ${wide ? 'grid gap-px bg-[var(--public-dark-border)] lg:grid-cols-2 [&>li]:bg-white lg:[&>li:last-child:nth-child(odd)]:col-span-2' : 'divide-y divide-[var(--public-dark-border)]'} ${loading ? 'opacity-60' : ''}`}>
-                    {matches.map((match) => <PublicMatchRow key={match.id} match={match} variant={variant} href={`${href}#match-${match.id}`} />)}
+                    {matches.map((match) => <PublicMatchRow key={match.id} match={match} variant={variant} href={scheduleMatchUrl(match.id)} />)}
                 </ul>
             )}
         </div>

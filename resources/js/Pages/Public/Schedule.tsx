@@ -11,11 +11,13 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { useI18n } from '@/lib/i18n';
+import { useMyFaculty } from '@/lib/myFaculty';
+import { type FollowableFaculty } from '@/components/PublicMyFaculty';
 import { sportEventLabel } from '@/lib/eventLabel';
 import { matchNumberLabelFromParts } from '@/lib/matchNumber';
 import { Link, router } from '@inertiajs/react';
-import { CalendarDays, Clock3, List, Printer, Radio, Rows3, Search, SlidersHorizontal, Trophy, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { CalendarDays, Clock3, List, Printer, Radio, Rows3, Search, SlidersHorizontal, Star, Trophy, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 type Props = {
     app_name: string;
@@ -26,6 +28,12 @@ type Props = {
     venues: string[];
     updated_at: string;
     error?: string | null;
+    /** The day the server sent matches for: YYYY-MM-DD, 'tbc' or 'all'. */
+    day?: string;
+    /** Every day with matches and how many, so the day picker works without loading them all. */
+    days?: { key: string; count: number }[];
+    total_matches?: number;
+    faculties?: FollowableFaculty[];
 };
 
 type TabType = 'all' | 'live' | 'upcoming' | 'completed';
@@ -66,14 +74,12 @@ const matchTime = (match: ScheduleMatch) => (match.scheduled_at ? new Date(match
 const byTime = (a: ScheduleMatch, b: ScheduleMatch) => matchTime(a) - matchTime(b) || a.match_number - b.match_number;
 const matchLabel = (match: ScheduleMatch) => match.display_code || match.match_code || matchNumberLabelFromParts(match.match_number, match.sport, match.category, match.event);
 
-/** Day the page opens on: a `?day=` link wins, then today while it has matches, else every day. */
-const initialDay = (matches: ScheduleMatch[]) => {
-    const requested = initialQueryParam('day');
-    if (requested) return requested;
-    const today = todayKey();
-
-    return matches.some((match) => scheduleDayKey(match.scheduled_at) === today) ? today : ALL_DAYS;
-};
+/** Props a day change or refresh asks the server for; the rest of the page stays as it is. */
+const DAY_PROPS = ['upcoming', 'completed', 'day', 'days', 'total_matches', 'updated_at'];
+const TAB_KEYS: TabType[] = ['all', 'live', 'upcoming', 'completed'];
+/** Faculties appear in links by their short name (?faculty=FTMK), which reads better than an id. */
+const facultyParam = (faculty: FollowableFaculty) => faculty.short_name || faculty.id;
+const matchHash = () => (typeof window === 'undefined' ? null : window.location.hash.match(/^#match-(.+)$/)?.[1] ?? null);
 
 const tabs: { key: TabType; label: string; icon: typeof CalendarDays }[] = [
     { key: 'all', label: 'All', icon: CalendarDays },
@@ -82,17 +88,25 @@ const tabs: { key: TabType; label: string; icon: typeof CalendarDays }[] = [
     { key: 'completed', label: 'Completed', icon: Trophy },
 ];
 
-export default function SchedulePage({ app_name, competition, upcoming = [], completed = [], sports_catalog = [], venues = [], updated_at, error = null }: Props) {
+export default function SchedulePage({ app_name, competition, upcoming = [], completed = [], sports_catalog = [], venues = [], updated_at, error = null, day: activeDay = ALL_DAYS, days: dayList = [], total_matches, faculties = [] }: Props) {
     const { t, locale } = useI18n();
-    const [activeTab, setActiveTab] = useState<TabType>('all');
+    // Every filter starts from the URL, so a link shared from this page opens the same view.
+    const [activeTab, setActiveTab] = useState<TabType>(() => TAB_KEYS.find(key => key === initialQueryParam('tab')) ?? 'all');
     const [sportFilter, setSportFilter] = useState(() => initialQueryParam('sport'));
     const [categoryFilter, setCategoryFilter] = useState(() => initialQueryParam('category'));
     const [venueFilter, setVenueFilter] = useState(() => initialQueryParam('venue'));
-    const [searchQuery, setSearchQuery] = useState('');
+    const [searchQuery, setSearchQuery] = useState(() => initialQueryParam('q'));
+    const [facultyFilter, setFacultyFilter] = useState(() => {
+        const wanted = initialQueryParam('faculty').toLowerCase();
+        return wanted ? faculties.find(faculty => facultyParam(faculty).toLowerCase() === wanted || faculty.id === wanted)?.id ?? '' : '';
+    });
     const [filtersOpen, setFiltersOpen] = useState(false);
-    const [viewMode, setViewMode] = useState<ViewMode>('list');
-    const [day, setDay] = useState(() => initialDay([...upcoming, ...completed]));
+    const [viewMode, setViewMode] = useState<ViewMode>(() => (initialQueryParam('view') === 'calendar' ? 'calendar' : 'list'));
     const [highlightId, setHighlightId] = useState<string | null>(null);
+    const [pendingMatch, setPendingMatch] = useState<string | null>(matchHash);
+    const askedServer = useRef(false);
+    const [loadingDay, setLoadingDay] = useState<string | null>(null);
+    const myFaculty = useMyFaculty(faculties.map(faculty => faculty.id));
 
     const allMatches = useMemo(() => {
         const live = upcoming.filter(m => m.status === 'in_progress');
@@ -143,6 +157,10 @@ export default function SchedulePage({ app_name, competition, upcoming = [], com
             matches = matches.filter(m => m.venue === venueFilter);
         }
 
+        if (facultyFilter) {
+            matches = matches.filter(m => m.home?.id === facultyFilter || m.away?.id === facultyFilter);
+        }
+
         if (searchQuery.trim()) {
             const query = searchQuery.toLowerCase();
             matches = matches.filter(m =>
@@ -157,26 +175,58 @@ export default function SchedulePage({ app_name, competition, upcoming = [], com
         }
 
         return matches;
-    }, [allMatches, activeTab, sportFilter, categoryFilter, venueFilter, searchQuery]);
+    }, [allMatches, activeTab, sportFilter, categoryFilter, venueFilter, facultyFilter, searchQuery]);
 
-    const days = useMemo(() => [...new Set(allMatches.all.map(match => scheduleDayKey(match.scheduled_at)))].sort(compareDays), [allMatches]);
-    const activeDay = days.includes(day) ? day : ALL_DAYS;
+    // The server sends only the chosen day, so the filters above already work on that day.
+    const filteredMatches = baseMatches;
     const today = todayKey();
+    const shownDay = loadingDay ?? activeDay;
+    const selectedFaculty = faculties.find(faculty => faculty.id === facultyFilter);
 
-    const dayCounts = useMemo(() => {
-        const counts = new Map<string, number>();
-        baseMatches.forEach(match => {
-            const key = scheduleDayKey(match.scheduled_at);
-            counts.set(key, (counts.get(key) ?? 0) + 1);
+    const query = (): Record<string, string> => {
+        const values: Record<string, string> = {
+            tab: activeTab === 'all' ? '' : activeTab,
+            q: searchQuery.trim(),
+            sport: sportFilter,
+            category: categoryFilter,
+            venue: venueFilter,
+            faculty: selectedFaculty ? facultyParam(selectedFaculty) : '',
+            view: viewMode === 'calendar' ? 'calendar' : '',
+        };
+
+        return Object.fromEntries(Object.entries(values).filter(([, value]) => value));
+    };
+
+    const showDay = (key: string) => {
+        if (key === activeDay) return;
+        setLoadingDay(key);
+        router.get(route('public.schedule'), { ...query(), day: key }, {
+            only: DAY_PROPS,
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+            onFinish: () => setLoadingDay(null),
         });
+    };
 
-        return counts;
-    }, [baseMatches]);
+    // Keep the address bar in step with the filters so the view can be shared or bookmarked.
+    useEffect(() => {
+        // Debounced so typing a search does not rewrite history on every key.
+        const timer = window.setTimeout(() => {
+            const url = new URL(window.location.href);
+            const fromMatchLink = url.searchParams.has('match');
+            ['tab', 'q', 'sport', 'category', 'venue', 'faculty', 'view', 'match'].forEach(key => url.searchParams.delete(key));
+            Object.entries(query()).forEach(([key, value]) => url.searchParams.set(key, value));
+            // ?match= only picked the day; name that day instead so a refresh stays on it.
+            if (fromMatchLink) url.searchParams.set('day', activeDay);
+            // Through Inertia, not history.replaceState: Inertia keeps its own copy of the URL
+            // and would otherwise push the old one back (and reload it) on its next visit.
+            if (url.href !== window.location.href) router.replace({ url: url.pathname + url.search + url.hash, preserveScroll: true, preserveState: true });
+        }, 250);
 
-    const filteredMatches = useMemo(
-        () => (activeDay === ALL_DAYS ? baseMatches : baseMatches.filter(match => scheduleDayKey(match.scheduled_at) === activeDay)),
-        [baseMatches, activeDay],
-    );
+        return () => window.clearTimeout(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [activeTab, searchQuery, sportFilter, categoryFilter, venueFilter, facultyFilter, viewMode, activeDay]);
 
     const dayGroups = useMemo(() => {
         const groups = new Map<string, ScheduleMatch[]>();
@@ -195,6 +245,7 @@ export default function SchedulePage({ app_name, competition, upcoming = [], com
     }, [filteredMatches, activeTab, locale, t]);
 
     const dayChipLabel = (key: string) => {
+        if (key === ALL_DAYS) return t('All days');
         if (key === TBC_DAY) return t('Date TBC');
         const date = new Intl.DateTimeFormat(language(locale), { day: 'numeric', month: 'short', timeZone: TIME_ZONE }).format(dayDate(key));
         if (key === today) return `${t('Today')} · ${date}`;
@@ -202,34 +253,45 @@ export default function SchedulePage({ app_name, competition, upcoming = [], com
         return `${new Intl.DateTimeFormat(language(locale), { weekday: 'short', timeZone: TIME_ZONE }).format(dayDate(key))}, ${date}`;
     };
 
-    // Scores change during match days only; outside them a reload would just resend the whole schedule.
-    const matchDay = allMatches.all.some(match => match.status === 'in_progress' || scheduleDayKey(match.scheduled_at) === today);
+    // Scores change during match days only; outside them a reload would only resend the same schedule.
+    const matchDay = dayList.some(item => item.key === today) || allMatches.live.length > 0;
 
     useEffect(() => {
         if (!matchDay) return;
         const timer = window.setInterval(() => {
-            if (document.visibilityState === 'visible') router.reload({ only: ['upcoming', 'completed', 'updated_at'] });
+            if (document.visibilityState === 'visible') router.reload({ only: DAY_PROPS });
         }, REFRESH_MS);
 
         return () => window.clearInterval(timer);
     }, [matchDay]);
 
-    // A link such as /schedule#match-<id> (from the homepage) must land on that match even
-    // when the opening day or a filter from the URL would hide it.
+    // A link such as /schedule#match-<id> must land on that match even when a filter from the
+    // URL would hide it, or it is on a day not loaded yet (then the server is asked for its day).
     useEffect(() => {
-        const id = window.location.hash.match(/^#match-(.+)$/)?.[1];
-        const match = id ? allMatches.all.find(item => item.id === decodeURIComponent(id)) : undefined;
-        if (!match) return;
+        if (!pendingMatch) return;
+        const id = decodeURIComponent(pendingMatch);
+        const match = allMatches.all.find(item => item.id === id);
 
+        if (!match) {
+            if (askedServer.current) setPendingMatch(null);
+            else {
+                askedServer.current = true;
+                router.get(route('public.schedule'), { ...query(), match: id }, { only: DAY_PROPS, preserveState: true, preserveScroll: true, replace: true });
+            }
+            return;
+        }
+
+        setPendingMatch(null);
         setActiveTab('all');
         if (sportFilter && match.sport !== sportFilter) setSportFilter('');
         if (categoryFilter && match.category !== categoryFilter) setCategoryFilter('');
         if (venueFilter && match.venue !== venueFilter) setVenueFilter('');
-        setDay(scheduleDayKey(match.scheduled_at));
+        if (facultyFilter && match.home?.id !== facultyFilter && match.away?.id !== facultyFilter) setFacultyFilter('');
+        setSearchQuery('');
         setHighlightId(match.id);
-        // Runs once on arrival; later filter changes are the visitor's own.
+        // Runs when the match arrives; later filter changes are the visitor's own.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+    }, [pendingMatch, allMatches]);
 
     useEffect(() => {
         if (!highlightId) return;
@@ -240,9 +302,10 @@ export default function SchedulePage({ app_name, competition, upcoming = [], com
         return () => window.clearTimeout(timer);
     }, [highlightId]);
 
-    const hasActiveFilters = sportFilter || categoryFilter || venueFilter || searchQuery.trim();
+    const hasActiveFilters = sportFilter || categoryFilter || venueFilter || facultyFilter || searchQuery.trim();
 
     const clearFilters = () => {
+        setFacultyFilter('');
         setSportFilter('');
         setCategoryFilter('');
         setVenueFilter('');
@@ -331,24 +394,28 @@ export default function SchedulePage({ app_name, competition, upcoming = [], com
                                 categoryOptions={categoryOptions}
                                 categoryCounts={categoryCounts}
                                 venues={venues}
+                                faculties={faculties}
+                                facultyFilter={facultyFilter}
+                                setFacultyFilter={setFacultyFilter}
+                                locale={locale}
                                 hasActiveFilters={Boolean(hasActiveFilters)}
                                 clearFilters={clearFilters}
                             />
                         </aside>
                         <div className="min-w-0">
                     <div className="mb-6 space-y-4 print:hidden sm:mb-8 sm:space-y-6">
-                        {days.length > 1 && (
+                        {dayList.length > 1 && (
                             <div role="group" aria-label={t('Pick a day')} className="-mx-4 flex snap-x scroll-px-4 gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
-                                <DayChip pressed={activeDay === ALL_DAYS} onClick={() => setDay(ALL_DAYS)} label={t('All days')} count={baseMatches.length} />
-                                {days.map(key => (
-                                    <DayChip key={key} pressed={activeDay === key} onClick={() => setDay(key)} label={dayChipLabel(key)} count={dayCounts.get(key) ?? 0} today={key === today} />
+                                <DayChip pressed={shownDay === ALL_DAYS} onClick={() => showDay(ALL_DAYS)} label={t('All days')} count={total_matches ?? dayList.reduce((sum, item) => sum + item.count, 0)} />
+                                {dayList.map(({ key, count }) => (
+                                    <DayChip key={key} pressed={shownDay === key} onClick={() => showDay(key)} label={dayChipLabel(key)} count={count} today={key === today} />
                                 ))}
                             </div>
                         )}
                         <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
                             {/* One scrolling row on phones so the matches start higher up. */}
                             <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0 sm:pb-0">
-                                {tabs.map(tab => {
+                                {tabs.filter(tab => tab.key !== 'live' || liveCount > 0 || activeTab === 'live').map(tab => {
                                     const Icon = tab.icon;
                                     let count = 0;
                                     if (tab.key === 'all') count = allMatches.all.length;
@@ -378,6 +445,19 @@ export default function SchedulePage({ app_name, competition, upcoming = [], com
                                         </Button>
                                     );
                                 })}
+                                {myFaculty.facultyId && (
+                                    <Button
+                                        type="button"
+                                        variant={facultyFilter === myFaculty.facultyId ? 'default' : 'outline'}
+                                        size="lg"
+                                        aria-pressed={facultyFilter === myFaculty.facultyId}
+                                        onClick={() => setFacultyFilter(facultyFilter === myFaculty.facultyId ? '' : myFaculty.facultyId!)}
+                                        className="shrink-0"
+                                    >
+                                        <Star className="size-4 fill-current" />
+                                        {t('My faculty')}
+                                    </Button>
+                                )}
                             </div>
                             <div className="flex flex-wrap items-center gap-2">
                                 <div className="inline-flex rounded-xl border bg-white p-1">
@@ -442,6 +522,8 @@ export default function SchedulePage({ app_name, competition, upcoming = [], com
 
                                 <Select value={categoryFilter || 'all'} onValueChange={(value) => setCategoryFilter(value === 'all' ? '' : value)}><SelectTrigger aria-label={t('Filter by category')} className="h-11 rounded-xl bg-white text-sm font-semibold"><SelectValue placeholder={t('All Categories')} /></SelectTrigger><SelectContent><SelectItem value="all">{t('All Categories')}</SelectItem>{categoryOptions.map(category => <SelectItem key={category} value={category}>{category} ({categoryCounts.get(category) ?? 0})</SelectItem>)}</SelectContent></Select>
 
+                                {faculties.length > 0 && <Select value={facultyFilter || 'all'} onValueChange={(value) => setFacultyFilter(value === 'all' ? '' : value)}><SelectTrigger aria-label={t('Filter by faculty')} className="h-11 rounded-xl bg-white text-sm font-semibold"><SelectValue placeholder={t('All Faculties')} /></SelectTrigger><SelectContent><SelectItem value="all">{t('All Faculties')}</SelectItem>{faculties.map(faculty => <SelectItem key={faculty.id} value={faculty.id}>{faculty.short_name ? `${faculty.short_name} · ${locale === 'ms' ? faculty.name_ms || faculty.name : faculty.name}` : faculty.name}</SelectItem>)}</SelectContent></Select>}
+
                                 <Select value={venueFilter || 'all'} onValueChange={(value) => setVenueFilter(value === 'all' ? '' : value)}><SelectTrigger aria-label={t('Filter by venue')} className="h-11 rounded-xl bg-white text-sm font-semibold"><SelectValue placeholder={t('All Venues')} /></SelectTrigger><SelectContent><SelectItem value="all">{t('All Venues')}</SelectItem>{venues.map(venue => <SelectItem key={venue} value={venue}>{venue}</SelectItem>)}</SelectContent></Select>
 
                                 {hasActiveFilters && (
@@ -460,7 +542,7 @@ export default function SchedulePage({ app_name, competition, upcoming = [], com
                             </SheetContent>
                         </Sheet>
 
-                        {(hasActiveFilters || activeDay !== ALL_DAYS || matchDay) && (
+                        {(hasActiveFilters || matchDay) && (
                             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs font-semibold text-[var(--public-dark-faint)]">
                                 <p role="status" aria-live="polite">
                                     {t('Showing')} <span className="font-black text-[var(--public-text)]">{filteredMatches.length}</span> {t('of')} <span className="font-black text-[var(--public-text)]">{allMatches.all.length}</span> {t('matches')}
@@ -475,12 +557,13 @@ export default function SchedulePage({ app_name, competition, upcoming = [], com
                         )}
                     </div>
 
+                    <div aria-busy={loadingDay !== null} className={`transition-opacity ${loadingDay !== null ? 'opacity-50' : ''}`}>
                     {dayGroups.length === 0 ? (
                         <div className="space-y-4">
                             <PublicEmptyState text={t('No matches match your current filters.')} />
-                            {activeDay !== ALL_DAYS && baseMatches.length > 0 && (
+                            {activeDay !== ALL_DAYS && (
                                 <div className="flex justify-center">
-                                    <Button type="button" variant="outline" size="lg" onClick={() => setDay(ALL_DAYS)}>{t('Show all days')}</Button>
+                                    <Button type="button" variant="outline" size="lg" onClick={() => showDay(ALL_DAYS)}>{t('Show all days')}</Button>
                                 </div>
                             )}
                         </div>
@@ -523,6 +606,7 @@ export default function SchedulePage({ app_name, competition, upcoming = [], com
                             ))}
                         </div>
                     )}
+                    </div>
 
                     <div className="mt-10 flex justify-end print:justify-start"><PublicStaleDataNotice updatedAt={updated_at} /></div>
                         </div>
@@ -643,6 +727,10 @@ type FilterPanelProps = {
     categoryOptions: string[];
     categoryCounts: Map<string, number>;
     venues: string[];
+    faculties: FollowableFaculty[];
+    facultyFilter: string;
+    setFacultyFilter: (value: string) => void;
+    locale: string;
     hasActiveFilters: boolean;
     clearFilters: () => void;
 };
@@ -650,7 +738,7 @@ type FilterPanelProps = {
 function FilterPanel({
     t, searchQuery, setSearchQuery, sportFilter, setSportFilter, categoryFilter, setCategoryFilter,
     venueFilter, setVenueFilter, sportsCatalog, sportCounts, categoryOptions, categoryCounts,
-    venues, hasActiveFilters, clearFilters,
+    venues, faculties, facultyFilter, setFacultyFilter, locale, hasActiveFilters, clearFilters,
 }: FilterPanelProps) {
     const selectClass = 'h-11 rounded-xl bg-white text-sm font-semibold';
 
@@ -671,6 +759,7 @@ function FilterPanel({
                 </div>
                 <Select value={sportFilter || 'all'} onValueChange={(value) => { setSportFilter(value === 'all' ? '' : value); setCategoryFilter(''); }}><SelectTrigger aria-label={t('Filter by sport')} className={selectClass}><SelectValue placeholder={t('All Sports')} /></SelectTrigger><SelectContent><SelectItem value="all">{t('All Sports')}</SelectItem>{sportsCatalog.map(sport => <SelectItem key={sport.name} value={sport.name}>{sport.name} ({sportCounts.get(sport.name) ?? 0})</SelectItem>)}</SelectContent></Select>
                 <Select value={categoryFilter || 'all'} onValueChange={(value) => setCategoryFilter(value === 'all' ? '' : value)}><SelectTrigger aria-label={t('Filter by category')} className={selectClass}><SelectValue placeholder={t('All Categories')} /></SelectTrigger><SelectContent><SelectItem value="all">{t('All Categories')}</SelectItem>{categoryOptions.map(category => <SelectItem key={category} value={category}>{category} ({categoryCounts.get(category) ?? 0})</SelectItem>)}</SelectContent></Select>
+                {faculties.length > 0 && <Select value={facultyFilter || 'all'} onValueChange={(value) => setFacultyFilter(value === 'all' ? '' : value)}><SelectTrigger aria-label={t('Filter by faculty')} className={selectClass}><SelectValue placeholder={t('All Faculties')} /></SelectTrigger><SelectContent><SelectItem value="all">{t('All Faculties')}</SelectItem>{faculties.map(faculty => <SelectItem key={faculty.id} value={faculty.id}>{faculty.short_name ? `${faculty.short_name} · ${locale === 'ms' ? faculty.name_ms || faculty.name : faculty.name}` : faculty.name}</SelectItem>)}</SelectContent></Select>}
                 <Select value={venueFilter || 'all'} onValueChange={(value) => setVenueFilter(value === 'all' ? '' : value)}><SelectTrigger aria-label={t('Filter by venue')} className={selectClass}><SelectValue placeholder={t('All Venues')} /></SelectTrigger><SelectContent><SelectItem value="all">{t('All Venues')}</SelectItem>{venues.map(venue => <SelectItem key={venue} value={venue}>{venue}</SelectItem>)}</SelectContent></Select>
                 {hasActiveFilters && <Button type="button" variant="outline" onClick={clearFilters} className="w-full gap-2 rounded-xl text-sm font-bold text-[var(--public-dark-faint)] hover:border-red-200 hover:text-red-600"><X className="size-4" />{t('Clear')}</Button>}
             </div>
