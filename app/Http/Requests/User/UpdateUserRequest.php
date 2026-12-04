@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\User;
 
+use App\Models\Organization;
 use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -69,8 +70,17 @@ class UpdateUserRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        if ($this->user() && ! $this->user()->hasRole('super-admin') && ! $this->filled('organization_id')) {
-            $this->merge(['organization_id' => $this->user()->organization_id]);
+        // The users form has no organization picker: keep the user's organization, and give
+        // one to users saved without it (see StoreUserRequest).
+        if (! $this->filled('organization_id')) {
+            $target = $this->route('user');
+            $organizationId = ($target instanceof User ? $target->organization_id : null)
+                ?? $this->user()?->organization_id
+                ?? Organization::soleId();
+
+            if ($organizationId) {
+                $this->merge(['organization_id' => $organizationId]);
+            }
         }
     }
 }

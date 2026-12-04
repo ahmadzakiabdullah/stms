@@ -13,6 +13,17 @@ class Organization extends Model
 {
     use HasFactory, HasUuids, LogsActivity, SoftDeletes;
 
+    /**
+     * The id of the only organization, or null when there are none or several.
+     * Lets single-organization installs assign users without an organization picker.
+     */
+    public static function soleId(): ?string
+    {
+        $ids = static::query()->limit(2)->pluck('id');
+
+        return $ids->count() === 1 ? $ids->first() : null;
+    }
+
     protected $fillable = [
         'parent_id',
         'name',
