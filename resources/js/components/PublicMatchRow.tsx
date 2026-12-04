@@ -47,6 +47,12 @@ type Props = {
     eyebrow?: ReactNode;
     /** Hide group/round in the meta line (e.g. when the list is already grouped by them). */
     hideMeta?: boolean;
+    /** Match code (e.g. "BK-W 3") shown before the venue. */
+    code?: string | null;
+    /** Briefly marks the row, e.g. when a link pointed straight at this match. */
+    highlight?: boolean;
+    /** Extra lines under the row, such as the scorers of a finished match. */
+    details?: ReactNode;
 };
 
 const TIME_ZONE = 'Asia/Kuala_Lumpur';
@@ -62,14 +68,14 @@ const formatDay = (value: string | null, locale: string) => value
 
 export const matchRowVariant = (status: string): PublicMatchRowVariant => status === 'in_progress' ? 'live' : status === 'completed' ? 'result' : 'upcoming';
 
-export default function PublicMatchRow({ match, variant, href, eyebrow, hideMeta = false }: Props) {
+export default function PublicMatchRow({ match, variant, href, eyebrow, hideMeta = false, code = null, highlight = false, details }: Props) {
     const { t, locale } = useI18n();
     const mode = variant ?? matchRowVariant(match.status);
     const showScore = mode !== 'upcoming';
     const home = match.score_home;
     const away = match.score_away;
     const decided = mode === 'result' && home != null && away != null && home !== away;
-    const meta = hideMeta ? '' : [match.group, knockoutStageLabel(match.stage, match.round, t) ?? (match.round ? `${t('Round')} ${match.round}` : null)].filter(Boolean).join(' · ');
+    const meta = hideMeta ? (code ?? '') : [code, match.group, knockoutStageLabel(match.stage, match.round, t) ?? (match.round ? `${t('Round')} ${match.round}` : null)].filter(Boolean).join(' · ');
     const time = formatTime(match.scheduled_at, locale);
     const day = formatDay(match.scheduled_at, locale);
     const rowClass = 'group grid grid-cols-[3.75rem_minmax(0,1fr)_auto] items-center gap-3 px-4 py-4 sm:grid-cols-[4.5rem_minmax(0,1fr)_auto] sm:gap-4 sm:px-5';
@@ -112,12 +118,13 @@ export default function PublicMatchRow({ match, variant, href, eyebrow, hideMeta
     );
 
     return (
-        <li id={href ? undefined : `match-${match.id}`} className="scroll-mt-28">
+        <li id={href ? undefined : `match-${match.id}`} className={`scroll-mt-28 transition-shadow duration-700 ${highlight ? 'relative z-10 shadow-[inset_0_0_0_2px_var(--public-primary)]' : ''}`}>
             {href ? (
                 <Link href={href} className={`${rowClass} transition hover:bg-[var(--public-background)] focus-visible:bg-[var(--public-background)] focus-visible:outline-none`}>{body}</Link>
             ) : (
                 <div className={rowClass}>{body}</div>
             )}
+            {details}
         </li>
     );
 }

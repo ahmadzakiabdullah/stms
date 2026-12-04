@@ -3,7 +3,8 @@ import PublicErrorState from '@/components/PublicErrorState';
 import PublicStaleDataNotice from '@/components/PublicStaleDataNotice';
 import PublicLayout from '@/Layouts/PublicLayout';
 import PublicPageHero from '@/components/PublicPageHero';
-import PublicScheduleMatchCard, { type ScheduleMatch } from '@/components/PublicScheduleMatchCard';
+import PublicMatchRow from '@/components/PublicMatchRow';
+import { type ScheduleMatch } from '@/components/PublicScheduleMatchCard';
 import SafeImage from '@/components/SafeImage';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -11,9 +12,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { useI18n } from '@/lib/i18n';
 import { sportEventLabel } from '@/lib/eventLabel';
+import { matchNumberLabelFromParts } from '@/lib/matchNumber';
 import { Link, router } from '@inertiajs/react';
 import { CalendarDays, Clock3, List, Printer, Radio, Rows3, Search, SlidersHorizontal, Trophy, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 type Props = {
     app_name: string;
@@ -46,6 +48,33 @@ const formatDateTime = (value: string | null, locale: string) => {
     }).format(new Date(value));
 };
 
+const TIME_ZONE = 'Asia/Kuala_Lumpur';
+const ALL_DAYS = 'all';
+const TBC_DAY = 'tbc';
+const REFRESH_MS = 60000;
+const language = (locale: string) => (locale === 'ms' ? 'ms-MY' : 'en-MY');
+
+// en-CA formats as YYYY-MM-DD, which sorts and compares as a day key.
+const dayKeyFormat = new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' });
+/** The competition day (Malaysian time) a match falls on, or TBC_DAY when it has no date yet. */
+export const scheduleDayKey = (value: string | null) => (value ? dayKeyFormat.format(new Date(value)) : TBC_DAY);
+const todayKey = () => dayKeyFormat.format(new Date());
+/** Noon in Malaysia on that day, so formatting it can never slip to a neighbouring date. */
+const dayDate = (key: string) => new Date(`${key}T12:00:00+08:00`);
+const compareDays = (a: string, b: string) => (a === b ? 0 : a === TBC_DAY ? 1 : b === TBC_DAY ? -1 : a.localeCompare(b));
+const matchTime = (match: ScheduleMatch) => (match.scheduled_at ? new Date(match.scheduled_at).getTime() : Number.MAX_SAFE_INTEGER);
+const byTime = (a: ScheduleMatch, b: ScheduleMatch) => matchTime(a) - matchTime(b) || a.match_number - b.match_number;
+const matchLabel = (match: ScheduleMatch) => match.display_code || match.match_code || matchNumberLabelFromParts(match.match_number, match.sport, match.category, match.event);
+
+/** Day the page opens on: a `?day=` link wins, then today while it has matches, else every day. */
+const initialDay = (matches: ScheduleMatch[]) => {
+    const requested = initialQueryParam('day');
+    if (requested) return requested;
+    const today = todayKey();
+
+    return matches.some((match) => scheduleDayKey(match.scheduled_at) === today) ? today : ALL_DAYS;
+};
+
 const tabs: { key: TabType; label: string; icon: typeof CalendarDays }[] = [
     { key: 'all', label: 'All', icon: CalendarDays },
     { key: 'live', label: 'Live', icon: Radio },
@@ -62,6 +91,8 @@ export default function SchedulePage({ app_name, competition, upcoming = [], com
     const [searchQuery, setSearchQuery] = useState('');
     const [filtersOpen, setFiltersOpen] = useState(false);
     const [viewMode, setViewMode] = useState<ViewMode>('list');
+    const [day, setDay] = useState(() => initialDay([...upcoming, ...completed]));
+    const [highlightId, setHighlightId] = useState<string | null>(null);
 
     const allMatches = useMemo(() => {
         const live = upcoming.filter(m => m.status === 'in_progress');
@@ -97,7 +128,7 @@ export default function SchedulePage({ app_name, competition, upcoming = [], com
         return counts;
     }, [allMatches, sportFilter]);
 
-    const filteredMatches = useMemo(() => {
+    const baseMatches = useMemo(() => {
         let matches = allMatches[activeTab];
 
         if (sportFilter) {
@@ -128,28 +159,86 @@ export default function SchedulePage({ app_name, competition, upcoming = [], com
         return matches;
     }, [allMatches, activeTab, sportFilter, categoryFilter, venueFilter, searchQuery]);
 
-    const groupedMatches = useMemo(() => {
-        const groups: Record<string, ScheduleMatch[]> = {};
+    const days = useMemo(() => [...new Set(allMatches.all.map(match => scheduleDayKey(match.scheduled_at)))].sort(compareDays), [allMatches]);
+    const activeDay = days.includes(day) ? day : ALL_DAYS;
+    const today = todayKey();
 
-        filteredMatches.forEach(match => {
-            const key = match.scheduled_at
-                    ? new Date(match.scheduled_at).toLocaleDateString(locale === 'ms' ? 'ms-MY' : 'en-MY', {
-                    weekday: 'long',
-                    year: 'numeric',
-                    month: 'long',
-                    day: 'numeric',
-                    timeZone: 'Asia/Kuala_Lumpur',
-                })
-                : t('Date to be confirmed');
-
-            if (!groups[key]) groups[key] = [];
-            groups[key].push(match);
+    const dayCounts = useMemo(() => {
+        const counts = new Map<string, number>();
+        baseMatches.forEach(match => {
+            const key = scheduleDayKey(match.scheduled_at);
+            counts.set(key, (counts.get(key) ?? 0) + 1);
         });
 
-        return groups;
-    }, [filteredMatches, locale, t]);
+        return counts;
+    }, [baseMatches]);
 
-    const calendarEntries = useMemo(() => Object.entries(groupedMatches), [groupedMatches]);
+    const filteredMatches = useMemo(
+        () => (activeDay === ALL_DAYS ? baseMatches : baseMatches.filter(match => scheduleDayKey(match.scheduled_at) === activeDay)),
+        [baseMatches, activeDay],
+    );
+
+    const dayGroups = useMemo(() => {
+        const groups = new Map<string, ScheduleMatch[]>();
+        [...filteredMatches].sort(byTime).forEach(match => {
+            const key = scheduleDayKey(match.scheduled_at);
+            const group = groups.get(key);
+            if (group) group.push(match);
+            else groups.set(key, [match]);
+        });
+        const longDate = new Intl.DateTimeFormat(language(locale), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: TIME_ZONE });
+        const entries = [...groups.entries()].sort(([a], [b]) => compareDays(a, b));
+        // Results read newest day first; fixtures in the order they will be played.
+        if (activeTab === 'completed') entries.reverse();
+
+        return entries.map(([key, matches]) => ({ key, label: key === TBC_DAY ? t('Date to be confirmed') : longDate.format(dayDate(key)), matches }));
+    }, [filteredMatches, activeTab, locale, t]);
+
+    const dayChipLabel = (key: string) => {
+        if (key === TBC_DAY) return t('Date TBC');
+        const date = new Intl.DateTimeFormat(language(locale), { day: 'numeric', month: 'short', timeZone: TIME_ZONE }).format(dayDate(key));
+        if (key === today) return `${t('Today')} · ${date}`;
+
+        return `${new Intl.DateTimeFormat(language(locale), { weekday: 'short', timeZone: TIME_ZONE }).format(dayDate(key))}, ${date}`;
+    };
+
+    // Scores change during match days only; outside them a reload would just resend the whole schedule.
+    const matchDay = allMatches.all.some(match => match.status === 'in_progress' || scheduleDayKey(match.scheduled_at) === today);
+
+    useEffect(() => {
+        if (!matchDay) return;
+        const timer = window.setInterval(() => {
+            if (document.visibilityState === 'visible') router.reload({ only: ['upcoming', 'completed', 'updated_at'] });
+        }, REFRESH_MS);
+
+        return () => window.clearInterval(timer);
+    }, [matchDay]);
+
+    // A link such as /schedule#match-<id> (from the homepage) must land on that match even
+    // when the opening day or a filter from the URL would hide it.
+    useEffect(() => {
+        const id = window.location.hash.match(/^#match-(.+)$/)?.[1];
+        const match = id ? allMatches.all.find(item => item.id === decodeURIComponent(id)) : undefined;
+        if (!match) return;
+
+        setActiveTab('all');
+        if (sportFilter && match.sport !== sportFilter) setSportFilter('');
+        if (categoryFilter && match.category !== categoryFilter) setCategoryFilter('');
+        if (venueFilter && match.venue !== venueFilter) setVenueFilter('');
+        setDay(scheduleDayKey(match.scheduled_at));
+        setHighlightId(match.id);
+        // Runs once on arrival; later filter changes are the visitor's own.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    useEffect(() => {
+        if (!highlightId) return;
+        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        document.getElementById(`match-${highlightId}`)?.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' });
+        const timer = window.setTimeout(() => setHighlightId(null), 4000);
+
+        return () => window.clearTimeout(timer);
+    }, [highlightId]);
 
     const hasActiveFilters = sportFilter || categoryFilter || venueFilter || searchQuery.trim();
 
@@ -173,7 +262,16 @@ export default function SchedulePage({ app_name, competition, upcoming = [], com
                     title={t('Competition Schedule')}
                     intro={t('Find upcoming fixtures by sport, event, venue and time.')}
                     icon={<CalendarDays className="size-4" />}
+                    compact={matchDay}
                 >
+                    {matchDay ? (
+                        competition?.start_date ? (
+                            <p className="mt-4 inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm text-white/75">
+                                <CalendarDays className="size-4 text-[var(--public-highlight)]" />
+                                {formatDateRange(competition.start_date, competition.end_date, locale)}
+                            </p>
+                        ) : null
+                    ) : (
                     <div className="mt-6 flex min-h-48 items-end justify-between gap-4 sm:min-h-56 lg:min-h-64">
                         {competition?.start_date ? (
                             <p className="mb-2 inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white/75">
@@ -183,6 +281,7 @@ export default function SchedulePage({ app_name, competition, upcoming = [], com
                         ) : <span />}
                         <SafeImage src="/images/mascots/pose-run.webp" alt={locale === 'ms' ? 'Maskot SAF 20 sedang berlari' : 'SAF 20 mascot running'} loading="lazy" decoding="async" className="h-48 w-auto max-w-[48%] object-contain drop-shadow-xl sm:h-56 sm:max-w-[40%] lg:h-64" />
                     </div>
+                    )}
                 </PublicPageHero>
 
                 {!error && upcoming.length === 0 && completed.length === 0 && (
@@ -237,9 +336,18 @@ export default function SchedulePage({ app_name, competition, upcoming = [], com
                             />
                         </aside>
                         <div className="min-w-0">
-                    <div className="mb-8 space-y-6 print:hidden">
+                    <div className="mb-6 space-y-4 print:hidden sm:mb-8 sm:space-y-6">
+                        {days.length > 1 && (
+                            <div role="group" aria-label={t('Pick a day')} className="-mx-4 flex snap-x scroll-px-4 gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
+                                <DayChip pressed={activeDay === ALL_DAYS} onClick={() => setDay(ALL_DAYS)} label={t('All days')} count={baseMatches.length} />
+                                {days.map(key => (
+                                    <DayChip key={key} pressed={activeDay === key} onClick={() => setDay(key)} label={dayChipLabel(key)} count={dayCounts.get(key) ?? 0} today={key === today} />
+                                ))}
+                            </div>
+                        )}
                         <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-                            <div className="flex flex-wrap items-center gap-2">
+                            {/* One scrolling row on phones so the matches start higher up. */}
+                            <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0 sm:pb-0">
                                 {tabs.map(tab => {
                                     const Icon = tab.icon;
                                     let count = 0;
@@ -255,10 +363,12 @@ export default function SchedulePage({ app_name, competition, upcoming = [], com
                                             size="lg"
                                             key={tab.key}
                                             onClick={() => setActiveTab(tab.key)}
+                                            aria-pressed={activeTab === tab.key}
+                                            className="shrink-0"
                                         >
                                             <Icon className="size-4" />
                                             <span>{t(tab.label)}</span>
-                                            <span className={`inline-flex size-5 items-center justify-center rounded-full text-xs font-black ${
+                                            <span className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-black tabular-nums ${
                                                 activeTab === tab.key
                                                     ? 'bg-white/20 text-white'
                                                     : 'bg-[var(--public-dark-soft)] text-[var(--public-dark-faint)]'
@@ -280,7 +390,7 @@ export default function SchedulePage({ app_name, competition, upcoming = [], com
                                         {t('Calendar')}
                                     </Button>
                                 </div>
-                                <Button type="button" variant="outline" size="lg" onClick={() => window.print()}>
+                                <Button type="button" variant="outline" size="lg" onClick={() => window.print()} className="hidden sm:inline-flex">
                                     <Printer className="size-4" />
                                     {t('Print')}
                                 </Button>
@@ -350,19 +460,34 @@ export default function SchedulePage({ app_name, competition, upcoming = [], com
                             </SheetContent>
                         </Sheet>
 
-                        {hasActiveFilters && (
-                            <p role="status" aria-live="polite" className="text-xs font-semibold text-[var(--public-dark-faint)]">
-                                {t('Showing')} <span className="font-black text-[var(--public-text)]">{filteredMatches.length}</span> {t('of')} <span className="font-black text-[var(--public-text)]">{allMatches.all.length}</span> {t('matches')}
-                            </p>
+                        {(hasActiveFilters || activeDay !== ALL_DAYS || matchDay) && (
+                            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs font-semibold text-[var(--public-dark-faint)]">
+                                <p role="status" aria-live="polite">
+                                    {t('Showing')} <span className="font-black text-[var(--public-text)]">{filteredMatches.length}</span> {t('of')} <span className="font-black text-[var(--public-text)]">{allMatches.all.length}</span> {t('matches')}
+                                </p>
+                                {matchDay && (
+                                    <p className="inline-flex items-center gap-1.5">
+                                        <span className="size-1.5 animate-pulse rounded-full bg-emerald-500 motion-reduce:animate-none" aria-hidden="true" />
+                                        {t('Scores update automatically')}
+                                    </p>
+                                )}
+                            </div>
                         )}
                     </div>
 
-                    {calendarEntries.length === 0 ? (
-                        <PublicEmptyState text={t('No matches match your current filters.')} />
+                    {dayGroups.length === 0 ? (
+                        <div className="space-y-4">
+                            <PublicEmptyState text={t('No matches match your current filters.')} />
+                            {activeDay !== ALL_DAYS && baseMatches.length > 0 && (
+                                <div className="flex justify-center">
+                                    <Button type="button" variant="outline" size="lg" onClick={() => setDay(ALL_DAYS)}>{t('Show all days')}</Button>
+                                </div>
+                            )}
+                        </div>
                     ) : viewMode === 'calendar' ? (
                         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                            {calendarEntries.map(([dateLabel, matches]) => (
-                                <section key={dateLabel} className="public-card p-4 print:break-inside-avoid print:rounded-none print:border print:shadow-none">
+                            {dayGroups.map(({ key, label: dateLabel, matches }) => (
+                                <section key={key} className="public-card p-4 print:break-inside-avoid print:rounded-none print:border print:shadow-none">
                                     <div className="mb-4 flex items-start justify-between gap-3">
                                         <div>
                                             <h2 className="text-base font-black tracking-[-.01em] text-[var(--public-text)]">{dateLabel}</h2>
@@ -371,15 +496,15 @@ export default function SchedulePage({ app_name, competition, upcoming = [], com
                                         <CalendarDays className="size-5 shrink-0 text-[var(--public-primary)]" />
                                     </div>
                                     <div className="space-y-3">
-                                        {matches.map(match => <CalendarMatchRow key={match.id} match={match} locale={locale} t={t} />)}
+                                        {matches.map(match => <CalendarMatchRow key={match.id} match={match} locale={locale} t={t} highlight={highlightId === match.id} />)}
                                     </div>
                                 </section>
                             ))}
                         </div>
                     ) : (
                         <div className="space-y-8">
-                            {calendarEntries.map(([dateLabel, matches]) => (
-                                <section key={dateLabel} className="print:break-inside-avoid">
+                            {dayGroups.map(({ key, label: dateLabel, matches }) => (
+                                <section key={key}>
                                     <div className="mb-4 flex items-center gap-3">
                                         <div className="flex size-10 items-center justify-center rounded-xl bg-[var(--public-primary-soft)] text-[var(--public-primary)]">
                                             <CalendarDays className="size-5" />
@@ -393,11 +518,7 @@ export default function SchedulePage({ app_name, competition, upcoming = [], com
                                             </p>
                                         </div>
                                     </div>
-                                    <div className="grid gap-4">
-                                        {matches.map(match => (
-                                            <PublicScheduleMatchCard key={match.id} match={match} />
-                                        ))}
-                                    </div>
+                                    <TimeSlots matches={matches} highlightId={highlightId} locale={locale} t={t} />
                                 </section>
                             ))}
                         </div>
@@ -412,14 +533,84 @@ export default function SchedulePage({ app_name, competition, upcoming = [], com
     );
 }
 
-function CalendarMatchRow({ match, locale, t }: { match: ScheduleMatch; locale: string; t: (key: string) => string }) {
+function DayChip({ pressed, onClick, label, count, today = false }: { pressed: boolean; onClick: () => void; label: string; count: number; today?: boolean }) {
+    return (
+        <button
+            type="button"
+            aria-pressed={pressed}
+            onClick={onClick}
+            disabled={count === 0 && !pressed}
+            className={`inline-flex min-h-11 shrink-0 snap-start items-center gap-2 whitespace-nowrap rounded-xl border px-3.5 text-sm font-black transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--public-primary)] disabled:cursor-not-allowed disabled:opacity-40 ${pressed ? 'border-[var(--public-primary)] bg-[var(--public-primary)] text-white' : `bg-white text-[var(--public-text)] hover:border-[var(--public-primary-border)] ${today ? 'border-[var(--public-primary-border)]' : 'border-[var(--public-dark-border)]'}`}`}
+        >
+            {label}
+            <span className={`rounded-full px-1.5 text-xs tabular-nums ${pressed ? 'bg-white/20 text-white' : 'bg-[var(--public-dark-soft)] text-[var(--public-dark-faint)]'}`}>{count}</span>
+        </button>
+    );
+}
+
+/** One day's matches as compact rows, grouped under their start time. */
+function TimeSlots({ matches, highlightId, locale, t }: { matches: ScheduleMatch[]; highlightId: string | null; locale: string; t: (key: string) => string }) {
+    const slots = useMemo(() => {
+        const format = new Intl.DateTimeFormat(language(locale), { hour: '2-digit', minute: '2-digit', timeZone: TIME_ZONE });
+        const groups = new Map<string, ScheduleMatch[]>();
+        matches.forEach(match => {
+            const slot = match.scheduled_at ? format.format(new Date(match.scheduled_at)) : t('Time to be confirmed');
+            const group = groups.get(slot);
+            if (group) group.push(match);
+            else groups.set(slot, [match]);
+        });
+
+        return [...groups.entries()];
+    }, [matches, locale, t]);
+
+    return (
+        <div className="divide-y divide-[var(--public-dark-border)] overflow-hidden rounded-2xl border border-[var(--public-dark-border)] bg-white shadow-[0_18px_50px_-40px_rgba(7,27,51,.7)] print:rounded-none print:shadow-none">
+            {slots.map(([slot, slotMatches]) => (
+                <div key={slot} className="print:break-inside-avoid">
+                    <h3 className="flex items-center gap-2 border-b border-[var(--public-dark-border)] bg-[var(--public-background)] px-4 py-2 text-sm font-black tabular-nums text-[var(--public-text)] sm:px-5">
+                        <Clock3 className="size-4 text-[var(--public-primary)]" aria-hidden="true" />
+                        {slot}
+                        <span className="text-xs font-semibold text-[var(--public-dark-faint)]">· {slotMatches.length} {slotMatches.length === 1 ? t('match') : t('matches')}</span>
+                    </h3>
+                    <ul className="grid gap-px bg-[var(--public-dark-border)] lg:grid-cols-2 [&>li]:bg-white lg:[&>li:last-child:nth-child(odd)]:col-span-2">
+                        {slotMatches.map(match => (
+                            <PublicMatchRow key={match.id} match={match} code={matchLabel(match)} highlight={highlightId === match.id} details={<Scorers match={match} t={t} locale={locale} />} />
+                        ))}
+                    </ul>
+                </div>
+            ))}
+        </div>
+    );
+}
+
+/** Who scored, for finished matches that record it; the compact row has no room for more. */
+function Scorers({ match, t, locale }: { match: ScheduleMatch; t: (key: string) => string; locale: string }) {
+    const events = match.status === 'completed' ? match.scoring_events ?? [] : [];
+    if (events.length === 0) return null;
+    const side = (team: ScheduleMatch['home']) => {
+        const names = events.filter(event => team?.id && event.participant_id === team.id).map(event => `${event.name || t('Unknown')}${event.minute != null ? ` ${event.minute}'` : ''}`);
+        const teamName = team ? team.short_name || (locale === 'ms' ? team.name_ms || team.name : team.name) : t('TBD');
+
+        return names.length > 0 ? `${teamName}: ${names.join(', ')}` : null;
+    };
+    const lines = [side(match.home), side(match.away)].filter(Boolean);
+    if (lines.length === 0) return null;
+
+    return (
+        <p className="px-4 pb-3 text-xs text-[var(--public-dark-faint)] sm:px-5">
+            <span className="font-black uppercase tracking-wide">{t('Scorers')}</span> · {lines.join(' · ')}
+        </p>
+    );
+}
+
+function CalendarMatchRow({ match, locale, t, highlight = false }: { match: ScheduleMatch; locale: string; t: (key: string) => string; highlight?: boolean }) {
     const time = match.scheduled_at
         ? new Intl.DateTimeFormat(locale === 'ms' ? 'ms-MY' : 'en-MY', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kuala_Lumpur' }).format(new Date(match.scheduled_at))
         : t('TBC');
     const teams = `${match.home?.name || t('TBC')} vs ${match.away?.name || t('TBC')}`;
 
     return (
-        <div className="rounded-xl border border-[var(--public-dark-border)] bg-white p-3 print:rounded-none">
+        <div id={`match-${match.id}`} className={`scroll-mt-28 rounded-xl border bg-white p-3 transition-colors duration-700 print:rounded-none ${highlight ? 'border-[var(--public-primary)] ring-2 ring-[var(--public-primary)]' : 'border-[var(--public-dark-border)]'}`}>
             <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                     <p className="truncate text-sm font-black text-[var(--public-text)]">{teams}</p>
