@@ -298,7 +298,7 @@ function ResultRowView({ result, onEdit, onDelete, canManage = true, onApprove, 
                 {result.status === 'approved' && canApprove && <Button variant="outline" size="icon-sm" onClick={onLock} aria-label={t('Lock result')}><LockKeyhole className="size-3" /></Button>}
                 {result.status === 'locked' && canUnlock && <Button variant="outline" size="icon-sm" onClick={onUnlock} aria-label={t('Unlock result')}><UnlockKeyhole className="size-3" /></Button>}
                 {result.status !== 'locked' && <Button variant="outline" size="icon-sm" onClick={onEdit} aria-label={t('Edit result')}><Pencil className="size-3" /></Button>}
-                {result.status !== 'locked' && <Button variant="destructive" size="icon-sm" onClick={onDelete} aria-label={t('Delete result')}><Trash2 className="size-3" /></Button>}
+                {result.status !== 'locked' && (result.status !== 'approved' || canApprove) && <Button variant="destructive" size="icon-sm" onClick={onDelete} aria-label={t('Delete result')}><Trash2 className="size-3" /></Button>}
             </TableCell>
             )}
         </TableRow>

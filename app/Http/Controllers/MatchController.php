@@ -31,7 +31,7 @@ class MatchController extends Controller
         Gate::authorize('viewAny', Fixture::class);
 
         $user = $request->user();
-        $scopeToAdminSports = $user->hasRole('admin-sport') && ! $user->hasRole(['super-admin', 'org-admin']);
+        $scopeToAdminSports = $user->hasRole('admin-sport') && ! $user->hasRole(['super-admin', 'org-admin', 'technical-sport']);
         $sportIds = $scopeToAdminSports ? $user->sports()->pluck('sports.id') : null;
 
         $events = Event::query()
@@ -149,7 +149,7 @@ class MatchController extends Controller
             'allFixtures' => $allFixtures,
             'knockout' => $knockout,
             'participants' => Participant::query()->active()->orderBy('name')->get(['id', 'name', 'slug']),
-            'canManage' => $user->hasAnyRole(['super-admin', 'org-admin', 'admin-sport']),
+            'canManage' => $user->hasAnyRole(['super-admin', 'org-admin', 'admin-sport', 'technical-sport']),
         ]);
 
         return $response;

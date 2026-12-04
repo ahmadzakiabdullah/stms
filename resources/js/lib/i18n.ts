@@ -77,6 +77,7 @@ const en: Translations = {
     'Super Administrator': 'Super Administrator',
     'Organization Administrator': 'Organization Administrator',
     'Sport Administrator': 'Sport Administrator',
+    'Technical Director': 'Technical Director',
     'Operations Staff': 'Operations Staff',
     'System User': 'System User',
 
@@ -102,6 +103,7 @@ const en: Translations = {
     'Welcome back': 'Welcome back',
     'Monitor registrations, competition readiness and tasks requiring attention.': 'Monitor registrations, competition readiness and tasks requiring attention.',
     'Manage fixtures and results for your assigned sports.': 'Manage fixtures and results for your assigned sports.',
+    'Manage fixtures and approve results for every sport.': 'Manage fixtures and approve results for every sport.',
     'Review operational progress and reporting.': 'Review operational progress and reporting.',
     'Recorded match outcomes': 'Recorded match outcomes',
     'Configured sport catalogue': 'Configured sport catalogue',
@@ -1071,6 +1073,7 @@ const ms: Translations = {
     'Super Administrator': 'Pentadbir Super',
     'Organization Administrator': 'Pentadbir Organisasi',
     'Sport Administrator': 'Pentadbir Sukan',
+    'Technical Director': 'Ketua Teknikal (Pusat Sukan)',
     'Operations Staff': 'Kakitangan Operasi',
     'System User': 'Pengguna Sistem',
 
@@ -1096,6 +1099,7 @@ const ms: Translations = {
     'Welcome back': 'Selamat kembali',
     'Monitor registrations, competition readiness and tasks requiring attention.': 'Pantau pendaftaran, kesiapsiagaan pertandingan dan tugas yang perlu perhatian.',
     'Manage fixtures and results for your assigned sports.': 'Urus jadual perlawanan dan keputusan untuk sukan yang ditugaskan.',
+    'Manage fixtures and approve results for every sport.': 'Urus jadual perlawanan dan luluskan keputusan untuk semua sukan.',
     'Review operational progress and reporting.': 'Semak kemajuan operasi dan laporan.',
     'Recorded match outcomes': 'Keputusan perlawanan direkod',
     'Configured sport catalogue': 'Katalog sukan yang dikonfigurasi',

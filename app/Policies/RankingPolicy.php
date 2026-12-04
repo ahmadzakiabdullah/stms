@@ -8,6 +8,6 @@ class RankingPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->hasAnyRole(['super-admin', 'org-admin', 'admin-sport']);
+        return $user->hasAnyRole(['super-admin', 'org-admin', 'admin-sport', 'technical-sport']);
     }
 }

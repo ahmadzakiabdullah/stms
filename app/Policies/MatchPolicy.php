@@ -11,7 +11,7 @@ class MatchPolicy
     public function viewAny(User $user): bool
     {
         return $user->hasPermissionTo('manage_matches')
-            || $user->hasRole(['super-admin', 'org-admin', 'admin-sport']);
+            || $user->hasRole(['super-admin', 'org-admin', 'admin-sport', 'technical-sport']);
     }
 
     public function view(User $user, Fixture $match): bool
@@ -29,7 +29,7 @@ class MatchPolicy
             return true;
         }
 
-        if ($user->hasRole('admin-sport')) {
+        if ($user->hasAnyRole(User::SPORT_MANAGER_ROLES)) {
             return $sportId !== null && $user->canManageSport($sportId);
         }
 

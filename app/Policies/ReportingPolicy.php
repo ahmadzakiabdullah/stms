@@ -15,6 +15,7 @@ class ReportingPolicy
             || $user->hasRole('org-admin')
             || $user->hasRole('sport-coordinator')
             || $user->hasRole('tournament-manager')
+            || $user->hasRole('technical-sport')
             || $user->hasRole('staff');
     }
 }

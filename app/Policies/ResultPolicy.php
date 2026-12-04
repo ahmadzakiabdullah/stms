@@ -10,7 +10,7 @@ class ResultPolicy
     public function viewAny(User $user): bool
     {
         return $user->hasPermissionTo('manage_results')
-            || $user->hasRole(['super-admin', 'org-admin', 'admin-sport']);
+            || $user->hasRole(['super-admin', 'org-admin', 'admin-sport', 'technical-sport']);
     }
 
     public function view(User $user, Result $result): bool
@@ -28,7 +28,7 @@ class ResultPolicy
             return true;
         }
 
-        if ($user->hasRole('admin-sport')) {
+        if ($user->hasAnyRole(User::SPORT_MANAGER_ROLES)) {
             return $sportId !== null && $user->canManageSport($sportId);
         }
 
@@ -74,6 +74,12 @@ class ResultPolicy
             return true;
         }
 
+        // An approved result is official: only someone who can approve it
+        // (technical-sport, org-admin, super-admin) may delete it.
+        if ($result->status === Result::STATUS_APPROVED && ! $this->canSignOff($user, $result)) {
+            return false;
+        }
+
         return $user->canManageSport($result->match->event->sport_id);
     }
 
@@ -84,8 +90,7 @@ class ResultPolicy
 
     public function approve(User $user, Result $result): bool
     {
-        return ! $result->isLocked()
-            && ($user->hasRole('super-admin') || ($user->hasRole('org-admin') && $user->organization_id === $result->organization_id));
+        return ! $result->isLocked() && $this->canSignOff($user, $result);
     }
 
     public function lock(User $user, Result $result): bool
@@ -95,7 +100,21 @@ class ResultPolicy
 
     public function unlock(User $user, Result $result): bool
     {
-        return $user->hasRole('super-admin')
-            || ($user->hasRole('org-admin') && $user->organization_id === $result->organization_id);
+        return $this->canSignOff($user, $result);
+    }
+
+    /**
+     * Approving, locking and unlocking results belongs to the sports centre /
+     * chief technical officer (technical-sport) of the result's organization;
+     * org-admin and super-admin keep it as a fallback.
+     */
+    private function canSignOff(User $user, Result $result): bool
+    {
+        if ($user->hasRole('super-admin')) {
+            return true;
+        }
+
+        return $user->organization_id === $result->organization_id
+            && $user->hasAnyRole(['org-admin', 'technical-sport']);
     }
 }

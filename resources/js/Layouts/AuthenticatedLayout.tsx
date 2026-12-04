@@ -49,8 +49,8 @@ interface NavSection {
 
 const systemRoles = {
     administrators: ['super-admin', 'org-admin'],
-    competition: ['super-admin', 'org-admin', 'admin-sport'],
-    reports: ['super-admin', 'org-admin', 'staff'],
+    competition: ['super-admin', 'org-admin', 'technical-sport', 'admin-sport'],
+    reports: ['super-admin', 'org-admin', 'technical-sport', 'staff'],
     faculty: ['faculty-representative'],
     dean: ['dean'],
 };
@@ -59,7 +59,7 @@ const navSections: NavSection[] = [
     {
         title: 'Overview',
         items: [
-            { label: 'Dashboard', icon: LayoutDashboard, href: 'dashboard', active: 'dashboard', roles: ['super-admin', 'org-admin', 'admin-sport', 'staff', 'faculty-representative'] },
+            { label: 'Dashboard', icon: LayoutDashboard, href: 'dashboard', active: 'dashboard', roles: ['super-admin', 'org-admin', 'technical-sport', 'admin-sport', 'staff', 'faculty-representative'] },
             { label: 'Dean Dashboard', icon: ShieldCheck, href: 'dean.dashboard', active: 'dean.dashboard', roles: systemRoles.dean },
             { label: 'Notifications', icon: Bell, href: 'notifications.index', active: 'notifications.index' },
         ],
@@ -124,6 +124,7 @@ function roleLabel(user: User, t: (value: string) => string): string {
     const labels: Record<string, string> = {
         'super-admin': 'Super Administrator',
         'org-admin': 'Organization Administrator',
+        'technical-sport': 'Technical Director',
         'admin-sport': 'Sport Administrator',
         staff: 'Staff',
         'faculty-representative': 'Faculty Representative',

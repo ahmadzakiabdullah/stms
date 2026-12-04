@@ -36,7 +36,7 @@ class EventParticipantPolicy
             return $this->ownsEntry($user, $eventParticipant);
         }
 
-        if ($user->hasRole('admin-sport')) {
+        if ($user->hasAnyRole(User::SPORT_MANAGER_ROLES)) {
             $sportId = $eventParticipant->event?->sport_id;
 
             return $sportId !== null && $user->canManageSport($sportId);
@@ -100,7 +100,7 @@ class EventParticipantPolicy
             return false;
         }
 
-        if ($user->hasRole('admin-sport')) {
+        if ($user->hasAnyRole(User::SPORT_MANAGER_ROLES)) {
             $sportId = $eventParticipant->event?->sport_id;
 
             return $sportId !== null && $user->canManageSport($sportId);
