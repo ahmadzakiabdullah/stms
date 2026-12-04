@@ -1,6 +1,6 @@
 import PublicFixtureCard from '@/components/PublicFixtureCard';
 
-export type PublicMatchTeam = { name: string; logo_url: string | null; inverse_logo_url: string | null } | null;
+export type PublicMatchTeam = { id?: string; name: string; logo_url: string | null; inverse_logo_url: string | null } | null;
 
 export type PublicMatch = {
     id: string;

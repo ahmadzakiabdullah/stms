@@ -1,6 +1,7 @@
 import { type PublicMatch } from '@/components/PublicMatchCard';
 import PublicMatchRow from '@/components/PublicMatchRow';
 import PublicSectionHeading from '@/components/PublicSectionHeading';
+import PublicTodayPanel from '@/components/PublicTodayPanel';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useI18n } from '@/lib/i18n';
@@ -21,6 +22,9 @@ type Props = {
     refreshStatus: RefreshStatus;
     onRefresh: () => void;
     limit?: number;
+    /** Every match scheduled today; when there are any, they replace the "coming up" and "recent results" panels. */
+    today?: PublicMatch[];
+    myFacultyId?: string | null;
 };
 
 const TIME_ZONE = 'Asia/Kuala_Lumpur';
@@ -32,13 +36,14 @@ const formatUpdated = (value: string, locale: string) => {
     return new Intl.DateTimeFormat(language(locale), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: TIME_ZONE }).format(date);
 };
 
-export default function PublicLiveUpdates({ upcoming, results, completedMatches, totalMatches, updatedAt, refreshing, refreshStatus, onRefresh, limit = 5 }: Props) {
+export default function PublicLiveUpdates({ upcoming, results, completedMatches, totalMatches, updatedAt, refreshing, refreshStatus, onRefresh, limit = 5, today = [], myFacultyId = null }: Props) {
     const { t, locale } = useI18n();
     const live = upcoming.filter((match) => match.status === 'in_progress');
     const scheduled = upcoming.filter((match) => match.status !== 'in_progress');
     const updatedLabel = formatUpdated(updatedAt, locale);
     const scheduleUrl = route('public.schedule');
     const hasResults = results.length > 0;
+    const hasToday = today.length > 0;
     const progress = totalMatches > 0 ? Math.round((completedMatches / totalMatches) * 100) : 0;
 
     return (
@@ -66,7 +71,8 @@ export default function PublicLiveUpdates({ upcoming, results, completedMatches,
 
                 <dl className="mt-6 grid grid-cols-3 divide-x divide-[var(--public-dark-border)] overflow-hidden rounded-2xl border border-[var(--public-dark-border)] bg-[var(--public-background)]">
                     <SummaryStat label={t('Live now')} value={live.length} tone={live.length > 0 ? 'live' : 'muted'} />
-                    <SummaryStat label={t('Upcoming')} value={scheduled.length} />
+                    {/* The upcoming list is capped on the homepage, so its length is not a count worth showing. */}
+                    {hasToday ? <SummaryStat label={t('Today')} value={today.length} /> : <SummaryStat label={t('Upcoming')} value={scheduled.length} />}
                     <SummaryStat label={t('Completed')} value={totalMatches > 0 ? `${completedMatches}/${totalMatches}` : completedMatches} />
                 </dl>
                 {totalMatches > 0 && (
@@ -78,7 +84,8 @@ export default function PublicLiveUpdates({ upcoming, results, completedMatches,
                     </div>
                 )}
 
-                {live.length > 0 && (
+                {/* Today's list already opens with the live matches. */}
+                {live.length > 0 && !hasToday && (
                     <div className="mt-8 overflow-hidden rounded-2xl border border-red-200 bg-red-50/60">
                         <PanelHeader icon={Radio} title={t('Live now')} count={live.length} tone="live" href={scheduleUrl} t={t} />
                         <ul className="grid gap-px border-t border-red-100 bg-red-100 lg:grid-cols-2 [&>li]:bg-white lg:[&>li:last-child:nth-child(odd)]:col-span-2">
@@ -87,12 +94,14 @@ export default function PublicLiveUpdates({ upcoming, results, completedMatches,
                     </div>
                 )}
 
+                {hasToday ? <div className="mt-8"><PublicTodayPanel matches={today} myFacultyId={myFacultyId} loading={refreshing} /></div> : <>
                 {/* Until the first result is in, "Coming up" takes the full width instead of sitting beside an empty panel. */}
                 <div className={`mt-8 grid gap-6 ${hasResults ? 'lg:grid-cols-2' : ''}`}>
                     <Panel id="schedule" icon={CalendarClock} title={t('Coming up')} count={scheduled.length} href={scheduleUrl} matches={scheduled.slice(0, hasResults ? limit : limit + 1)} variant="upcoming" loading={refreshing} empty={t('Schedule will be shown after publication.')} wide={!hasResults} t={t} />
                     {hasResults && <Panel id="results" icon={CheckCircle2} title={t('Recent results')} count={results.length} href={scheduleUrl} matches={results.slice(0, limit)} variant="result" loading={refreshing} empty={t('No official results recorded yet.')} t={t} />}
                 </div>
                 {!hasResults && totalMatches > 0 && <p id="results" className="mt-4 flex scroll-mt-24 items-center gap-2 text-sm text-[var(--public-dark-faint)]"><CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />{t('No official results recorded yet.')}</p>}
+                </>}
             </div>
         </section>
     );

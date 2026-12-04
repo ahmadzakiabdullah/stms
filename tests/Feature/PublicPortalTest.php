@@ -19,6 +19,7 @@ use App\Models\SquadMember;
 use App\Models\Tournament;
 use App\Services\DoubleEliminationService;
 use App\Services\PublicPortalService;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -411,6 +412,49 @@ class PublicPortalTest extends TestCase
             ->where('upcoming.1.stage', 'semi_final')->where('upcoming.1.round', 2)
             ->where('upcoming.2.stage', 'bronze')
             ->where('upcoming.3.stage', 'final'));
+    }
+
+    public function test_homepage_lists_todays_matches_in_malaysian_time_and_each_facultys_next_and_last_match(): void
+    {
+        // 10:00 on 5 Dec in Melaka is 02:00 UTC.
+        $this->travelTo(CarbonImmutable::parse('2026-12-05 10:00', 'Asia/Kuala_Lumpur'));
+        $organization = Organization::factory()->create(['is_active' => true]);
+        $session = Session::factory()->create(['organization_id' => $organization->id, 'is_active' => true]);
+        config(['app.public_org_slug' => $organization->slug, 'app.public_session_slug' => $session->slug]);
+        $tournament = Tournament::factory()->forSession($session)->create();
+        $event = Event::factory()->forTournament($tournament)->create();
+        $faculty = fn (string $slug) => Participant::factory()->create(['organization_id' => $organization->id, 'session_id' => $session->id, 'slug' => $slug, 'is_active' => true]);
+        [$ftmk, $fkm, $fptt] = [$faculty('ftmk'), $faculty('fkm'), $faculty('fptt')];
+        $match = fn (string $state, string $at, Participant $home, Participant $away) => Fixture::factory()->{$state}()->create([
+            'organization_id' => $organization->id, 'event_id' => $event->id,
+            'home_participant_id' => $home->id, 'away_participant_id' => $away->id,
+            // Stored like the app stores it: in the app timezone (UTC here, Melaka in production).
+            'scheduled_at' => CarbonImmutable::parse($at, 'Asia/Kuala_Lumpur')->setTimezone(config('app.timezone')),
+        ]);
+
+        $match('completed', '2026-12-04 15:00', $ftmk, $fkm);
+        $morning = $match('completed', '2026-12-05 08:00', $ftmk, $fkm);
+        $evening = $match('scheduled', '2026-12-05 20:00', $ftmk, $fkm);
+        $lateNight = $match('scheduled', '2026-12-05 23:30', $fptt, $ftmk);
+        // Still 5 Dec in UTC, but already 6 Dec in Melaka.
+        $match('scheduled', '2026-12-06 00:30', $fptt, $fkm);
+
+        $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('Public/Index')
+            ->has('today', 3)
+            ->where('today.0.id', $morning->id)
+            ->where('today.1.id', $evening->id)
+            ->where('today.2.id', $lateNight->id)
+            ->where("faculty_fixtures.{$ftmk->id}.next.id", $evening->id)
+            ->where("faculty_fixtures.{$ftmk->id}.last.id", $morning->id)
+            ->where("faculty_fixtures.{$fptt->id}.next.id", $lateNight->id)
+            ->where("faculty_fixtures.{$fptt->id}.last", null)
+            ->has('faculties', 3, fn (Assert $row) => $row->whereType('id', 'string')->whereType('short_name', 'string')->etc()));
+
+        $this->get('/schedule')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('Public/Schedule')
+            ->missing('today')
+            ->missing('faculty_fixtures'));
     }
 
     public function test_public_matches_inherit_the_event_venue_and_venues_list_combines_sources(): void

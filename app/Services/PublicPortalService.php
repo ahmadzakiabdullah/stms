@@ -16,6 +16,7 @@ use App\Models\SportDocument;
 use App\Models\SquadMember;
 use App\Support\MatchCode;
 use App\Support\VenueLabel;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -32,6 +33,19 @@ class PublicPortalService
         private readonly LeagueTableService $leagueTableService,
     ) {}
 
+    private const LOCAL_TIMEZONE = 'Asia/Kuala_Lumpur';
+
+    /** Upper bound for "today's matches" on the homepage; a full SAF day is about 70. */
+    private const TODAY_LIMIT = 150;
+
+    /** The homepage carries "today's matches", so its entry is per Malaysian calendar day. */
+    private function portalCacheKey(string $sessionId, int|string $limit): string
+    {
+        $day = $limit === 'all' ? '' : ':'.now(self::LOCAL_TIMEZONE)->toDateString();
+
+        return 'public-portal:v22:'.$sessionId.':'.$limit.$day;
+    }
+
     public function data(?int $limit = 12): array
     {
         $session = $this->publicSession();
@@ -39,7 +53,7 @@ class PublicPortalService
             return $this->emptyData();
         }
 
-        $cacheKey = 'public-portal:v21:'.$session->id.':'.($limit ?? 'all');
+        $cacheKey = $this->portalCacheKey($session->id, $limit ?? 'all');
 
         return Cache::flexible($cacheKey, [120, 600], function () use ($session, $limit): array {
             return $this->buildData($session, $limit);
@@ -105,6 +119,7 @@ class PublicPortalService
                 Cache::forget('public-portal:v19:'.$sessionId.':'.$limit);
                 Cache::forget('public-portal:v20:'.$sessionId.':'.$limit);
                 Cache::forget('public-portal:v21:'.$sessionId.':'.$limit);
+                Cache::forget($this->portalCacheKey($sessionId, $limit));
             }
             Cache::forget('public-athletes:v1:'.$sessionId);
             Cache::forget('public-athletes:v2:'.$sessionId);
@@ -1289,26 +1304,35 @@ class PublicPortalService
             ->whereHas('event', fn ($query) => $query->whereIn('tournament_id', $tournamentIds))
             ->with(['event.sport', 'event.sportCategory', 'pool:id,name', 'homeParticipant:id,name,name_ms,slug,team_name,logo_path,inverse_logo_path', 'awayParticipant:id,name,name_ms,slug,team_name,logo_path,inverse_logo_path', 'result.scoringEvents.squadMember']);
 
-        $upcomingFixtures = $fixtureQuery()->whereIn('status', ['scheduled', 'in_progress'])
-            ->orderByRaw('scheduled_at IS NULL')
-            ->orderBy('scheduled_at')
-            ->orderBy('match_number')
-            ->when($limit !== null, fn ($query) => $query->limit($limit))
-            ->get();
-        $publicCompletedQuery = fn () => $fixtureQuery()->where('status', 'completed')
-            ->where(function ($query): void {
-                $query->whereDoesntHave('result')
-                    ->orWhereHas('result', fn ($result) => $result->publiclyVisible());
-            });
-        $completedFixtures = $publicCompletedQuery()
-            ->orderByDesc('scheduled_at')
-            ->orderBy('match_number')
-            ->when($limit !== null, fn ($query) => $query->limit($limit))
-            ->get();
-        // Count separately: the list above is capped at $limit on the homepage.
-        $completedCount = $publicCompletedQuery()->count();
-        $upcoming = $upcomingFixtures->map(fn (Fixture $fixture) => $this->matchData($fixture))->values();
-        $completed = $completedFixtures->map(fn (Fixture $fixture) => $this->matchData($fixture))->values();
+        $publiclyVisible = function ($query): void {
+            $query->whereDoesntHave('result')
+                ->orWhereHas('result', fn ($result) => $result->publiclyVisible());
+        };
+        $faculties = Participant::query()->where('organization_id', $organizationId)->where('session_id', $session->id)->active()
+            ->orderBy('name')->get(['id', 'name', 'name_ms', 'slug', 'logo_path', 'inverse_logo_path']);
+
+        if ($limit !== null) {
+            // Homepage: every list it shows comes from one light query and one full load.
+            $matchDay = $this->homeMatchDay($fixtureQuery, $publiclyVisible, $faculties->pluck('id'), $limit);
+            $upcoming = collect($matchDay['upcoming']);
+            $completed = collect($matchDay['results']);
+            $completedCount = $matchDay['completed_count'];
+            $homeExtras = ['today' => $matchDay['today'], 'faculty_fixtures' => $matchDay['faculty_fixtures']];
+        } else {
+            $upcoming = $fixtureQuery()->whereIn('status', ['scheduled', 'in_progress'])
+                ->orderByRaw('scheduled_at IS NULL')
+                ->orderBy('scheduled_at')
+                ->orderBy('match_number')
+                ->get()->map(fn (Fixture $fixture) => $this->matchData($fixture))->values();
+            $publicCompletedQuery = fn () => $fixtureQuery()->where('status', 'completed')->where($publiclyVisible);
+            $completed = $publicCompletedQuery()
+                ->orderByDesc('scheduled_at')
+                ->orderBy('match_number')
+                ->get()->map(fn (Fixture $fixture) => $this->matchData($fixture))->values();
+            $completedCount = $completed->count();
+            // The schedule page lists every match already.
+            $homeExtras = [];
+        }
         // Draw-generated fixtures may exist before the organizer assigns a date.
         // Keep them visible publicly as "to be determined" instead of hiding the
         // entire schedule; dated fixtures remain first.
@@ -1326,6 +1350,7 @@ class PublicPortalService
         ])->withCount(['pools', 'eventParticipants as confirmed_entries_count' => fn ($query) => $query->where('status', EventParticipant::STATUS_CONFIRMED)])->get();
 
         return [
+            ...$homeExtras,
             'app_name' => filled($portalSettings['app_name'] ?? null) ? $portalSettings['app_name'] : config('app.name'),
             'session_branding' => [
                 'logo_url' => $session->logo_url,
@@ -1376,10 +1401,10 @@ class PublicPortalService
                     ])->values()->all(),
                 ])->filter(fn ($sport) => filled($sport['name']))->sortBy('name')->values()->all(),
             'sports' => $catalogEvents->pluck('sport.name')->filter()->unique()->sort()->values()->all(),
-            'faculties' => Participant::query()->where('organization_id', $organizationId)->where('session_id', $session->id)->active()
-                ->orderBy('name')->get(['id', 'name', 'name_ms', 'logo_path', 'inverse_logo_path'])->map(fn (Participant $participant) => [
-                    'name' => $participant->name, 'name_ms' => $participant->name_ms, 'logo_url' => $participant->logo_url, 'inverse_logo_url' => $participant->inverse_logo_url,
-                ])->values()->all(),
+            'faculties' => $faculties->map(fn (Participant $participant) => [
+                'id' => $participant->id, 'short_name' => $participant->publicShortName(),
+                'name' => $participant->name, 'name_ms' => $participant->name_ms, 'logo_url' => $participant->logo_url, 'inverse_logo_url' => $participant->inverse_logo_url,
+            ])->values()->all(),
             'venues' => collect([
                 ...$catalogEvents->pluck('venues')->flatten()->filter()->all(),
                 ...$fixtureQuery()->whereNotNull('venue')->where('venue', '!=', '')->get(['venue'])->pluck('venue')->all(),
@@ -1392,6 +1417,64 @@ class PublicPortalService
             'contact' => $this->contactData($portalSettings),
             'updated_at' => ($lastUpdated instanceof \DateTimeInterface ? $lastUpdated : now())->toIso8601String(),
             'weather' => $this->weatherService->current(),
+        ];
+    }
+
+    /**
+     * The homepage's match lists: the next and latest matches, every public match
+     * scheduled today (Malaysian time), and each faculty's next match and latest
+     * result. Picked from id-only rows, then only the chosen fixtures are loaded.
+     *
+     * @param  \Closure(): Builder  $fixtureQuery
+     * @param  \Closure(Builder): void  $publiclyVisible
+     * @param  Collection<int, string>  $facultyIds
+     * @return array{upcoming: list<array>, results: list<array>, completed_count: int, today: list<array>, faculty_fixtures: array<string, array{next: ?array, last: ?array}>}
+     */
+    private function homeMatchDay(\Closure $fixtureQuery, \Closure $publiclyVisible, Collection $facultyIds, int $limit): array
+    {
+        $rows = $fixtureQuery()->setEagerLoads([])
+            ->where(fn ($query) => $query->whereIn('status', ['scheduled', 'in_progress'])
+                ->orWhere(fn ($completed) => $completed->where('status', 'completed')->where($publiclyVisible)))
+            ->get(['id', 'home_participant_id', 'away_participant_id', 'status', 'scheduled_at', 'match_number']);
+        $at = fn (Fixture $row): ?int => $row->scheduled_at?->getTimestamp();
+
+        // Same order as the schedule queries: undated last, then by time and match number.
+        $open = $rows->whereIn('status', ['scheduled', 'in_progress'])
+            ->sort(fn (Fixture $a, Fixture $b) => [$at($a) === null, $at($a), $a->match_number] <=> [$at($b) === null, $at($b), $b->match_number])->values();
+        // Newest first; undated results go last.
+        $done = $rows->where('status', 'completed')
+            ->sort(fn (Fixture $a, Fixture $b) => [$at($b) ?? PHP_INT_MIN, $a->match_number] <=> [$at($a) ?? PHP_INT_MIN, $b->match_number])->values();
+
+        $dayStart = now(self::LOCAL_TIMEZONE)->startOfDay();
+        [$from, $to] = [$dayStart->getTimestamp(), $dayStart->copy()->endOfDay()->getTimestamp()];
+        $today = $rows->filter(fn (Fixture $row) => $at($row) !== null && $at($row) >= $from && $at($row) <= $to)
+            ->sort(fn (Fixture $a, Fixture $b) => [$at($a), $a->match_number] <=> [$at($b), $b->match_number])
+            ->take(self::TODAY_LIMIT)->values();
+
+        $involves = fn (string $facultyId) => fn (Fixture $row) => in_array($facultyId, [$row->home_participant_id, $row->away_participant_id], true);
+        $dated = $open->filter(fn (Fixture $row) => $at($row) !== null);
+        $picks = $facultyIds->mapWithKeys(fn (string $id) => [$id => [
+            'next' => $dated->first($involves($id))?->id,
+            'last' => $done->first($involves($id))?->id,
+        ]]);
+
+        $ids = collect([
+            ...$open->take($limit)->pluck('id'),
+            ...$done->take($limit)->pluck('id'),
+            ...$today->pluck('id'),
+            ...$picks->flatten()->filter(),
+        ])->unique()->values();
+        $payloads = $ids->isEmpty() ? collect() : $fixtureQuery()->whereIn('id', $ids)->get()
+            ->mapWithKeys(fn (Fixture $fixture) => [$fixture->id => $this->matchData($fixture)]);
+        $payload = fn (?string $id) => $id !== null ? $payloads->get($id) : null;
+        $list = fn (Collection $chosen) => $chosen->map(fn (Fixture $row) => $payload($row->id))->filter()->values()->all();
+
+        return [
+            'upcoming' => $list($open->take($limit)),
+            'results' => $list($done->take($limit)),
+            'completed_count' => $done->count(),
+            'today' => $list($today),
+            'faculty_fixtures' => $picks->map(fn (array $pick) => ['next' => $payload($pick['next']), 'last' => $payload($pick['last'])])->all(),
         ];
     }
 
@@ -1459,6 +1542,7 @@ class PublicPortalService
     {
         return ['app_name' => config('app.name'), 'session_branding' => ['logo_url' => null, 'inverse_logo_url' => null], 'competition' => null, 'stats' => ['sports' => 0, 'events' => 0, 'faculties' => 0, 'completed_matches' => 0, 'total_matches' => 0],
             'sports' => [], 'sports_catalog' => [], 'faculties' => [], 'venues' => [], 'upcoming' => [], 'results' => [], 'medals' => [],
+            'today' => [], 'faculty_fixtures' => [],
             'contact' => $this->contactData([]), 'updated_at' => now()->toIso8601String(),
             'weather' => $this->weatherService->current()];
     }

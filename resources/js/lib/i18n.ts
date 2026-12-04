@@ -3152,11 +3152,27 @@ Object.assign(en, {
     'Day': 'Day',
     'View schedule & results': 'View schedule & results',
     'Schedule & results': 'Schedule & results',
+    "Today's matches": "Today's matches",
+    'Follow your faculty': 'Follow your faculty',
+    'Pick your faculty to see its next match and latest result first.': 'Pick your faculty to see its next match and latest result first.',
+    'Follow': 'Follow',
+    'Not now': 'Not now',
+    'My faculty': 'My faculty',
+    'Change faculty': 'Change faculty',
+    'Latest result': 'Latest result',
 });
 Object.assign(ms, {
     'Day': 'Hari',
     'View schedule & results': 'Lihat jadual & keputusan',
     'Schedule & results': 'Jadual & keputusan',
+    "Today's matches": 'Perlawanan hari ini',
+    'Follow your faculty': 'Ikut fakulti anda',
+    'Pick your faculty to see its next match and latest result first.': 'Pilih fakulti anda untuk melihat perlawanan seterusnya dan keputusan terkininya di bahagian atas.',
+    'Follow': 'Ikut',
+    'Not now': 'Bukan sekarang',
+    'My faculty': 'Fakulti saya',
+    'Change faculty': 'Tukar fakulti',
+    'Latest result': 'Keputusan terkini',
 });
 
 export function useI18n() {
