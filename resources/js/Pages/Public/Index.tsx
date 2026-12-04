@@ -3,6 +3,7 @@ import PublicEmptyState from '@/components/PublicEmptyState';
 import PublicErrorState from '@/components/PublicErrorState';
 import PublicLayout from '@/Layouts/PublicLayout';
 import PublicLiveUpdates from '@/components/PublicLiveUpdates';
+import PublicMyFaculty, { type FacultyFixtures, type FollowableFaculty } from '@/components/PublicMyFaculty';
 import { type PublicMatch } from '@/components/PublicMatchCard';
 import PublicPageHero from '@/components/PublicPageHero';
 import PublicSectionHeading from '@/components/PublicSectionHeading';
@@ -11,12 +12,13 @@ import SafeImage from '@/components/SafeImage';
 import { Button } from '@/components/ui/button';
 import { SportIcon } from '@/lib/sportIcons';
 import { useI18n } from '@/lib/i18n';
+import { useMyFaculty } from '@/lib/myFaculty';
 import { sportEventLabel } from '@/lib/eventLabel';
 import { Head, Link, router } from '@inertiajs/react';
 import { Activity, ArrowRight, BellRing, CalendarDays, CheckCircle2, Clock3, MapPin, Medal, Trophy, Users } from 'lucide-react';
 import { type ComponentType, Fragment, type ReactNode, useEffect, useState } from 'react';
 
-type Faculty = { name: string; name_ms?: string | null; logo_url?: string | null; inverse_logo_url?: string | null } | null;
+type Faculty = { id?: string; short_name?: string | null; name: string; name_ms?: string | null; logo_url?: string | null; inverse_logo_url?: string | null } | null;
 type SportCatalogEntry = { name: string; slug?: string | null; icon: string | null; has_groups?: boolean; has_entries?: boolean };
 type MedalRow = { rank: number; participant_name: string; participant_name_ms?: string | null; logo_url?: string | null; inverse_logo_url?: string | null; gold: number; silver: number; bronze: number; total_medals: number };
 const competitionPhases = [
@@ -31,6 +33,10 @@ type Props = {
     sports_catalog: SportCatalogEntry[];
     faculties: Faculty[];
     upcoming: PublicMatch[];
+    /** Every public match scheduled today (Malaysian time). */
+    today?: PublicMatch[];
+    /** Per faculty id: its next match and latest result. */
+    faculty_fixtures?: FacultyFixtures;
     results: PublicMatch[];
     medals: MedalRow[];
     updated_at: string;
@@ -97,7 +103,7 @@ export const registrationStatus = (start: string | null | undefined, end: string
 
 export type HomePhase = 'before' | 'during' | 'after';
 
-type HomeSection = 'banner' | 'progress' | 'overview' | 'explore' | 'sports' | 'live' | 'faculties' | 'medals';
+type HomeSection = 'myFaculty' | 'banner' | 'progress' | 'overview' | 'explore' | 'sports' | 'live' | 'faculties' | 'medals';
 
 /**
  * Before: dates and programme first. During: live results first. After: final medals first.
@@ -114,6 +120,16 @@ export const homeSectionOrder: Record<HomePhase, HomeSection[]> = {
  * Where the competition is right now, so the homepage can lead with what
  * visitors need: dates before, live results during, medals after.
  */
+/**
+ * While matches are on, a followed faculty's card leads the page; the picker for
+ * visitors who have not chosen yet sits below the live section instead of in front of it.
+ */
+export const homeSections = (phase: HomePhase, following: boolean, dismissed: boolean): HomeSection[] => {
+    const order = homeSectionOrder[phase];
+    if (phase !== 'during' || dismissed) return order;
+    return following ? ['myFaculty', ...order] : [order[0], 'myFaculty', ...order.slice(1)];
+};
+
 export const homePhase = (now: number, hasLiveMatches: boolean): HomePhase => {
     if (hasLiveMatches) return 'during';
     const first = competitionPhases[0];
@@ -123,7 +139,7 @@ export const homePhase = (now: number, hasLiveMatches: boolean): HomePhase => {
     return 'during';
 };
 
-export default function PublicIndex({ app_name, competition, stats, sports_catalog, faculties, upcoming, results, medals, updated_at, error = null }: Props) {
+export default function PublicIndex({ app_name, competition, stats, sports_catalog, faculties, upcoming, today = [], faculty_fixtures = {}, results, medals, updated_at, error = null }: Props) {
     const { t, locale } = useI18n();
     const [refreshing, setRefreshing] = useState(false);
     const [refreshStatus, setRefreshStatus] = useState<'idle' | 'success' | 'error'>('idle');
@@ -135,6 +151,8 @@ export default function PublicIndex({ app_name, competition, stats, sports_catal
     const nextMatch = upcoming[0];
     const nextMeta = nextMatch ? [nextMatch.group, nextMatch.round ? `${t('Round')} ${nextMatch.round}` : ''].filter(Boolean).join(' · ') : '';
     const phase = homePhase(now, liveMatches.length > 0);
+    const followable = faculties.filter((faculty): faculty is FollowableFaculty & NonNullable<Faculty> => Boolean(faculty?.id));
+    const myFaculty = useMyFaculty(followable.map((faculty) => faculty.id));
     const compactHero = phase !== 'before';
     const eventRegistration = registrationStatus(competition?.event_registration_start_date, competition?.event_registration_deadline, now);
     const squadRegistration = registrationStatus(competition?.squad_registration_start_date, competition?.squad_registration_deadline, now);
@@ -145,7 +163,7 @@ export default function PublicIndex({ app_name, competition, stats, sports_catal
         setRefreshing(true);
         setRefreshStatus('idle');
         router.reload({
-            only: ['stats', 'upcoming', 'results', 'medals', 'updated_at', 'weather'],
+            only: ['stats', 'upcoming', 'results', 'medals', 'updated_at', 'weather', 'today', 'faculty_fixtures'],
             preserveScroll: true,
             onSuccess: () => setRefreshStatus(announceSuccess ? 'success' : 'idle'),
             onError: () => setRefreshStatus('error'),
@@ -270,6 +288,8 @@ export default function PublicIndex({ app_name, competition, stats, sports_catal
             refreshing={refreshing}
             refreshStatus={refreshStatus}
             onRefresh={() => refresh(true)}
+            today={today}
+            myFacultyId={myFaculty.facultyId}
         />
     );
     const facultiesSection = (
@@ -304,7 +324,10 @@ export default function PublicIndex({ app_name, competition, stats, sports_catal
             </div>
         </section>
     );
-    const sections: Record<HomeSection, ReactNode> = { banner: bannerSection, progress: progressSection, overview: overviewSection, explore: exploreSection, sports: sportsSection, live: liveSection, faculties: facultiesSection, medals: medalsSection };
+    const myFacultySection = (
+        <PublicMyFaculty faculties={followable} fixtures={faculty_fixtures} today={today} facultyId={myFaculty.facultyId} onChoose={myFaculty.choose} onDismiss={myFaculty.dismiss} />
+    );
+    const sections: Record<HomeSection, ReactNode> = { myFaculty: myFacultySection, banner: bannerSection, progress: progressSection, overview: overviewSection, explore: exploreSection, sports: sportsSection, live: liveSection, faculties: facultiesSection, medals: medalsSection };
 
     return (
         <PublicLayout title={competition?.name || app_name} appName={app_name} current="home" description={competition?.description || t('Official competition schedules, results, athletes and medal standings.')} canonical={route('public.index')}>
@@ -366,7 +389,7 @@ export default function PublicIndex({ app_name, competition, stats, sports_catal
                             </section>}
                     </div>
                 </PublicPageHero>
-                {homeSectionOrder[phase].map(key => <Fragment key={key}>{sections[key]}</Fragment>)}
+                {homeSections(phase, myFaculty.facultyId !== null, myFaculty.dismissed).map(key => <Fragment key={key}>{sections[key]}</Fragment>)}
             </main>
         </PublicLayout>
     );
