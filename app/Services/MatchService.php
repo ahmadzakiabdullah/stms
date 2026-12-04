@@ -246,7 +246,9 @@ class MatchService
 
     private function assertNoScheduleConflict(Organization $organization, array $data, ?string $exceptId = null): void
     {
-        $conflicts = app(MatchScheduleConflictValidator::class)->conflictsFor($organization, $data, $exceptId);
+        $conflicts = MatchScheduleConflictValidator::blocking(
+            app(MatchScheduleConflictValidator::class)->conflictsFor($organization, $data, $exceptId)
+        );
 
         if ($conflicts !== []) {
             throw ValidationException::withMessages([

@@ -1,4 +1,4 @@
-export type ToastVariant = 'success' | 'error' | 'info';
+export type ToastVariant = 'success' | 'error' | 'info' | 'warning';
 
 export interface ToastItem {
     id: number;
@@ -50,5 +50,7 @@ export const toast = {
     success: (title: string, description?: string): number => push('success', title, description),
     error: (title: string, description?: string): number => push('error', title, description),
     info: (title: string, description?: string): number => push('info', title, description),
+    // Warnings carry details the user must act on, so they stay up longer.
+    warning: (title: string, description?: string): number => push('warning', title, description, 15000),
     dismiss,
 };

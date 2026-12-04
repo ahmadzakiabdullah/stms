@@ -368,6 +368,7 @@ export interface Paginated<T> {
 export interface Flash {
     success?: string;
     error?: string;
+    warning?: string;
 }
 
 // ─── Auth ───

@@ -192,6 +192,31 @@ final class MatchScheduleConflictValidator
     }
 
     /**
+     * Conflicts that must stop the save: the same venue and court / table, or
+     * the same team twice in one event. An athlete in two squads is only a
+     * warning, because the student chooses which sport to play.
+     *
+     * @param  array<int, array{kind: string}>  $conflicts
+     * @return array<int, array{kind: string}>
+     */
+    public static function blocking(array $conflicts): array
+    {
+        return array_values(array_filter($conflicts, fn (array $conflict) => ($conflict['kind'] ?? '') !== 'athlete'));
+    }
+
+    /**
+     * Conflicts caused only by athletes in both squads; they are reported as
+     * a warning and do not stop the save.
+     *
+     * @param  array<int, array{kind: string}>  $conflicts
+     * @return array<int, array{kind: string}>
+     */
+    public static function warnings(array $conflicts): array
+    {
+        return array_values(array_filter($conflicts, fn (array $conflict) => ($conflict['kind'] ?? '') === 'athlete'));
+    }
+
+    /**
      * Human-readable summary of the first conflicts, e.g.
      * "BC3 (Badminton — Campuran) at Dewan Sukan · Gelanggang C, 2026-12-04 20:00
      * — same venue and court / table".

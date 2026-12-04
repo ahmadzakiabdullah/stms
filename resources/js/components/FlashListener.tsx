@@ -26,7 +26,7 @@ function handleFlash(flash: unknown): void {
     }
 
     if (value.warning) {
-        toast.info(value.warning);
+        toast.warning(value.warning);
     }
 
     if (value.info) {

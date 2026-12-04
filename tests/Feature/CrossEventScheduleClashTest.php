@@ -15,7 +15,7 @@ use Tests\Traits\CreatesTenantUsers;
 
 /**
  * A participant is a whole faculty contingent: its teams in different events
- * may play at the same time unless the same athlete is in both squads.
+ * may play at the same time; an athlete in both squads only raises a warning.
  */
 class CrossEventScheduleClashTest extends TestCase
 {
@@ -141,29 +141,86 @@ class CrossEventScheduleClashTest extends TestCase
         );
     }
 
-    public function test_store_allows_a_different_sport_at_the_same_time_and_blocks_shared_athletes(): void
+    private function basketballPayload(Participant $opponent, int $number, string $venue = 'Gelanggang Bola Keranjang', ?string $unit = null): array
     {
-        $user = $this->createOrgAdmin($this->org);
-        $opponent = Participant::factory()->create(['organization_id' => $this->org->id]);
-
-        $payload = fn (int $number) => [
+        return [
             'event_id' => $this->basketball->id,
             'match_number' => $number,
             'home_participant_id' => $this->faculty->id,
             'away_participant_id' => $opponent->id,
-            'venue' => 'Gelanggang Bola Keranjang',
+            'venue' => $venue,
+            'venue_unit' => $unit,
             'scheduled_at' => '2026-12-05 08:00',
         ];
+    }
 
-        $this->actingAs($user)->post(route('matches.store'), $payload(1))->assertSessionHasNoErrors();
+    public function test_store_allows_a_different_sport_at_the_same_time_without_a_warning(): void
+    {
+        $user = $this->createOrgAdmin($this->org);
+        $opponent = Participant::factory()->create(['organization_id' => $this->org->id]);
+
+        $this->actingAs($user)->post(route('matches.store'), $this->basketballPayload($opponent, 1))
+            ->assertSessionHasNoErrors()
+            ->assertSessionMissing('warning');
         $this->assertDatabaseHas('matches', ['event_id' => $this->basketball->id, 'match_number' => 1]);
+    }
 
-        Fixture::query()->where('event_id', $this->basketball->id)->forceDelete();
+    public function test_store_saves_a_match_with_shared_athletes_and_warns(): void
+    {
+        $user = $this->createOrgAdmin($this->org);
+        $opponent = Participant::factory()->create(['organization_id' => $this->org->id]);
         $this->athlete($this->badminton, 'Nur Aina', 'B032110001');
         $this->athlete($this->basketball, 'Nur Aina', 'B032110001');
 
-        $this->actingAs($user)->post(route('matches.store'), $payload(2))
+        $this->actingAs($user)->post(route('matches.store'), $this->basketballPayload($opponent, 2))
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success')
+            ->assertSessionHas('warning', fn (string $message) => str_contains($message, 'athlete(s) in both squads: Nur Aina')
+                && str_contains($message, 'must choose one sport'));
+        $this->assertDatabaseHas('matches', ['event_id' => $this->basketball->id, 'match_number' => 2]);
+    }
+
+    public function test_update_saves_a_match_with_shared_athletes_and_warns(): void
+    {
+        $user = $this->createOrgAdmin($this->org);
+        $opponent = Participant::factory()->create(['organization_id' => $this->org->id]);
+        $match = Fixture::factory()->create([
+            'organization_id' => $this->org->id,
+            'event_id' => $this->basketball->id,
+            'match_number' => 3,
+            'home_participant_id' => $this->faculty->id,
+            'away_participant_id' => $opponent->id,
+            'venue' => 'Gelanggang Bola Keranjang',
+            'scheduled_at' => '2026-12-05 14:00:00',
+            'status' => 'scheduled',
+        ]);
+        $this->athlete($this->badminton, 'Nur Aina', 'B032110001');
+        $this->athlete($this->basketball, 'Nur Aina', 'B032110001');
+
+        $this->actingAs($user)->put(route('matches.update', $match), $this->basketballPayload($opponent, 3))
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('warning', fn (string $message) => str_contains($message, 'Nur Aina'));
+        $this->assertSame('2026-12-05 08:00', $match->fresh()->scheduled_at->format('Y-m-d H:i'));
+    }
+
+    public function test_shared_athletes_on_the_same_court_are_still_blocked(): void
+    {
+        $user = $this->createOrgAdmin($this->org);
+        $opponent = Participant::factory()->create(['organization_id' => $this->org->id]);
+        $this->athlete($this->badminton, 'Nur Aina', 'B032110001');
+        $this->athlete($this->basketball, 'Nur Aina', 'B032110001');
+
+        $this->actingAs($user)->post(route('matches.store'), $this->basketballPayload($opponent, 4, 'Dewan Sukan', 'Gelanggang C'))
             ->assertSessionHasErrors('scheduled_at')
-            ->assertSessionHas('error', fn (string $message) => str_contains($message, 'athlete(s) in both squads: Nur Aina'));
+            ->assertSessionHas('error', fn (string $message) => str_contains($message, 'same venue and court / table'));
+        $this->assertDatabaseMissing('matches', ['event_id' => $this->basketball->id, 'match_number' => 4]);
+    }
+
+    public function test_split_helpers_treat_only_athlete_clashes_as_warnings(): void
+    {
+        $conflicts = [['kind' => 'athlete'], ['kind' => 'venue_and_athlete'], ['kind' => 'participant'], ['kind' => 'venue']];
+
+        $this->assertSame([['kind' => 'athlete']], MatchScheduleConflictValidator::warnings($conflicts));
+        $this->assertCount(3, MatchScheduleConflictValidator::blocking($conflicts));
     }
 }
