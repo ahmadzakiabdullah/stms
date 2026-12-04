@@ -271,6 +271,64 @@ class ResultTest extends TestCase
         $this->assertSoftDeleted('results', ['id' => $result->id]);
     }
 
+    public function test_a_deleted_result_can_be_recorded_again_with_new_scores(): void
+    {
+        $org = Organization::factory()->create();
+        $super = $this->createSuperAdmin(['organization_id' => $org->id]);
+        $event = Event::factory()->create(['organization_id' => $org->id]);
+        $home = Participant::factory()->create(['organization_id' => $org->id]);
+        $away = Participant::factory()->create(['organization_id' => $org->id]);
+        $match = Fixture::factory()->create([
+            'organization_id' => $org->id,
+            'event_id' => $event->id,
+            'home_participant_id' => $home->id,
+            'away_participant_id' => $away->id,
+        ]);
+        $old = Result::factory()->create([
+            'organization_id' => $org->id,
+            'match_id' => $match->id,
+            'score_home' => 3,
+            'score_away' => 2,
+            'winner_participant_id' => $match->home_participant_id,
+            'notes' => 'old note',
+            'status' => Result::STATUS_APPROVED,
+            'approved_by' => $super->uuid,
+            'approved_at' => now(),
+        ]);
+        $this->actingAs($super)->delete(route('results.destroy', $old));
+
+        $this->actingAs($super)->post(route('results.store'), [
+            'match_id' => $match->id,
+            'score_home' => 2,
+            'score_away' => 3,
+            'winner_participant_id' => $away->id,
+        ])->assertSessionHasNoErrors()->assertRedirect(route('results.index'));
+
+        $this->assertSame(1, Result::withTrashed()->where('match_id', $match->id)->count());
+        $result = Result::query()->where('match_id', $match->id)->firstOrFail();
+        $this->assertSame([2, 3], [$result->score_home, $result->score_away]);
+        $this->assertSame(Result::STATUS_SUBMITTED, $result->status);
+        $this->assertNull($result->notes);
+        $this->assertNull($result->approved_by);
+        $this->assertNull($result->approved_at);
+        $this->assertSame($away->id, $result->winner_participant_id);
+    }
+
+    public function test_a_live_result_still_blocks_a_second_one(): void
+    {
+        $org = Organization::factory()->create();
+        $super = $this->createSuperAdmin(['organization_id' => $org->id]);
+        $event = Event::factory()->create(['organization_id' => $org->id]);
+        $match = Fixture::factory()->create(['organization_id' => $org->id, 'event_id' => $event->id]);
+        Result::factory()->create(['organization_id' => $org->id, 'match_id' => $match->id]);
+
+        $this->actingAs($super)->post(route('results.store'), [
+            'match_id' => $match->id,
+            'score_home' => 2,
+            'score_away' => 3,
+        ])->assertSessionHasErrors(['match_id' => 'A result already exists for this match.']);
+    }
+
     private function seedMatchWithParticipantUsers(): array
     {
         $org = Organization::factory()->create();
