@@ -49,7 +49,11 @@ const sportSchema = z.object({
     icon: z.string().optional().default(''),
     scoring_mode: z.enum(['none', 'individual']).default('none'),
     score_unit: z.string().optional().default('points'),
-    max_score: z.union([z.coerce.number().int().min(0).max(999), z.literal(''), z.literal(undefined)]).optional().transform(v => v === '' || v === undefined ? null : v),
+    // An empty field means "no limit" and must stay null: z.coerce.number() turns '' into 0.
+    max_score: z.preprocess(
+        (v) => (v === '' || v === null || v === undefined || Number.isNaN(v) ? null : Number(v)),
+        z.number().int().min(1).max(999).nullable(),
+    ),
     allow_draw: z.boolean().default(true),
     scoring_event_types: z.string().optional().default('goal'),
     is_active: z.boolean(),
@@ -149,7 +153,7 @@ export default function SportsIndex({ sports: sportsProp, sessions = [] }: Sport
             icon: sport.icon || '',
             scoring_mode: sport.scoring_mode === 'individual' ? 'individual' : 'none',
             score_unit: sport.scoring_profile?.score_unit ?? 'points',
-            max_score: sport.scoring_profile?.max_score ?? null,
+            max_score: sport.scoring_profile?.max_score || null,
             allow_draw: sport.scoring_profile?.allow_draw ?? true,
             scoring_event_types: sport.scoring_profile?.scoring_event_types?.join(', ') ?? 'goal',
             is_active: sport.is_active,
@@ -319,7 +323,7 @@ export default function SportsIndex({ sports: sportsProp, sessions = [] }: Sport
     };
     const scoringSummary = (sport: Sport) => {
         const unit = sport.scoring_profile?.score_unit ?? 'points';
-        const max = sport.scoring_profile?.max_score;
+        const max = sport.scoring_profile?.max_score || null;
         const draw = sport.scoring_profile?.allow_draw === false ? 'no draws' : 'draws ok';
         const events = sport.scoring_profile?.scoring_event_types?.length ? sport.scoring_profile.scoring_event_types.join(', ') : 'goal';
 

@@ -191,6 +191,28 @@ class ResultServiceTest extends TestCase
         ]);
     }
 
+    public function test_scoring_profile_max_score_of_zero_means_no_limit(): void
+    {
+        // Sports saved with an empty "Max Score" field were stored as 0.
+        $org = Organization::factory()->create();
+        $sport = Sport::factory()->create([
+            'organization_id' => $org->id,
+            'scoring_profile' => ['max_score' => 0, 'allow_draw' => false],
+        ]);
+        $event = Event::factory()->create(['organization_id' => $org->id, 'sport_id' => $sport->id]);
+        $home = Participant::factory()->create(['organization_id' => $org->id]);
+        $away = Participant::factory()->create(['organization_id' => $org->id]);
+        $match = Fixture::factory()->create(['organization_id' => $org->id, 'event_id' => $event->id, 'home_participant_id' => $home->id, 'away_participant_id' => $away->id]);
+
+        $result = $this->service->create($org, [
+            'match_id' => $match->id,
+            'score_home' => 2,
+            'score_away' => 1,
+        ]);
+
+        $this->assertSame(2, $result->score_home);
+    }
+
     public function test_scoring_profile_rejects_draw_when_not_allowed(): void
     {
         $this->expectException(ValidationException::class);

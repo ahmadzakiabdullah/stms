@@ -334,8 +334,9 @@ class ResultService
         $scoreHome = array_key_exists('score_home', $data) ? $data['score_home'] : $result?->score_home;
         $scoreAway = array_key_exists('score_away', $data) ? $data['score_away'] : $result?->score_away;
 
-        if (isset($profile['max_score'])) {
-            $maxScore = (int) $profile['max_score'];
+        // 0 means "no limit": the sport form used to save an empty Max Score field as 0.
+        $maxScore = (int) ($profile['max_score'] ?? 0);
+        if ($maxScore > 0) {
             if (($scoreHome !== null && (int) $scoreHome > $maxScore) || ($scoreAway !== null && (int) $scoreAway > $maxScore)) {
                 throw ValidationException::withMessages(['score_home' => "Scores cannot exceed {$maxScore} for this sport."]);
             }
