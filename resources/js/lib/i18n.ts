@@ -3160,6 +3160,12 @@ Object.assign(en, {
     'My faculty': 'My faculty',
     'Change faculty': 'Change faculty',
     'Latest result': 'Latest result',
+    'Pick a day': 'Pick a day',
+    'All days': 'All days',
+    'Date TBC': 'Date TBC',
+    'Show all days': 'Show all days',
+    'Time to be confirmed': 'Time to be confirmed',
+    'Scores update automatically': 'Scores update automatically',
 });
 Object.assign(ms, {
     'Day': 'Hari',
@@ -3173,6 +3179,12 @@ Object.assign(ms, {
     'My faculty': 'Fakulti saya',
     'Change faculty': 'Tukar fakulti',
     'Latest result': 'Keputusan terkini',
+    'Pick a day': 'Pilih hari',
+    'All days': 'Semua hari',
+    'Date TBC': 'Tarikh belum ditetapkan',
+    'Show all days': 'Lihat semua hari',
+    'Time to be confirmed': 'Masa belum ditetapkan',
+    'Scores update automatically': 'Skor dikemas kini secara automatik',
 });
 
 export function useI18n() {
