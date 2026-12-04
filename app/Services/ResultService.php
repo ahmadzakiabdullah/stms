@@ -63,10 +63,16 @@ class ResultService
                 ->lockForUpdate()
                 ->first();
 
-            if ($match && Result::withTrashed()->where('match_id', $match->id)->exists()) {
-                throw ValidationException::withMessages([
-                    'match_id' => ['A result already exists for this match.'],
-                ]);
+            // match_id is unique, so a deleted result still holds the match's row.
+            $deleted = null;
+            if ($match) {
+                $existing = Result::withTrashed()->where('match_id', $match->id)->lockForUpdate()->first();
+                if ($existing && ! $existing->trashed()) {
+                    throw ValidationException::withMessages([
+                        'match_id' => ['A result already exists for this match.'],
+                    ]);
+                }
+                $deleted = $existing;
             }
 
             $this->ensureRelationsBelongToOrganization($data, $organization->id);
@@ -76,7 +82,7 @@ class ResultService
             $data['submitted_at'] = now();
             $scoringEvents = $data['scoring_events'] ?? null;
             unset($data['scoring_events']);
-            $result = Result::create($data);
+            $result = $deleted ? $this->recordOverDeleted($deleted, $data) : Result::create($data);
             if ($scoringEvents !== null) {
                 $this->syncScoringEvents($organization, $result, $scoringEvents);
             }
@@ -90,6 +96,29 @@ class ResultService
         app(PublicPortalService::class)->forgetForOrganization($organization->id);
 
         return $result;
+    }
+
+    /**
+     * Re-records a match whose result was deleted: the deleted row is restored
+     * and every field is replaced, so nothing of the old result (scores,
+     * winner, approval or scorers) carries over.
+     */
+    private function recordOverDeleted(Result $deleted, array $data): Result
+    {
+        $deleted->scoringEvents()->delete();
+        $deleted->restore();
+        $deleted->fill(array_merge([
+            'score_home' => null,
+            'score_away' => null,
+            'winner_participant_id' => null,
+            'notes' => null,
+            'approved_by' => null,
+            'approved_at' => null,
+            'locked_by' => null,
+            'locked_at' => null,
+        ], $data))->save();
+
+        return $deleted;
     }
 
     public function update(Organization $organization, string $id, array $data): Result
