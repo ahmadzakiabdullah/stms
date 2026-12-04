@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Notifications\MatchResultNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
+use Spatie\Activitylog\Models\Activity;
 use Tests\TestCase;
 use Tests\Traits\CreatesTenantUsers;
 
@@ -162,6 +163,51 @@ class ResultTest extends TestCase
             'subject_id' => $result->id,
             'event' => 'corrected',
         ]);
+    }
+
+    public function test_admin_sport_correction_sends_an_approved_result_back_for_approval(): void
+    {
+        $org = Organization::factory()->create();
+        $approver = $this->createOrgAdmin($org);
+        $adminSport = $this->createAdminSport($org);
+        $sport = Sport::factory()->create(['organization_id' => $org->id]);
+        $event = Event::factory()->create(['organization_id' => $org->id, 'sport_id' => $sport->id]);
+        $match = Fixture::factory()->create(['organization_id' => $org->id, 'event_id' => $event->id]);
+        $adminSport->sports()->attach($sport->id, ['organization_id' => $org->id]);
+        $result = Result::factory()->create([
+            'organization_id' => $org->id,
+            'match_id' => $match->id,
+            'status' => Result::STATUS_APPROVED,
+            'approved_by' => $approver->uuid,
+            'approved_at' => now(),
+            'score_home' => 3,
+            'score_away' => 2,
+        ]);
+
+        $this->actingAs($adminSport)->put(route('results.update', $result), [
+            'match_id' => $match->id,
+            'score_home' => 2,
+            'score_away' => 3,
+            'correction_reason' => 'Scores were entered the wrong way round.',
+        ])->assertSessionHasNoErrors()
+            ->assertRedirect(route('results.index'))
+            ->assertSessionHas('success', 'Result updated. It was sent back for approval.');
+
+        $result->refresh();
+        $this->assertSame([2, 3], [$result->score_home, $result->score_away]);
+        $this->assertSame(Result::STATUS_SUBMITTED, $result->status);
+        $this->assertNull($result->approved_by);
+        $this->assertNull($result->approved_at);
+        $this->assertDatabaseHas('activity_log', [
+            'subject_id' => $result->id,
+            'event' => 'corrected',
+        ]);
+        $activity = Activity::query()
+            ->where('subject_id', $result->id)->where('event', 'corrected')->firstOrFail();
+        $this->assertTrue($activity->properties['returned_for_approval'] ?? false);
+
+        $this->actingAs($approver)->post(route('results.approve', $result))->assertSessionHasNoErrors();
+        $this->assertSame(Result::STATUS_APPROVED, $result->fresh()->status);
     }
 
     public function test_locked_result_cannot_be_updated_or_deleted(): void

@@ -12,6 +12,7 @@ use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
@@ -131,6 +132,16 @@ class ResultService
             if ($result->status === Result::STATUS_APPROVED && $correctionReason === '') {
                 throw ValidationException::withMessages(['correction_reason' => 'A correction reason is required when updating an approved result.']);
             }
+            // A correction by someone who cannot approve (e.g. admin-sport)
+            // sends the result back for approval instead of staying official.
+            $reopened = $result->status === Result::STATUS_APPROVED
+                && auth()->check()
+                && Gate::denies('approve', $result);
+            if ($reopened) {
+                $data['status'] = Result::STATUS_SUBMITTED;
+                $data['approved_by'] = null;
+                $data['approved_at'] = null;
+            }
             $data['organization_id'] = $organization->id;
             // A result never moves to another match: authorization was done
             // against the current match's sport.
@@ -155,7 +166,7 @@ class ResultService
                     ->performedOn($result)
                     ->causedBy(auth()->user())
                     ->event('corrected')
-                    ->withProperties(['correction_reason' => $correctionReason])
+                    ->withProperties(['correction_reason' => $correctionReason, 'returned_for_approval' => $reopened])
                     ->log('Result corrected');
             }
             Log::info('Result updated', ['id' => $id, 'org_id' => $organization->id]);

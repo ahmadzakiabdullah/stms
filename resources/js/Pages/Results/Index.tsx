@@ -759,6 +759,11 @@ export default function ResultsIndex({ results: resultsProp, matches: matchesPro
                                                 {...register('correction_reason')}
                                             />
                                             {errors.correction_reason && <p className="text-sm text-destructive">{errors.correction_reason.message}</p>}
+                                            {!canApproveResults && (
+                                                <p className="text-sm text-amber-700 dark:text-amber-400">
+                                                    {t('Saving sends this result back for approval by an organization admin.')}
+                                                </p>
+                                            )}
                                         </div>
                                     )}
                                 </div>

@@ -2533,6 +2533,7 @@ Object.assign(ms, {
     'Events that are closing soon': 'Acara yang akan ditutup tidak lama lagi',
     'Example: Duplicate events created during setup review.': 'Contoh: Acara pendua yang dicipta semasa semakan persediaan.',
     'Explain why this approved result is being corrected.': 'Terangkan sebab keputusan yang diluluskan ini dibetulkan.',
+    'Saving sends this result back for approval by an organization admin.': 'Menyimpan akan menghantar keputusan ini untuk diluluskan semula oleh pentadbir organisasi.',
     'Export Governance': 'Tadbir Urus Eksport',
     'Faculty registration workspace': 'Ruang kerja pendaftaran fakulti',
     'Failed': 'Gagal',
