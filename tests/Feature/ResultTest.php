@@ -60,8 +60,34 @@ class ResultTest extends TestCase
         $response = $this->actingAs($user)->get(route('results.index', ['search' => 'Badminton']));
 
         $response->assertOk();
-        $results = $response->viewData('page')['props']['results']['data'] ?? [];
+        $results = $response->viewData('page')['props']['results'];
         $this->assertCount(1, $results);
+    }
+
+    public function test_results_page_lists_every_result_not_just_the_first_page(): void
+    {
+        $org = Organization::factory()->create();
+        $early = Event::factory()->create(['organization_id' => $org->id, 'name' => 'A Badminton']);
+        $late = Event::factory()->create(['organization_id' => $org->id, 'name' => 'Z Hoki']);
+
+        foreach (range(1, 26) as $number) {
+            Result::factory()->create([
+                'organization_id' => $org->id,
+                'match_id' => Fixture::factory()->create(['organization_id' => $org->id, 'event_id' => $early->id, 'match_number' => $number])->id,
+            ]);
+        }
+        $lateResult = Result::factory()->create([
+            'organization_id' => $org->id,
+            'match_id' => Fixture::factory()->create(['organization_id' => $org->id, 'event_id' => $late->id])->id,
+        ]);
+
+        $results = $this->actingAs($this->createOrgAdmin($org))
+            ->get(route('results.index'))
+            ->assertOk()
+            ->viewData('page')['props']['results'];
+
+        $this->assertCount(27, $results);
+        $this->assertContains($lateResult->id, collect($results)->pluck('id'));
     }
 
     public function test_super_admin_can_create_result(): void

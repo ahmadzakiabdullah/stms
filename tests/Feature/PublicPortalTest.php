@@ -949,7 +949,10 @@ class PublicPortalTest extends TestCase
             ->has('events.0.groups.0.fixtures', 2)
             ->where('events.0.groups.0.fixtures.0.score_home', 2)
             ->where('events.0.groups.0.fixtures.0.home.short_name', 'FAIX')
+            ->where('events.0.groups.0.fixtures.0.result_pending', false)
             ->where('events.0.groups.0.fixtures.1.score_home', null)
+            // The card says the result awaits approval instead of "Final — – —".
+            ->where('events.0.groups.0.fixtures.1.result_pending', true)
             // A single-group league with no playoff ends at the table.
             ->where('events.0.qualifiers', null)
             ->has('events.0.knockout', 0));

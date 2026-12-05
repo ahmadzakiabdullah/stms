@@ -180,6 +180,7 @@ const en: Translations = {
     // Status
     'Approved': 'Approved',
     'Awaiting verification': 'Awaiting verification',
+    'Awaiting approval': 'Awaiting approval',
     'Verified registrations': 'Verified registrations',
     'Rejected registrations': 'Rejected registrations',
     'Pending Verification': 'Pending Verification',
@@ -2419,6 +2420,7 @@ Object.assign(ms, {
     'Semi-Final': 'Semi-Final',
     'Final': 'Final',
     'Group': 'Kumpulan',
+    'Awaiting approval': 'Menunggu pengesahan',
 });
 
 Object.assign(en, {
