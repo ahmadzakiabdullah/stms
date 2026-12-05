@@ -16,7 +16,6 @@ use App\Models\SquadMember;
 use App\Notifications\MatchResultNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -34,7 +33,9 @@ class ResultController extends Controller
         $scopeToAdminSports = $user->hasRole('admin-sport') && ! $user->hasRole(['super-admin', 'org-admin', 'technical-sport']);
         $sportIds = $scopeToAdminSports ? $user->sports()->pluck('sports.id') : null;
 
-        $results = $this->safePaginatedQuery(function () use ($sportIds, $request) {
+        // Not paginated: the page filters by event, counts and totals on the
+        // client, so it needs every result. A page of 25 hid whole events.
+        $results = $this->safeCollectionQuery(function () use ($sportIds, $request) {
             $query = Result::query()
                 ->join('matches', fn ($join) => $join->on('matches.id', '=', 'results.match_id')
                     ->whereNull('matches.deleted_at'))
@@ -75,11 +76,11 @@ class ResultController extends Controller
                 });
             }
 
-            return $query->paginate(25)->withQueryString();
+            return $query->get();
         }, function () use (&$dataLoadFailed) {
             $dataLoadFailed = true;
 
-            return new LengthAwarePaginator([], 0, 25, 1, ['path' => request()->url()]);
+            return collect();
         });
 
         $matches = Fixture::query()

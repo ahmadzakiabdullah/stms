@@ -1237,20 +1237,22 @@ class PublicPortalService
 
     /**
      * Fixture payload for public pages. Scores of results that are not yet
-     * approved stay hidden, matching the public schedule.
+     * approved stay hidden, matching the public schedule; result_pending
+     * tells the card to say so instead of showing an empty final score.
      */
     private function publicFixtureData(Fixture $fixture): array
     {
         $data = $this->matchData($fixture);
         $isOfficial = $fixture->result && in_array($fixture->result->status, [Result::STATUS_APPROVED, Result::STATUS_LOCKED], true);
+        $resultPending = $fixture->status === 'completed' && ! $isOfficial;
 
-        if ($fixture->status === 'completed' && ! $isOfficial) {
+        if ($resultPending) {
             $data['score_home'] = null;
             $data['score_away'] = null;
             $data['scoring_events'] = [];
         }
 
-        return [...$data, 'pool_id' => $fixture->pool_id];
+        return [...$data, 'pool_id' => $fixture->pool_id, 'result_pending' => $resultPending];
     }
 
     /**

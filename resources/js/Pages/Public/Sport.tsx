@@ -557,6 +557,7 @@ function BracketMatch({ match, t, locale }: { match: Match; t: Translate; locale
             </header>
             {side(match.home, match.home_placeholder, match.score_home, decided && match.score_home! > match.score_away!)}
             {side(match.away, match.away_placeholder, match.score_away, decided && match.score_away! > match.score_home!)}
+            {match.result_pending && <p className="border-t border-[var(--public-dark-border)] bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800">{t('Awaiting approval')}</p>}
         </article>
     );
 }

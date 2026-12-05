@@ -30,6 +30,8 @@ export type PublicFixtureCardMatch = {
     away_placeholder?: SidePlaceholder;
     score_home: number | null;
     score_away: number | null;
+    /** Finished, but the result is not approved yet, so the score is hidden. */
+    result_pending?: boolean;
     scoring_events?: Array<{ participant_id: string; name: string | null; minute: number | null; second: number | null; event_type: string }>;
 };
 
@@ -56,12 +58,13 @@ const dateParts = (value: string | null, locale: string) => {
 export default function PublicFixtureCard({ match, mode, compact = false }: Props) {
     const { t, locale } = useI18n();
     const isLive = mode === 'live' || match.status === 'in_progress';
-    const isResult = mode === 'result' || match.status === 'completed';
+    const isPending = !!match.result_pending;
+    const isResult = !isPending && (mode === 'result' || match.status === 'completed');
     const parts = dateParts(match.scheduled_at, locale);
     const category = match.category || match.group || match.stage;
     const score = `${match.score_home ?? '—'} – ${match.score_away ?? '—'}`;
     const matchLabel = match.display_code || match.match_code || (match.match_number ? matchNumberLabelFromParts(match.match_number, match.sport, match.category, match.event) : t('Match'));
-    const secondary = match.group || knockoutStageLabel(match.stage, match.round, t) || (isResult ? t('Final') : t('To be determined'));
+    const secondary = match.group || knockoutStageLabel(match.stage, match.round, t) || (isResult ? t('Final') : isPending ? t('Completed') : t('To be determined'));
     const scorers = match.scoring_events || [];
     const scorerLabel = (event: (typeof scorers)[number]) => `${event.name || t('Unknown')}${event.minute != null ? ` ${event.minute}'` : ''}`;
     const homeScorers = scorers.filter((event) => event.participant_id === match.home?.id);
@@ -105,15 +108,19 @@ export default function PublicFixtureCard({ match, mode, compact = false }: Prop
             <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 sm:gap-6">
                 <div className="flex min-w-0 flex-col-reverse items-end gap-2 text-right sm:flex-row sm:items-center sm:justify-end sm:gap-3">{teamLabel(match.home, match.home_placeholder)}<ParticipantLogo participant={match.home ? { ...match.home, name: teamName(match.home) } : match.home} size="lg" shape="wide" className="h-10 w-20 sm:h-12 sm:w-24" alt="" /></div>
                 <div className="flex flex-col items-center text-center">
-                    <span className="text-xs font-bold text-[var(--public-dark-faint)]">{isResult ? t('Final') : isLive ? t('Live') : t('Your Time')}</span>
-                    <span className={`mt-1 rounded-lg px-3 py-1 text-xl font-black tracking-tight ${isLive ? 'bg-red-600 text-white' : isResult ? 'bg-[var(--public-dark)] text-white' : 'bg-[var(--public-dark-soft)] text-[var(--public-text)]'}`}>{isResult || isLive ? score : parts?.time || '—'}</span>
+                    <span className="text-xs font-bold text-[var(--public-dark-faint)]">{isPending ? t('Completed') : isResult ? t('Final') : isLive ? t('Live') : t('Your Time')}</span>
+                    {isPending ? (
+                        <span className="mt-1 rounded-lg bg-amber-50 px-3 py-1.5 text-xs font-black uppercase tracking-wide text-amber-800 ring-1 ring-amber-200">{t('Awaiting approval')}</span>
+                    ) : (
+                        <span className={`mt-1 rounded-lg px-3 py-1 text-xl font-black tracking-tight ${isLive ? 'bg-red-600 text-white' : isResult ? 'bg-[var(--public-dark)] text-white' : 'bg-[var(--public-dark-soft)] text-[var(--public-text)]'}`}>{isResult || isLive ? score : parts?.time || '—'}</span>
+                    )}
                     <span className="mt-1 text-xs font-semibold text-[var(--public-dark-faint)]">{secondary}</span>
                 </div>
                 <div className="flex min-w-0 flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-3"><ParticipantLogo participant={match.away ? { ...match.away, name: teamName(match.away) } : match.away} size="lg" shape="wide" className="h-10 w-20 sm:h-12 sm:w-24" alt="" />{teamLabel(match.away, match.away_placeholder)}</div>
             </div>
 
             {isResult && scorers.length > 0 && <div className="mt-4 border-t border-[var(--public-dark-border)] pt-3"><p className="text-xs font-black uppercase tracking-wide text-[var(--public-dark-faint)]">{t('Scorers')}</p><div className="mt-2 grid gap-3 sm:grid-cols-2">{scorerColumn(teamName(match.home), homeScorers, 'left')}{scorerColumn(teamName(match.away), awayScorers, 'right')}</div></div>}
-            {!compact && <div className="mt-4 flex items-center justify-between gap-3 border-t border-[var(--public-dark-border)] pt-3"><PublicMatchStatus status={isLive ? 'in_progress' : isResult ? 'completed' : match.status} compact /><span className="text-xs font-black uppercase tracking-wide text-[var(--public-dark-faint)]">{match.sport || t('Competition')}</span></div>}
+            {!compact && <div className="mt-4 flex items-center justify-between gap-3 border-t border-[var(--public-dark-border)] pt-3"><PublicMatchStatus status={isLive ? 'in_progress' : isResult || isPending ? 'completed' : match.status} compact /><span className="text-xs font-black uppercase tracking-wide text-[var(--public-dark-faint)]">{match.sport || t('Competition')}</span></div>}
         </article>
     );
 }

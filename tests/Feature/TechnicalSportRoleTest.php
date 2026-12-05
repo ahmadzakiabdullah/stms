@@ -146,7 +146,7 @@ class TechnicalSportRoleTest extends TestCase
 
         $props = $this->actingAs($user)->get(route('results.index'))->assertOk()->viewData('page')['props'];
 
-        $this->assertCount(1, $props['results']['data']);
+        $this->assertCount(1, $props['results']);
         $this->assertTrue($props['canApproveResults']);
         $this->assertTrue($props['canUnlockResults']);
         $this->assertTrue($props['canManage']);
