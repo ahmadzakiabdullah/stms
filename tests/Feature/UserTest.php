@@ -83,6 +83,38 @@ class UserTest extends TestCase
         $this->assertDatabaseHas('users', ['name' => 'Updated Name']);
     }
 
+    /**
+     * Production has one organization and no global users: a user saved
+     * without one is given the sole organization, and its sports can be
+     * assigned. The super-admin has no organization of its own here, as in
+     * production; the user factory would otherwise create a second one.
+     */
+    public function test_super_admin_can_assign_sport_to_user_without_an_organization(): void
+    {
+        $organization = Organization::factory()->create();
+        $sport = Sport::factory()->create(['organization_id' => $organization->id]);
+        $superAdmin = $this->createSuperAdmin(['organization_id' => null]);
+        $user = $this->createUserInOrganization($organization, ['organization_id' => null]);
+        $adminSportRole = Role::firstOrCreate(['name' => 'admin-sport', 'guard_name' => 'web']);
+
+        $response = $this->actingAs($superAdmin)->put(route('users.update', $user), [
+            'name' => $user->name,
+            'username' => $user->username,
+            'email' => $user->email,
+            'roles' => [$adminSportRole->id],
+            'sports' => [$sport->id],
+            'is_active' => true,
+        ]);
+
+        $response->assertRedirect(route('users.index'));
+        $this->assertSame($organization->id, $user->fresh()->organization_id);
+        $this->assertDatabaseHas('sport_user', [
+            'user_id' => $user->uuid,
+            'sport_id' => $sport->id,
+            'organization_id' => $organization->id,
+        ]);
+    }
+
     public function test_org_admin_created_user_is_forced_to_own_organization(): void
     {
         $org = Organization::factory()->create();
