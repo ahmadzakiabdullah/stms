@@ -37,9 +37,10 @@ class RankingController extends Controller
         if ($selectedSessionSlug) {
             $selectedSession = Session::where('slug', $selectedSessionSlug)->firstOrFail();
 
+            // organization_id and session_id are needed to rank a single tournament.
             $tournaments = $selectedSession->tournaments()
                 ->orderBy('start_date')
-                ->get(['id', 'name', 'slug', 'ranking_strategy', 'ranking_rules']);
+                ->get(['id', 'organization_id', 'session_id', 'name', 'slug', 'ranking_strategy', 'ranking_rules']);
 
             if ($selectedTournamentSlug) {
                 $tournament = $tournaments->firstWhere('slug', $selectedTournamentSlug);
