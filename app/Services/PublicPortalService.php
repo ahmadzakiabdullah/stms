@@ -1206,8 +1206,8 @@ class PublicPortalService
                         'slot' => $this->slotLabel($pool->name, $index + 1),
                         'team' => $team($entry->participant),
                     ])->filter(fn (array $row) => $row['team'] !== null)->values()->all(),
-                    'standings' => $hasResults ? $standings->values()->map(fn (array $row, int $index) => [
-                        'rank' => $index + 1,
+                    'standings' => $hasResults ? $standings->values()->map(fn (array $row) => [
+                        'rank' => $row['rank'],
                         'team' => $team($participantsById->get($row['participant_id'])),
                         ...collect($row)->only(['played', 'won', 'drawn', 'lost', 'goals_for', 'goals_against', 'goal_difference', 'points'])->all(),
                     ])->filter(fn (array $row) => $row['team'] !== null)->values()->all() : [],

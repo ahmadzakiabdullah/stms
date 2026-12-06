@@ -34,7 +34,7 @@ type SheetMatch = {
 
 type Props = {
     sports: { id: string; name: string; today: number; pending: number; timed: boolean }[];
-    sport: { id: string; name: string; scoring_mode: string; allow_draw: boolean; max_score: number | null } | null;
+    sport: { id: string; name: string; scoring_mode: string; allow_draw: boolean; max_score: number | null; score_step?: number } | null;
     day: string;
     days: { key: string; count: number }[];
     pendingCount: number;
@@ -156,7 +156,7 @@ export default function RecordResults({ sports, sport, day, days, pendingCount, 
                                 </h3>
                                 <div className="grid gap-3 lg:grid-cols-2">
                                     {list.map((match) => (
-                                        <MatchCard key={match.id} match={match} allowDraw={sport.allow_draw} maxScore={sport.max_score} withScorers={sport.scoring_mode === 'individual'} canRecord={canRecord} t={t} />
+                                        <MatchCard key={match.id} match={match} allowDraw={sport.allow_draw} maxScore={sport.max_score} scoreStep={sport.score_step ?? 1} withScorers={sport.scoring_mode === 'individual'} canRecord={canRecord} t={t} />
                                     ))}
                                 </div>
                             </section>
@@ -184,7 +184,7 @@ function DayChip({ active, onClick, label, count, warn = false }: { active: bool
     );
 }
 
-function MatchCard({ match, allowDraw, maxScore, withScorers, canRecord, t }: { match: SheetMatch; allowDraw: boolean; maxScore: number | null; withScorers: boolean; canRecord: boolean; t: (key: string) => string }) {
+function MatchCard({ match, allowDraw, maxScore, scoreStep, withScorers, canRecord, t }: { match: SheetMatch; allowDraw: boolean; maxScore: number | null; scoreStep: number; withScorers: boolean; canRecord: boolean; t: (key: string) => string }) {
     const { locale } = useI18n();
     const result = match.result;
     const official = result?.status === 'approved' || result?.status === 'locked';
@@ -321,8 +321,8 @@ function MatchCard({ match, allowDraw, maxScore, withScorers, canRecord, t }: { 
                                 <Radio className="mr-1 size-4" />{t('Start match (Live)')}
                             </Button>
                         ))}
-                        <ScoreInput label={sideName(match.home, null)} value={home} onChange={setHome} max={maxScore} t={t} />
-                        <ScoreInput label={sideName(match.away, null)} value={away} onChange={setAway} max={maxScore} t={t} />
+                        <ScoreInput label={sideName(match.home, null)} value={home} onChange={setHome} max={maxScore} step={scoreStep} t={t} />
+                        <ScoreInput label={sideName(match.away, null)} value={away} onChange={setAway} max={maxScore} step={scoreStep} t={t} />
 
                         {level && (needsWinner ? (
                             <div role="group" aria-label={t('Winner')} className="space-y-1.5">
@@ -401,26 +401,32 @@ function MatchCard({ match, allowDraw, maxScore, withScorers, canRecord, t }: { 
     );
 }
 
-function ScoreInput({ label, value, onChange, max, t }: { label: string; value: number | null; onChange: (value: number | null) => void; max: number | null; t: (key: string) => string }) {
-    const set = (next: number | null) => onChange(next === null ? null : Math.max(0, max ? Math.min(max, next) : next));
+function ScoreInput({ label, value, onChange, max, step, t }: { label: string; value: number | null; onChange: (value: number | null) => void; max: number | null; step: number; t: (key: string) => string }) {
+    // Snap to the sport's score step (1, or 0.5 for chess board points).
+    const set = (next: number | null) => {
+        if (next === null || Number.isNaN(next)) return onChange(null);
+        const snapped = Math.round(next / step) * step;
+        onChange(Math.max(0, max ? Math.min(max, snapped) : snapped));
+    };
 
     return (
         <div className="flex items-center gap-2">
             <span className="min-w-0 flex-1 truncate text-sm font-semibold">{label}</span>
-            <Button type="button" variant="outline" size="icon" className="size-11 shrink-0" onClick={() => set((value ?? 0) - 1)} disabled={value === null || value <= 0} aria-label={`${t('Decrease')} ${label}`}>
+            <Button type="button" variant="outline" size="icon" className="size-11 shrink-0" onClick={() => set((value ?? 0) - step)} disabled={value === null || value <= 0} aria-label={`${t('Decrease')} ${label}`}>
                 <Minus className="size-4" />
             </Button>
             <input
                 type="number"
-                inputMode="numeric"
+                inputMode={step < 1 ? 'decimal' : 'numeric'}
                 min={0}
                 max={max ?? undefined}
+                step={step}
                 value={value ?? ''}
-                onChange={(e) => set(e.target.value === '' ? null : Number.parseInt(e.target.value, 10))}
+                onChange={(e) => set(e.target.value === '' ? null : Number.parseFloat(e.target.value))}
                 aria-label={`${t('Score')} ${label}`}
                 className="h-11 w-16 shrink-0 rounded-md border border-input bg-background text-center text-lg font-bold tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
             />
-            <Button type="button" variant="outline" size="icon" className="size-11 shrink-0" onClick={() => set((value ?? -1) + 1)} disabled={max !== null && value !== null && value >= max} aria-label={`${t('Increase')} ${label}`}>
+            <Button type="button" variant="outline" size="icon" className="size-11 shrink-0" onClick={() => set(value === null ? 0 : value + step)} disabled={max !== null && value !== null && value >= max} aria-label={`${t('Increase')} ${label}`}>
                 <Plus className="size-4" />
             </Button>
         </div>

@@ -51,7 +51,7 @@ class ResultController extends Controller
                     ->whereNull('events.deleted_at'))
                 ->with([
                     'match.event',
-                    'match.event.sport:id,name,scoring_mode',
+                    'match.event.sport:id,name,scoring_mode,scoring_profile',
                     'match.event.sportCategory:id,name',
                     'match.pool:id,name',
                     'match.homeParticipant:id,name,team_name,logo_path,inverse_logo_path',
@@ -98,7 +98,7 @@ class ResultController extends Controller
                 'pool:id,name',
                 'homeParticipant:id,name,team_name,logo_path,inverse_logo_path',
                 'awayParticipant:id,name,team_name,logo_path,inverse_logo_path',
-                'event.sport:id,name,scoring_mode',
+                'event.sport:id,name,scoring_mode,scoring_profile',
             ])
             ->whereDoesntHave('result')
             ->whereNotNull('home_participant_id')

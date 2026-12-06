@@ -174,6 +174,44 @@ class SportTest extends TestCase
         $this->assertSame(['goal', 'penalty'], $sport->scoring_profile['scoring_event_types']);
     }
 
+    public function test_sport_league_rules_are_saved_as_numbers(): void
+    {
+        $org = Organization::factory()->create();
+        $admin = $this->createOrgAdmin($org);
+
+        // Form posts send every value as a string.
+        $this->actingAs($admin)->post(route('sports.store'), [
+            'name' => 'Chess',
+            'slug' => 'chess',
+            'scoring_profile' => [
+                'score_unit' => 'board points',
+                'allow_draw' => '1',
+                'score_step' => '0.5',
+                'league' => ['win_points' => '1', 'draw_points' => '0.5', 'loss_points' => '0', 'tiebreakers' => ['goals_for', 'head_to_head', 'sonneborn_berger']],
+            ],
+        ])->assertRedirect(route('sports.index'));
+
+        $profile = Sport::where('slug', 'chess')->firstOrFail()->scoring_profile;
+
+        $this->assertSame(0.5, $profile['score_step']);
+        $this->assertSame(['win_points' => 1, 'draw_points' => 0.5, 'loss_points' => 0, 'tiebreakers' => ['goals_for', 'head_to_head', 'sonneborn_berger']], $profile['league']);
+    }
+
+    public function test_sport_league_rules_reject_unknown_tiebreakers_and_steps(): void
+    {
+        $org = Organization::factory()->create();
+        $admin = $this->createOrgAdmin($org);
+
+        $this->actingAs($admin)->post(route('sports.store'), [
+            'name' => 'Chess',
+            'slug' => 'chess',
+            'scoring_profile' => [
+                'score_step' => '0.25',
+                'league' => ['win_points' => '1', 'draw_points' => '0.3', 'loss_points' => '0', 'tiebreakers' => ['coin_toss']],
+            ],
+        ])->assertSessionHasErrors(['scoring_profile.score_step', 'scoring_profile.league.draw_points', 'scoring_profile.league.tiebreakers.0']);
+    }
+
     public function test_sport_can_be_created_with_uploaded_icon_file(): void
     {
         Storage::fake('public');

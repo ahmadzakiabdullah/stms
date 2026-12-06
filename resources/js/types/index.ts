@@ -52,6 +52,13 @@ export interface Sport {
         max_score?: number | null;
         allow_draw?: boolean;
         scoring_event_types?: string[];
+        score_step?: number;
+        league?: {
+            win_points: number;
+            draw_points: number;
+            loss_points: number;
+            tiebreakers?: string[];
+        };
     } | null;
     is_active: boolean;
     categories?: SportCategory[];

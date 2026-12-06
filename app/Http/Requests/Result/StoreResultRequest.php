@@ -20,8 +20,9 @@ class StoreResultRequest extends FormRequest
 
         return [
             'match_id' => ['required', 'uuid', Rule::exists('matches', 'id')->where($tenant)],
-            'score_home' => ['nullable', 'integer', 'min:0'],
-            'score_away' => ['nullable', 'integer', 'min:0'],
+            // Whole numbers unless the sport's score step allows halves (ResultService).
+            'score_home' => ['nullable', 'numeric', 'min:0', 'max:999999'],
+            'score_away' => ['nullable', 'numeric', 'min:0', 'max:999999'],
             'winner_participant_id' => ['nullable', 'uuid', Rule::exists('participants', 'id')->where($tenant)],
             'notes' => ['nullable', 'string'],
             'scoring_events' => ['sometimes', 'array'],

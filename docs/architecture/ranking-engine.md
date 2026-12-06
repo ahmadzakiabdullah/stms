@@ -14,6 +14,22 @@ Default rules live in `config/ranking.php` (the table lists accepted tiebreakers
 
 Session rankings aggregate tournaments in a session. Tournament and event rankings query completed results and eager-load participants and winners. Rankings are calculated rather than stored in a materialized table.
 
+## League Tables (Per-Sport Rules)
+
+Pool standings (`App\Services\LeagueTableService`) feed the admin match page, the public sport page, knockout qualification and league podiums. Their rules come from the sport's `scoring_profile`, read through `App\Support\LeagueRules`:
+
+| Key | Meaning | Default |
+|---|---|---|
+| `score_step` | Smallest score step: `1` or `0.5` (chess board points) | `1` |
+| `league.win_points` / `draw_points` / `loss_points` | Points per match result, whole or half | `3` / `1` / `0` |
+| `league.tiebreakers` | Ordered list from `goal_difference` (score difference), `goals_for` (score for), `head_to_head`, `wins`, `sonneborn_berger` | `goal_difference`, `goals_for` |
+
+Points always rank first. Head-to-head counts only the matches among the teams still level, and is re-applied as a tied group narrows. Sonneborn-Berger adds the final points of every opponent beaten plus half of every opponent drawn with. Teams level on points and every tiebreaker share a `rank`; podium places use that rank.
+
+Result scores are `decimal(8,2)` and cast by `App\Casts\Score` (whole numbers stay ints). `ResultService` rejects a score that is not on the sport's `score_step`, so whole-number sports still accept only whole numbers.
+
+Example (SAF 2026 chess): `score_step` 0.5, league 1 / 0.5 / 0, tiebreakers `goals_for`, `head_to_head`, `sonneborn_berger`.
+
 ## Strategy Contract
 
 `App\Contracts\RankingStrategy` defines `key()`, `label(array $rules)` and `rank(Collection $stats, array $rules, ?Collection $tournaments = null)`. Each strategy receives aggregated per-participant stats (built by `RankingService::aggregateStats()` from completed results), the merged rule array and, where needed (e.g. `medal_tally` reading Final/Bronze fixtures), the tournaments; it returns deterministic ranked rows.

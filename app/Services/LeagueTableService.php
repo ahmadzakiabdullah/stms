@@ -3,57 +3,162 @@
 namespace App\Services;
 
 use App\Models\Pool;
+use App\Support\LeagueRules;
 use Illuminate\Support\Collection;
 
 class LeagueTableService
 {
-    public const WIN_POINTS = 3;
-
-    public const DRAW_POINTS = 1;
-
-    public const LOSS_POINTS = 0;
-
     /**
      * Build a league table (standings) for the given pool.
      *
      * Every participant in the pool is included, even before their first
      * completed fixture (they appear with zeroed stats). Fixtures with a
-     * recorded result contribute to the table. Rows are sorted by points,
-     * then goal difference, then goals scored.
+     * recorded result contribute to the table. Points and tiebreakers follow
+     * the sport's league rules (LeagueRules); by default 3/1/0 ranked on
+     * points, then score difference, then score for.
+     *
+     * Each row carries a rank: teams level on points and every tiebreaker
+     * share it. Teams that share a rank keep their pool order.
      *
      * With $officialOnly, only approved/locked results count, so public pages
      * never reflect a score that is still awaiting verification.
      */
     public function standings(Pool $pool, bool $officialOnly = false): Collection
     {
+        $pool->loadMissing('event.sport');
+        $rules = LeagueRules::forSport($pool->event?->sport);
         $rows = $this->seedParticipantRows($pool);
+        $matches = [];
 
         $pool->fixtures()
             ->where('status', 'completed')
             ->when($officialOnly, fn ($query) => $query->whereHas('result', fn ($result) => $result->publiclyVisible()))
             ->with('result')
             ->get()
-            ->each(function ($fixture) use ($rows) {
+            ->each(function ($fixture) use ($rows, $rules, &$matches) {
                 $result = $fixture->result;
                 if (! $result || ! $fixture->home_participant_id || ! $fixture->away_participant_id) {
                     return;
                 }
 
-                $this->applyResult($rows, $fixture->home_participant_id, $fixture->away_participant_id, $result->score_home, $result->score_away);
+                $home = $result->score_home ?? 0;
+                $away = $result->score_away ?? 0;
+                $this->applyOutcome($rows, $fixture->home_participant_id, $home, $away, $rules);
+                $this->applyOutcome($rows, $fixture->away_participant_id, $away, $home, $rules);
+                $matches[] = [$fixture->home_participant_id, $fixture->away_participant_id, $home, $away];
             });
 
-        return $rows
-            ->sortByDesc(fn ($row) => [$row['points'], $row['goal_difference'], $row['goals_for']])
-            ->values();
+        $this->applySonnebornBerger($rows, $matches);
+
+        return $this->rank($rows->values()->all(), $matches, $rules);
     }
 
-    protected function applyResult(Collection $rows, string $homeId, string $awayId, int $homeScore, int $awayScore): void
+    /**
+     * @param  list<array<string, mixed>>  $rows
+     * @param  list<array{0: string, 1: string, 2: int|float, 3: int|float}>  $matches
+     */
+    protected function rank(array $rows, array $matches, LeagueRules $rules): Collection
     {
-        $this->applyOutcome($rows, $homeId, $homeScore, $awayScore, $this->outcome($homeScore, $awayScore));
-        $this->applyOutcome($rows, $awayId, $awayScore, $homeScore, $this->outcome($awayScore, $homeScore));
+        $ranked = [];
+        foreach ($this->tieGroups($rows, ['points', ...$rules->tiebreakers], $matches, $rules) as $group) {
+            $rank = count($ranked) + 1;
+            foreach ($group as $row) {
+                $ranked[] = [...$row, 'rank' => $rank];
+            }
+        }
+
+        return collect($ranked);
     }
 
-    protected function outcome(int $for, int $against): string
+    /**
+     * Splits rows into ordered groups that stay level on every criterion.
+     * Head-to-head is worked out only among the rows still level, so it is
+     * re-applied as a group narrows.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @param  list<string>  $criteria
+     * @return list<list<array<string, mixed>>>
+     */
+    protected function tieGroups(array $rows, array $criteria, array $matches, LeagueRules $rules): array
+    {
+        if (count($rows) <= 1 || $criteria === []) {
+            return [$rows];
+        }
+
+        $criterion = array_shift($criteria);
+        $values = $criterion === LeagueRules::HEAD_TO_HEAD
+            ? $this->headToHeadPoints($rows, $matches, $rules)
+            : array_map(fn (array $row) => $row[$criterion] ?? 0, $rows);
+
+        $buckets = [];
+        foreach ($rows as $index => $row) {
+            $buckets[sprintf('%.4F', $values[$index])][] = $row;
+        }
+        uksort($buckets, fn (string $left, string $right) => (float) $right <=> (float) $left);
+
+        $groups = [];
+        foreach ($buckets as $bucket) {
+            array_push($groups, ...$this->tieGroups($bucket, $criteria, $matches, $rules));
+        }
+
+        return $groups;
+    }
+
+    /**
+     * Points each row earned in matches among the given rows only.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<int|float>
+     */
+    protected function headToHeadPoints(array $rows, array $matches, LeagueRules $rules): array
+    {
+        $ids = array_column($rows, 'participant_id');
+        $points = array_fill_keys($ids, 0);
+
+        foreach ($matches as [$home, $away, $homeScore, $awayScore]) {
+            if (! array_key_exists($home, $points) || ! array_key_exists($away, $points)) {
+                continue;
+            }
+
+            $points[$home] += $rules->pointsFor($this->outcome($homeScore, $awayScore));
+            $points[$away] += $rules->pointsFor($this->outcome($awayScore, $homeScore));
+        }
+
+        return array_map(fn (string $id) => $points[$id], $ids);
+    }
+
+    /**
+     * Sonneborn-Berger: the final points of every opponent beaten, plus half
+     * the points of every opponent drawn with.
+     */
+    protected function applySonnebornBerger(Collection $rows, array $matches): void
+    {
+        $scores = $rows->map(fn (array $row) => 0)->all();
+
+        foreach ($matches as [$home, $away, $homeScore, $awayScore]) {
+            $homePoints = $rows->get($home)['points'] ?? 0;
+            $awayPoints = $rows->get($away)['points'] ?? 0;
+            $scores[$home] = ($scores[$home] ?? 0) + $this->sonnebornShare($homeScore, $awayScore, $awayPoints);
+            $scores[$away] = ($scores[$away] ?? 0) + $this->sonnebornShare($awayScore, $homeScore, $homePoints);
+        }
+
+        foreach ($scores as $participantId => $score) {
+            if ($rows->has($participantId)) {
+                $rows->put($participantId, [...$rows->get($participantId), 'sonneborn_berger' => $this->tidy($score)]);
+            }
+        }
+    }
+
+    protected function sonnebornShare(int|float $for, int|float $against, int|float $opponentPoints): int|float
+    {
+        return match ($this->outcome($for, $against)) {
+            'win' => $opponentPoints,
+            'draw' => $opponentPoints / 2,
+            default => 0,
+        };
+    }
+
+    protected function outcome(int|float $for, int|float $against): string
     {
         if ($for > $against) {
             return 'win';
@@ -89,30 +194,42 @@ class LeagueTableService
             'won' => 0,
             'drawn' => 0,
             'lost' => 0,
+            'wins' => 0,
             'goals_for' => 0,
             'goals_against' => 0,
             'goal_difference' => 0,
             'points' => 0,
+            'sonneborn_berger' => 0,
         ];
     }
 
-    protected function applyOutcome(Collection $rows, string $participantId, int $goalsFor, int $goalsAgainst, string $outcome): void
+    protected function applyOutcome(Collection $rows, string $participantId, int|float $goalsFor, int|float $goalsAgainst, LeagueRules $rules): void
     {
         $row = $rows->get($participantId) ?? $this->emptyRow($participantId);
+        $outcome = $this->outcome($goalsFor, $goalsAgainst);
 
         $row['played']++;
-        $row['goals_for'] += $goalsFor;
-        $row['goals_against'] += $goalsAgainst;
-        $row['goal_difference'] = $row['goals_for'] - $row['goals_against'];
+        $row['goals_for'] = $this->tidy($row['goals_for'] + $goalsFor);
+        $row['goals_against'] = $this->tidy($row['goals_against'] + $goalsAgainst);
+        $row['goal_difference'] = $this->tidy($row['goals_for'] - $row['goals_against']);
 
         match ($outcome) {
             'win' => $row['won']++,
             'draw' => $row['drawn']++,
             'loss' => $row['lost']++,
         };
+        $row['wins'] = $row['won'];
 
-        $row['points'] = ($row['won'] * self::WIN_POINTS) + ($row['drawn'] * self::DRAW_POINTS) + ($row['lost'] * self::LOSS_POINTS);
+        $row['points'] = $this->tidy(($row['won'] * $rules->winPoints) + ($row['drawn'] * $rules->drawPoints) + ($row['lost'] * $rules->lossPoints));
 
         $rows->put($participantId, $row);
+    }
+
+    /** Whole numbers as int, others rounded to two decimals (no 0.30000000004). */
+    protected function tidy(int|float $value): int|float
+    {
+        $number = round((float) $value, 2);
+
+        return floor($number) === $number ? (int) $number : $number;
     }
 }

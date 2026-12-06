@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\Score;
 use App\Models\Concerns\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -44,8 +45,8 @@ class Result extends Model
     protected function casts(): array
     {
         return [
-            'score_home' => 'integer',
-            'score_away' => 'integer',
+            'score_home' => Score::class,
+            'score_away' => Score::class,
             'submitted_at' => 'datetime',
             'approved_at' => 'datetime',
             'locked_at' => 'datetime',

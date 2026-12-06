@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Sport;
 
+use App\Support\LeagueRules;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -53,6 +54,13 @@ class UpdateSportRequest extends FormRequest
             'scoring_profile.allow_draw' => ['nullable', 'boolean'],
             'scoring_profile.scoring_event_types' => ['nullable', 'array', 'max:10'],
             'scoring_profile.scoring_event_types.*' => ['required', 'string', 'alpha_dash', 'max:50', 'distinct'],
+            'scoring_profile.score_step' => ['nullable', 'numeric', Rule::in(LeagueRules::SCORE_STEPS)],
+            'scoring_profile.league' => ['nullable', 'array'],
+            'scoring_profile.league.win_points' => ['required_with:scoring_profile.league', 'numeric', 'between:-100,100', 'multiple_of:0.5'],
+            'scoring_profile.league.draw_points' => ['required_with:scoring_profile.league', 'numeric', 'between:-100,100', 'multiple_of:0.5'],
+            'scoring_profile.league.loss_points' => ['required_with:scoring_profile.league', 'numeric', 'between:-100,100', 'multiple_of:0.5'],
+            'scoring_profile.league.tiebreakers' => ['nullable', 'array', 'max:'.count(LeagueRules::TIEBREAKERS)],
+            'scoring_profile.league.tiebreakers.*' => ['string', 'distinct', Rule::in(LeagueRules::TIEBREAKERS)],
             'is_active' => ['boolean'],
         ];
     }

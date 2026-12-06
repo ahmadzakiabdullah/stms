@@ -74,7 +74,7 @@ const scoreValue = (value: unknown): number | null => {
 type ResultRow = Result;
 
 interface MatchOption extends Fixture {
-    event?: Event & { sport?: { id: string; name: string } };
+    event?: Event & { sport?: { id: string; name: string; scoring_mode?: string; scoring_profile?: { score_step?: number | string } | null } };
     home_participant?: Participant;
     away_participant?: Participant;
     scoring_members?: Array<{ id: string; name: string; participant_id: string }>;
@@ -339,14 +339,16 @@ export default function ResultsIndex({ results: resultsProp, matches: matchesPro
     const matchId = watch('match_id');
     const scoreHome = watch('score_home');
     const scoreAway = watch('score_away');
-    const adjustScore = (field: 'score_home' | 'score_away', amount: number) => {
-        const current = watch(field);
-        setValue(field, Math.max(0, (current ?? 0) + amount), { shouldDirty: true, shouldValidate: true });
-    };
     const selectedMatch = useMemo(
         () => matches.find((m) => m.id === matchId) ?? (editingResult?.match as MatchOption | undefined),
         [matches, matchId, editingResult]
     );
+    // 0.5 for sports scored in half points (chess board points), else 1.
+    const scoreStep = Number(selectedMatch?.event?.sport?.scoring_profile?.score_step) === 0.5 ? 0.5 : 1;
+    const adjustScore = (field: 'score_home' | 'score_away', direction: number) => {
+        const current = watch(field);
+        setValue(field, Math.max(0, (current ?? 0) + direction * scoreStep), { shouldDirty: true, shouldValidate: true });
+    };
 
     // Auto-set winner from scores whenever they change (manual override still possible).
     useEffect(() => {
@@ -634,7 +636,7 @@ export default function ResultsIndex({ results: resultsProp, matches: matchesPro
                                                 <span className="line-clamp-2 break-words text-xs font-bold sm:text-sm">{participantName(selectedMatch?.home_participant)}</span>
                                                 <div className="flex items-center gap-0.5 sm:gap-1">
                                                     <Button type="button" variant="outline" size="icon" className="size-8 shrink-0 sm:size-9" onClick={() => adjustScore('score_home', -1)} aria-label={t('Decrease home score')}><Minus className="size-4" /></Button>
-                                                    <Input id="score_home" type="number" min="0" inputMode="numeric" className="h-11 w-12 px-1 text-center text-xl font-black tabular-nums sm:h-12 sm:w-16 sm:text-2xl" {...register('score_home', { setValueAs: scoreValue })} placeholder="0" aria-label={`${participantName(selectedMatch?.home_participant)} ${t('Score')}`} />
+                                                    <Input id="score_home" type="number" min="0" step={scoreStep} inputMode={scoreStep < 1 ? 'decimal' : 'numeric'} className="h-11 w-12 px-1 text-center text-xl font-black tabular-nums sm:h-12 sm:w-16 sm:text-2xl" {...register('score_home', { setValueAs: scoreValue })} placeholder="0" aria-label={`${participantName(selectedMatch?.home_participant)} ${t('Score')}`} />
                                                     <Button type="button" variant="outline" size="icon" className="size-8 shrink-0 sm:size-9" onClick={() => adjustScore('score_home', 1)} aria-label={t('Increase home score')}><Plus className="size-4" /></Button>
                                                 </div>
                                             </div>
@@ -644,7 +646,7 @@ export default function ResultsIndex({ results: resultsProp, matches: matchesPro
                                                 <span className="line-clamp-2 break-words text-xs font-bold sm:text-sm">{participantName(selectedMatch?.away_participant)}</span>
                                                 <div className="flex items-center gap-0.5 sm:gap-1">
                                                     <Button type="button" variant="outline" size="icon" className="size-8 shrink-0 sm:size-9" onClick={() => adjustScore('score_away', -1)} aria-label={t('Decrease away score')}><Minus className="size-4" /></Button>
-                                                    <Input id="score_away" type="number" min="0" inputMode="numeric" className="h-11 w-12 px-1 text-center text-xl font-black tabular-nums sm:h-12 sm:w-16 sm:text-2xl" {...register('score_away', { setValueAs: scoreValue })} placeholder="0" aria-label={`${participantName(selectedMatch?.away_participant)} ${t('Score')}`} />
+                                                    <Input id="score_away" type="number" min="0" step={scoreStep} inputMode={scoreStep < 1 ? 'decimal' : 'numeric'} className="h-11 w-12 px-1 text-center text-xl font-black tabular-nums sm:h-12 sm:w-16 sm:text-2xl" {...register('score_away', { setValueAs: scoreValue })} placeholder="0" aria-label={`${participantName(selectedMatch?.away_participant)} ${t('Score')}`} />
                                                     <Button type="button" variant="outline" size="icon" className="size-8 shrink-0 sm:size-9" onClick={() => adjustScore('score_away', 1)} aria-label={t('Increase away score')}><Plus className="size-4" /></Button>
                                                 </div>
                                             </div>
