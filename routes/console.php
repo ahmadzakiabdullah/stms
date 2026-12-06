@@ -21,6 +21,11 @@ if (config('app.health.monitor_enabled')) {
         ->withoutOverlapping();
 }
 
+Schedule::command('stms:remind-overdue-results')
+    ->dailyAt('08:00')
+    ->withoutOverlapping()
+    ->onOneServer();
+
 Schedule::command('stms:dashboard-snapshot')
     ->dailyAt('23:55')
     ->withoutOverlapping()

@@ -53,7 +53,7 @@ Baris bertanda * disemak oleh `npm run check:inventory` dalam CI; kekalkan frasa
 
 | Item | Nilai |
 |---|---:|
-| Laravel routes* | 184 application routes |
+| Laravel routes* | 185 application routes |
 | Migrations* | 84 migration files |
 | Controllers* | 43 controller files |
 | Form Requests | 37 |
@@ -61,7 +61,7 @@ Baris bertanda * disemak oleh `npm run check:inventory` dalam CI; kekalkan frasa
 | Actions | 38 |
 | Models | 23 |
 | Inertia `.tsx` pages | 52 |
-| PHP tests* | 126 PHP test files |
+| PHP tests* | 127 PHP test files |
 | Playwright | `tests/e2e/critical-journeys.spec.ts` (desktop + mobile) |
 
 ## Quality Gates

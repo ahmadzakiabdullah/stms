@@ -259,7 +259,7 @@ interface AuthenticatedLayoutProps {
 
 export default function AuthenticatedLayout({ header, children }: AuthenticatedLayoutProps) {
     const { auth, app, isSuperAdmin = false, isFacultyRep = false, isDean = false } = usePage<PageProps>().props;
-    const { t } = useI18n();
+    const { t, locale } = useI18n();
     const user = auth?.user;
 
     if (!user) {
@@ -390,10 +390,15 @@ export default function AuthenticatedLayout({ header, children }: AuthenticatedL
                                                                 router.post(route('notifications.mark-read', n.id), {}, { preserveScroll: true });
                                                                 if (!n.read_at) setNotifCount((c) => Math.max(0, c - 1));
                                                                 setNotifItems((items) => items.map((i) => (i.id === n.id ? { ...i, read_at: new Date().toISOString() } : i)));
+                                                                // Work notices link to where the work is done.
+                                                                if (n.data?.action_url) {
+                                                                    setNotifOpen(false);
+                                                                    router.visit(n.data.action_url);
+                                                                }
                                                             }}
                                                             className={`w-full rounded-md px-2 py-2 text-left text-xs transition hover:bg-muted ${!n.read_at ? 'bg-muted/50 font-medium' : ''}`}
                                                         >
-                                                            <p>{n.data?.message || t('Notification')}</p>
+                                                            <p>{(locale === 'ms' && n.data?.message_ms) || n.data?.message || t('Notification')}</p>
                                                             <p className="mt-0.5 text-xs text-muted-foreground">{n.created_at}</p>
                                                         </button>
                                                     ))}

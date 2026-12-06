@@ -13,6 +13,7 @@ use App\Models\Participant;
 use App\Services\KnockoutStageService;
 use App\Services\LeagueTableService;
 use App\Services\MatchScheduleConflictValidator;
+use App\Services\SportStaffNotifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -172,10 +173,11 @@ class MatchController extends Controller
                 ->withErrors(['scheduled_at' => 'The schedule clashes with an existing match.']);
         }
 
-        $action->handle(
+        $match = $action->handle(
             $organization,
             $request->validated()
         );
+        app(SportStaffNotifier::class)->matchScheduled($match, $request->user(), true);
 
         return $this->savedWithWarnings(redirect()->back()->with('success', 'Match created successfully.'), $conflicts);
     }
@@ -199,11 +201,17 @@ class MatchController extends Controller
                 ->withErrors(['scheduled_at' => 'The schedule clashes with an existing match.']);
         }
 
-        $action->handle(
+        $before = [$match->scheduled_at?->toIso8601String(), $match->venue, $match->venue_unit];
+        $updated = $action->handle(
             $organization,
             $match->id,
             $request->validated()
         );
+
+        // Only a new time or place is news for the people running the sport.
+        if ($before !== [$updated->scheduled_at?->toIso8601String(), $updated->venue, $updated->venue_unit]) {
+            app(SportStaffNotifier::class)->matchScheduled($updated, $request->user(), false);
+        }
 
         return $this->savedWithWarnings(redirect()->back()->with('success', 'Match updated successfully.'), $conflicts);
     }
@@ -236,6 +244,7 @@ class MatchController extends Controller
                     ->event('schedule_knockout')
                     ->withProperties(['fixtures' => $count])
                     ->log("Knockout schedule created for '{$event->name}': {$count} fixtures");
+                app(SportStaffNotifier::class)->fixturesGenerated($event, auth()->user(), $count);
 
                 return redirect()->back()->with('success', "Knockout schedule created: {$count} fixtures. Set their code, time and venue; the semi-finals are filled automatically when the group stage is complete.");
             }
@@ -248,6 +257,7 @@ class MatchController extends Controller
                 ->event('generate_knockout')
                 ->withProperties(['fixtures' => $count])
                 ->log("Knockout stage generated for '{$event->name}': {$count} fixtures");
+            app(SportStaffNotifier::class)->fixturesGenerated($event, auth()->user(), $count);
 
             return redirect()->back()->with('success', $count === 2
                 ? 'Semi-finals filled from the group standings.'

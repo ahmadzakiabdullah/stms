@@ -9,6 +9,7 @@ use App\Http\Requests\EventPerformance\UnapprovePerformancesRequest;
 use App\Models\Event;
 use App\Models\User;
 use App\Services\PerformanceService;
+use App\Services\SportStaffNotifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
@@ -19,6 +20,10 @@ use Inertia\Response;
  */
 class EventPerformanceController extends Controller
 {
+    public function __construct(
+        private readonly SportStaffNotifier $staffNotifier,
+    ) {}
+
     /**
      * The timed events the user records results for, so admin-sport and
      * technical-sport users have their own way in (the events list only
@@ -101,6 +106,7 @@ class EventPerformanceController extends Controller
     public function update(SavePerformancesRequest $request, Event $event, SaveEventPerformances $action): RedirectResponse
     {
         $action->handle($event, $request->validated('rows'));
+        $this->staffNotifier->performancesAwaitingApproval($event->fresh(), $request->user());
 
         return redirect()->route('events.performances', $event)->with('success', 'Times saved.');
     }
@@ -109,6 +115,7 @@ class EventPerformanceController extends Controller
     {
         Gate::authorize('approvePerformances', $event);
         $action->handle($event, auth()->user(), 'approve');
+        $this->staffNotifier->performancesSignedOff($event, auth()->user(), 'approve');
 
         return redirect()->route('events.performances', $event)->with('success', 'Results approved. They are now official and public.');
     }
@@ -116,6 +123,7 @@ class EventPerformanceController extends Controller
     public function unapprove(UnapprovePerformancesRequest $request, Event $event, TransitionEventPerformances $action): RedirectResponse
     {
         $action->handle($event, $request->user(), 'unapprove', $request->validated('reason'));
+        $this->staffNotifier->performancesSignedOff($event, $request->user(), 'unapprove', $request->validated('reason'));
 
         return redirect()->route('events.performances', $event)->with('success', 'Approval withdrawn. The times can be corrected.');
     }

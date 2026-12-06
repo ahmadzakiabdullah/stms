@@ -8,6 +8,7 @@ use App\Models\EventParticipant;
 use App\Models\Fixture;
 use App\Models\Pool;
 use App\Services\DrawService;
+use App\Services\SportStaffNotifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -88,6 +89,7 @@ class DrawController extends Controller
                 ->event('generate_fixtures')
                 ->withProperties($result)
                 ->log("Fixtures generated for '{$event->name}': {$result['fixtures']} fixtures across {$result['pools']} groups");
+            app(SportStaffNotifier::class)->fixturesGenerated($event, Auth::user(), (int) $result['fixtures']);
 
             return redirect()->route('events.draw-result', $event)
                 ->with('success', "Fixtures generated: {$result['fixtures']} ".($result['fixtures'] === 1 ? 'fixture' : 'fixtures')." across {$result['pools']} ".($result['pools'] === 1 ? 'group' : 'groups').'.');
