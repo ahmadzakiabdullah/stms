@@ -14,6 +14,7 @@ use App\Models\Participant;
 use App\Models\Result;
 use App\Models\SquadMember;
 use App\Notifications\MatchResultNotification;
+use App\Services\ResultSheetService;
 use App\Services\SportStaffNotifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -182,8 +183,31 @@ class ResultController extends Controller
         $this->notifyMatchParticipants($result, 'recorded');
         $this->staffNotifier->resultAwaitingApproval($result, $request->user(), 'recorded');
 
-        return redirect()->route('results.index')
+        return $this->afterSave($request)
             ->with('success', 'Result recorded successfully.');
+    }
+
+    /**
+     * The court-side result sheet: pick a sport and a day, then type each
+     * score as the match ends.
+     */
+    public function record(Request $request, ResultSheetService $sheet): Response
+    {
+        Gate::authorize('viewAny', Result::class);
+
+        return Inertia::render('Results/Record', $sheet->dataFor(
+            $request->user(),
+            $request->string('sport')->toString() ?: null,
+            $request->string('day')->toString() ?: null,
+        ));
+    }
+
+    /** Saves from the result sheet return to it; the rest go to the results list. */
+    private function afterSave(Request $request): RedirectResponse
+    {
+        return $request->input('return_to') === 'record'
+            ? redirect()->back(fallback: route('results.record'))
+            : redirect()->route('results.index');
     }
 
     public function update(UpdateResultRequest $request, Result $result, UpdateResult $action): RedirectResponse
@@ -202,7 +226,7 @@ class ResultController extends Controller
         $this->notifyMatchParticipants($result, 'updated');
         $this->staffNotifier->resultAwaitingApproval($result, $request->user(), 'updated');
 
-        return redirect()->route('results.index')
+        return $this->afterSave($request)
             ->with('success', $wasApproved && $result->status === Result::STATUS_SUBMITTED
                 ? 'Result updated. It was sent back for approval.'
                 : 'Result updated successfully.');

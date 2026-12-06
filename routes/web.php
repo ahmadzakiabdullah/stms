@@ -296,6 +296,7 @@ Route::middleware(config('app.email_verification_required') ? ['auth', 'verified
 
     // M4: Result Entry (rate limited for mutations)
     Route::get('/results/manage', [ResultController::class, 'index'])->name('results.index');
+    Route::get('/results/record', [ResultController::class, 'record'])->name('results.record');
     Route::middleware('throttle:30,1,results')->group(function () {
         Route::post('/results', [ResultController::class, 'store'])->name('results.store');
         Route::put('/results/{result}', [ResultController::class, 'update'])->name('results.update');

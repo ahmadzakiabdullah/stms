@@ -11,6 +11,7 @@ import {
     Calendar,
     ChevronDown,
     ClipboardList,
+    ClipboardPen,
     FileCheck2,
     KeySquare,
     LayoutDashboard,
@@ -41,6 +42,8 @@ interface NavItem {
     anchor?: string;
     active: string;
     roles?: string[];
+    /** true: only sport-desk users (admin-sport / technical-sport); false: everyone else. */
+    desk?: boolean;
 }
 
 interface NavSection {
@@ -60,7 +63,8 @@ const navSections: NavSection[] = [
     {
         title: 'Overview',
         items: [
-            { label: 'Dashboard', icon: LayoutDashboard, href: 'dashboard', active: 'dashboard', roles: ['super-admin', 'org-admin', 'technical-sport', 'admin-sport', 'staff', 'faculty-representative'] },
+            { label: 'Dashboard', icon: LayoutDashboard, href: 'dashboard', active: 'dashboard', roles: ['super-admin', 'org-admin', 'technical-sport', 'admin-sport', 'staff', 'faculty-representative'], desk: false },
+            { label: 'Sport desk', icon: LayoutDashboard, href: 'dashboard', active: 'dashboard', desk: true },
             { label: 'Dean Dashboard', icon: ShieldCheck, href: 'dean.dashboard', active: 'dean.dashboard', roles: systemRoles.dean },
             { label: 'Notifications', icon: Bell, href: 'notifications.index', active: 'notifications.index' },
         ],
@@ -72,7 +76,7 @@ const navSections: NavSection[] = [
             { label: 'Sports', icon: Award, href: 'sports.index', active: 'sports.index', roles: systemRoles.administrators },
             { label: 'Categories', icon: List, href: 'sport-categories.index', active: 'sport-categories.index', roles: systemRoles.administrators },
             { label: 'Tournaments', icon: Trophy, href: 'tournaments.index', active: 'tournaments.index', roles: systemRoles.administrators },
-            { label: 'Events', icon: Target, href: 'events.index', active: 'events.index', roles: systemRoles.competition },
+            { label: 'Events', icon: Target, href: 'events.index', active: 'events.index', roles: systemRoles.competition, desk: false },
         ],
     },
     {
@@ -88,6 +92,7 @@ const navSections: NavSection[] = [
     {
         title: 'Competition Operations',
         items: [
+            { label: 'Record Results', icon: ClipboardPen, href: 'results.record', active: 'results.record', roles: systemRoles.competition },
             { label: 'Matches', icon: Swords, href: 'matches.index', active: 'matches.index', roles: systemRoles.competition },
             { label: 'Results', icon: Trophy, href: 'results.index', active: 'results.index', roles: systemRoles.competition },
             { label: 'Timed Results', icon: Timer, href: 'performances.index', active: 'performances.index', roles: systemRoles.competition },
@@ -176,8 +181,11 @@ function Sidebar({ user, mobile = false, onNavigate = () => {}, isSuperAdmin = f
             <nav className="flex-1 space-y-0 overflow-y-auto px-2 py-2">
                 {navSections.map((section, sectionIdx) => {
                     const userRoles = new Set(user.roles?.map((role) => role.name) ?? []);
+                    // Same rule as SportDeskService::usesDesk on the server.
+                    const deskUser = (userRoles.has('admin-sport') || userRoles.has('technical-sport')) && !userRoles.has('super-admin') && !userRoles.has('org-admin');
                     const visibleItems = section.items.filter(
-                        (item) => !item.roles || item.roles.some((role) => userRoles.has(role))
+                        (item) => (item.desk === undefined || item.desk === deskUser)
+                            && (!item.roles || item.roles.some((role) => userRoles.has(role)))
                     );
 
                     if (visibleItems.length === 0) return null;

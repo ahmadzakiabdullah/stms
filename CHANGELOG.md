@@ -25,6 +25,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Import skuad fakulti menyimpan fail dahulu sebelum diimport (ralat "Path must not be empty") dan tidak lagi memaparkan mesej exception kepada pengguna; padam ahli skuad mematuhi tetingkap pendaftaran.
 
 ### Added
+- **Rekod Keputusan** (`/results/record`, `Results/Record`): page kemasukan keputusan di tepi gelanggang untuk admin-sport dan technical-sport, direka untuk telefon.
+  - Pilih sukan (bilangan perlawanan tertunggak ditunjukkan), kemudian hari ("Belum ada keputusan" atau tarikh). Page dibuka terus pada perlawanan hari ini.
+  - Setiap perlawanan ada butang −/+ besar dan kotak skor. Pemenang ditetapkan daripada skor; jika skor sama dalam perlawanan kalah mati, atau seri tidak dibenarkan bagi sukan itu, pemenang mesti dipilih.
+  - Keputusan yang masih menunggu kelulusan boleh disunting terus di situ; yang sudah rasmi dibetulkan melalui borang penuh (dengan sebab pembetulan); yang dikunci dipaparkan sahaja.
+  - Simpanan kembali ke page yang sama (`return_to=record`); page Keputusan tetap menerima simpanannya sendiri seperti biasa.
+- Menu admin-sport/technical-sport diringkaskan: "Meja Kerja Sukan" menggantikan "Papan Pemuka", "Rekod Keputusan" diletak paling atas dalam Operasi Pertandingan, dan "Acara" (tiada tindakan untuk role ini) disembunyikan. Butang "Rekod keputusan" di Meja Kerja Sukan kini membuka page ini pada sukan dan hari perlawanan tersebut.
 - **Meja Kerja Sukan** (`SportDesk/Index`): dashboard baharu untuk admin-sport dan technical-sport. Ia memaparkan perlawanan hari ini, perlawanan yang belum ada keputusan, keputusan dan masa timed yang menunggu kelulusan, serta kemajuan setiap sukan. Butang "Rekod keputusan" membuka borang keputusan terus untuk perlawanan itu (`/results/manage?record=<id>`; `?edit=<id>` untuk pembetulan).
 - Technical-sport boleh meluluskan keputusan terus dari dashboard, satu-satu atau beberapa sekaligus (`POST /results/approve-batch`). Keputusan yang tidak lagi berstatus *submitted* dilangkau.
 - Notifikasi kerja (`SportDeskNotification`, dihantar terus tanpa queue, dengan mesej BM/EN dan pautan tindakan):

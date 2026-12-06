@@ -3267,6 +3267,25 @@ const sportDesk: Record<string, string> = {
     'Timed results reopened': 'Keputusan catatan masa dibuka semula',
     'Schedule changed': 'Jadual berubah',
     'Results overdue': 'Keputusan tertunggak',
+    // Court-side result sheet
+    'Pick the sport and day, then enter each score as the match ends.': 'Pilih sukan dan hari, kemudian masukkan skor sebaik sahaja perlawanan tamat.',
+    'No matches for your sports in the active session yet.': 'Belum ada perlawanan untuk sukan anda dalam sesi aktif.',
+    'No matches on this day.': 'Tiada perlawanan pada hari ini.',
+    'recorded': 'direkod',
+    'Scorers can be added in the full form.': 'Penjaring boleh ditambah di borang penuh.',
+    'Draws are not allowed in this sport.': 'Keputusan seri tidak dibenarkan bagi sukan ini.',
+    'Maximum score': 'Skor maksimum',
+    'This sport has timed events: enter times on their own page.': 'Sukan ini ada acara catatan masa: isi masa di page khasnya.',
+    'Locked. Ask the technical director to unlock it.': 'Dikunci. Minta pengarah teknikal membukanya.',
+    'The teams are not known yet.': 'Pasukan belum ditentukan.',
+    'Level score in a knockout match: choose the winner (e.g. on penalties).': 'Skor sama dalam perlawanan kalah mati: pilih pemenang (cth. sepakan penalti).',
+    'Notes (e.g. walkover, protest)': 'Catatan (cth. walkover, bantahan)',
+    'Save changes': 'Simpan perubahan',
+    'Save result': 'Simpan keputusan',
+    'Add a note': 'Tambah catatan',
+    'Full form': 'Borang penuh',
+    'Decrease': 'Kurangkan',
+    'Increase': 'Tambah',
 };
 Object.assign(en, Object.fromEntries(Object.keys(sportDesk).filter((key) => !(key in en)).map((key) => [key, key])));
 Object.assign(ms, sportDesk);
