@@ -7,8 +7,10 @@ use App\Models\Fixture;
 use App\Models\Organization;
 use App\Models\Participant;
 use App\Models\Result;
+use App\Models\Session;
 use App\Models\Tournament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 use Tests\Traits\CreatesTenantUsers;
 
@@ -164,5 +166,37 @@ class RankingTest extends TestCase
             'id' => $tournament->id,
             'ranking_strategy' => 'points',
         ]);
+    }
+
+    public function test_rankings_page_ranks_a_single_tournament(): void
+    {
+        $org = Organization::factory()->create();
+        $session = Session::factory()->create(['organization_id' => $org->id]);
+        $tournament = Tournament::factory()->forSession($session)->create(['ranking_strategy' => 'points']);
+        $event = Event::factory()->forTournament($tournament)->create();
+        $home = Participant::factory()->create(['organization_id' => $org->id, 'name' => 'FTMK']);
+        $away = Participant::factory()->create(['organization_id' => $org->id, 'name' => 'FKE']);
+        $match = Fixture::factory()->create([
+            'organization_id' => $org->id,
+            'event_id' => $event->id,
+            'home_participant_id' => $home->id,
+            'away_participant_id' => $away->id,
+            'status' => 'completed',
+        ]);
+        Result::factory()->create([
+            'organization_id' => $org->id,
+            'match_id' => $match->id,
+            'score_home' => 2,
+            'score_away' => 0,
+            'winner_participant_id' => $home->id,
+            'status' => Result::STATUS_APPROVED,
+        ]);
+
+        $this->actingAs($this->createOrgAdmin($org))
+            ->get(route('rankings.index', ['session' => $session->slug, 'tournament' => $tournament->slug]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('selectedTournament', $tournament->slug)
+                ->has('rankings', 2));
     }
 }
