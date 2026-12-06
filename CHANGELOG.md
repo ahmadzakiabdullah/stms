@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Dependency: Laravel 13.44.1, PhpSpreadsheet 1.30.9 (XXE), svg-sanitize 1.1.1 (XSS), Symfony 7.4.2x/8.2, league/commonmark 2.10.10; `composer audit` bersih.
 
 ### Fixed
+- Rekod Keputusan tidak lagi ranap (React #31) apabila sukan/hari mengandungi perlawanan kalah mati yang pasukannya belum diketahui: label tempat kosong (`{name, name_ms}`, cth. "Pemenang SF1") kini dipaparkan ikut bahasa.
 - Semakan clash jadual tidak lagi menyekat fakulti yang sama bermain dalam sukan/event berbeza pada masa yang sama. Peserta ialah kontinjen fakulti, jadi clash peserta kini hanya dalam event yang sama; merentas event, clash hanya jika atlet aktif yang sama (padanan no. matrik, atau no. KP jika tiada) berada dalam kedua-dua skuad. Mesej ralat kini menyatakan sebab clash (venue/gelanggang, pasukan sama dalam event, atau nama atlet).
 - Susun semula/resequence/rollback fixture tidak lagi gagal apabila event mempunyai perlawanan yang dipadam (`Fixture::parkTrashed()`); kod perlawanan yang dipadam boleh digunakan semula; ralat indeks unik dipaparkan sebagai ralat borang.
 - Kod lalai perlawanan dijana di server (`App\Support\MatchCode`, cermin `matchNumber.ts`, vektor bersama `tests/fixtures/match-code-vectors.json`) dan kod tersuai yang bertembung dengan kod lalai perlawanan lain ditolak. Kod dipaparkan secara konsisten pada eksport, helaian perlawanan dan panel keputusan; cache awam dikosongkan selepas susunan berubah.
