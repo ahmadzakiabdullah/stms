@@ -53,7 +53,7 @@ class UserService
      */
     public function updateUser(User $user, array $data): User
     {
-        $data = $this->constrainManagedData($data);
+        $data = $this->constrainManagedData($data, $user);
 
         $updateData = [
             'name' => $data['name'],
@@ -94,23 +94,25 @@ class UserService
 
     /**
      * Sync the sports an admin-sport user may manage.
-     * Sports are always scoped to the user's organization.
+     * Organization-bound users are limited to their tenant; pivot rows always
+     * retain the selected sport's organization, including for global users.
      */
     protected function syncUserSports(User $user, array $sports): void
     {
         $orgId = $user->organization_id;
 
-        $sportIds = $orgId
-            ? Sport::query()->where('organization_id', $orgId)->whereIn('id', $sports)->pluck('id')->all()
-            : Sport::query()->whereIn('id', $sports)->pluck('id')->all();
+        $assignedSports = Sport::query()
+            ->when($orgId, fn ($query) => $query->where('organization_id', $orgId))
+            ->whereIn('id', $sports)
+            ->get(['id', 'organization_id']);
 
         $user->sports()->detach();
-        foreach ($sportIds as $sportId) {
-            $user->sports()->attach($sportId, ['organization_id' => $orgId]);
+        foreach ($assignedSports as $sport) {
+            $user->sports()->attach($sport->id, ['organization_id' => $sport->organization_id]);
         }
     }
 
-    private function constrainManagedData(array $data): array
+    private function constrainManagedData(array $data, ?User $target = null): array
     {
         $actor = Auth::user();
 
@@ -118,7 +120,7 @@ class UserService
             $data['organization_id'] = $actor->organization_id;
         }
 
-        $organizationId = $data['organization_id'] ?? $actor?->organization_id;
+        $organizationId = $data['organization_id'] ?? $target?->organization_id ?? $actor?->organization_id;
 
         if (array_key_exists('participant_id', $data) && $data['participant_id'] !== null) {
             $participantId = Participant::forOrganization($organizationId)
@@ -144,8 +146,8 @@ class UserService
         }
 
         if (isset($data['sports'])) {
-            $sportIds = Sport::forOrganization($organizationId)
-                ->where('organization_id', $organizationId)
+            $sportIds = Sport::query()
+                ->when($organizationId, fn ($query) => $query->where('organization_id', $organizationId))
                 ->whereIn('id', $data['sports'])
                 ->pluck('id')
                 ->all();
