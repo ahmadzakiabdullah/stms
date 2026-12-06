@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Casts\Score;
 use App\Models\Fixture;
 use App\Models\MatchScoringEvent;
 use App\Models\Organization;
@@ -9,6 +10,7 @@ use App\Models\Participant;
 use App\Models\Result;
 use App\Models\SquadMember;
 use App\Models\User;
+use App\Support\LeagueRules;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -374,15 +376,24 @@ class ResultService
         $scoreHome = array_key_exists('score_home', $data) ? $data['score_home'] : $result?->score_home;
         $scoreAway = array_key_exists('score_away', $data) ? $data['score_away'] : $result?->score_away;
 
-        // 0 means "no limit": the sport form used to save an empty Max Score field as 0.
-        $maxScore = (int) ($profile['max_score'] ?? 0);
-        if ($maxScore > 0) {
-            if (($scoreHome !== null && (int) $scoreHome > $maxScore) || ($scoreAway !== null && (int) $scoreAway > $maxScore)) {
-                throw ValidationException::withMessages(['score_home' => "Scores cannot exceed {$maxScore} for this sport."]);
+        $rules = LeagueRules::fromProfile($profile);
+        foreach (['score_home' => $scoreHome, 'score_away' => $scoreAway] as $field => $score) {
+            if ($score !== null && ! $rules->acceptsScore($score)) {
+                throw ValidationException::withMessages([$field => $rules->allowsFractionalScores()
+                    ? "Scores must be in steps of {$rules->scoreStep} for this sport."
+                    : 'Scores must be whole numbers for this sport.']);
             }
         }
 
-        if (($profile['allow_draw'] ?? true) === false && $scoreHome !== null && $scoreAway !== null && (int) $scoreHome === (int) $scoreAway) {
+        // 0 means "no limit": the sport form used to save an empty Max Score field as 0.
+        $maxScore = (float) ($profile['max_score'] ?? 0);
+        if ($maxScore > 0) {
+            if (($scoreHome !== null && (float) $scoreHome > $maxScore) || ($scoreAway !== null && (float) $scoreAway > $maxScore)) {
+                throw ValidationException::withMessages(['score_home' => 'Scores cannot exceed '.Score::normalize($maxScore).' for this sport.']);
+            }
+        }
+
+        if (($profile['allow_draw'] ?? true) === false && $scoreHome !== null && $scoreAway !== null && (float) $scoreHome === (float) $scoreAway) {
             throw ValidationException::withMessages(['score_away' => 'Draw results are not allowed for this sport.']);
         }
     }
@@ -449,7 +460,7 @@ class ResultService
             ];
         }
 
-        $expected = [$homeId => (int) ($result->score_home ?? 0), $awayId => (int) ($result->score_away ?? 0)];
+        $expected = [$homeId => $result->score_home ?? 0, $awayId => $result->score_away ?? 0];
         foreach ($expected as $participantId => $score) {
             if (($totals[$participantId] ?? 0) !== $score) {
                 throw ValidationException::withMessages(['scoring_events' => 'Scorer total must match both team scores.']);

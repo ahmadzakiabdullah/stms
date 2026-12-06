@@ -58,7 +58,7 @@ class LeagueTableServiceTest extends TestCase
         ]);
     }
 
-    private function createFixture(int $matchNumber, Participant $home, Participant $away, int $homeScore, int $awayScore): void
+    private function createFixture(int $matchNumber, Participant $home, Participant $away, int|float $homeScore, int|float $awayScore): void
     {
         $fixture = Fixture::query()->create([
             'organization_id' => $this->organization->id,
@@ -226,5 +226,106 @@ class LeagueTableServiceTest extends TestCase
 
         $this->assertCount(2, $standings);
         $this->assertNull($this->findRow($standings, $teamC->id)['participant_id'] ?? null);
+    }
+
+    private function useLeagueRules(array $profile): void
+    {
+        $this->pool->event->sport->update(['scoring_profile' => $profile]);
+        $this->pool->unsetRelation('event');
+    }
+
+    public function test_chess_saf_2026_round_robin_uses_half_points_and_board_tiebreakers(): void
+    {
+        // SAF 2026 Catur Campuran: 8 faculties, 8 boards a match, match points 1 / 0.5 / 0.
+        $this->useLeagueRules([
+            'score_step' => 0.5,
+            'league' => ['win_points' => 1, 'draw_points' => 0.5, 'loss_points' => 0, 'tiebreakers' => ['goals_for', 'head_to_head', 'sonneborn_berger']],
+        ]);
+        $teams = [];
+        foreach (['FTMK', 'FTKE', 'FTKIP', 'STEP', 'FPTT', 'FAIX', 'FTKEK', 'FTKM'] as $code) {
+            $teams[$code] = $this->createTeam(strtolower($code));
+            $this->addToPool($teams[$code]);
+        }
+        $matches = [
+            ['FTMK', 'FTKE', 1, 7], ['FTKM', 'FTKIP', 5.5, 2.5], ['FTKEK', 'STEP', 2.5, 5.5], ['FAIX', 'FPTT', 6, 2],
+            ['FTMK', 'FTKM', 3, 5], ['FTKEK', 'FTKE', 2.5, 5.5], ['FAIX', 'FTKIP', 5, 3], ['FPTT', 'STEP', 2, 6],
+            ['FTMK', 'FTKEK', 3.5, 4.5], ['FAIX', 'FTKM', 5.5, 2.5], ['FPTT', 'FTKE', 1, 7], ['STEP', 'FTKIP', 5, 3],
+            ['FTMK', 'FAIX', 2.5, 5.5], ['FPTT', 'FTKEK', 4, 4], ['STEP', 'FTKM', 6.5, 1.5], ['FTKIP', 'FTKE', 2, 6],
+            ['FTMK', 'FPTT', 3.5, 4.5], ['STEP', 'FAIX', 4, 4], ['FTKIP', 'FTKEK', 4, 4], ['FTKE', 'FTKM', 7, 1],
+            ['FTMK', 'STEP', 2, 6], ['FTKIP', 'FPTT', 5, 3], ['FTKE', 'FAIX', 7, 1], ['FTKM', 'FTKEK', 3, 5],
+            ['FTMK', 'FTKIP', 6, 2], ['FTKE', 'STEP', 4, 4], ['FTKM', 'FPTT', 3, 5], ['FTKEK', 'FAIX', 3, 5],
+        ];
+        foreach ($matches as $index => [$home, $away, $homeScore, $awayScore]) {
+            $this->createFixture($index + 1, $teams[$home], $teams[$away], $homeScore, $awayScore);
+        }
+
+        $standings = $this->service->standings($this->pool);
+        $codes = array_flip(array_map(fn (Participant $team) => $team->id, $teams));
+        $table = $standings->map(fn (array $row) => [$codes[$row['participant_id']], $row['points'], $row['goals_for'], $row['rank']])->all();
+
+        $this->assertSame([
+            ['FTKE', 6.5, 43.5, 1],
+            ['STEP', 6, 37, 2],
+            ['FAIX', 5.5, 32, 3],
+            ['FTKEK', 3, 25.5, 4],
+            ['FPTT', 2.5, 21.5, 5],
+            ['FTKM', 2, 21.5, 6],
+            ['FTKIP', 1.5, 21.5, 7],
+            ['FTMK', 1, 21.5, 8],
+        ], $table);
+        // Beat FTMK 1 + FTKEK 3 + FPTT 2.5 + FTKIP 1.5 + FTKM 2 + FAIX 5.5, drew STEP 6 / 2.
+        $this->assertSame(18.5, $standings->first()['sonneborn_berger']);
+    }
+
+    public function test_head_to_head_breaks_a_points_tie_before_score_difference(): void
+    {
+        [$a, $b, $c, $d] = array_map(fn (string $slug) => $this->createTeam($slug), ['team-a', 'team-b', 'team-c', 'team-d']);
+        foreach ([$a, $b, $c, $d] as $team) {
+            $this->addToPool($team);
+        }
+        // A and B both finish on 4 points; A won their match, B has the better difference.
+        $this->createFixture(1, $a, $b, 1, 0);
+        $this->createFixture(2, $a, $c, 0, 0);
+        $this->createFixture(3, $b, $c, 0, 0);
+        $this->createFixture(4, $b, $d, 9, 0);
+
+        $this->assertSame($b->id, $this->service->standings($this->pool)->first()['participant_id']);
+
+        $this->useLeagueRules(['league' => ['win_points' => 3, 'draw_points' => 1, 'loss_points' => 0, 'tiebreakers' => ['head_to_head', 'goal_difference']]]);
+
+        $standings = $this->service->standings($this->pool);
+        $this->assertSame([$a->id, $b->id], [$standings[0]['participant_id'], $standings[1]['participant_id']]);
+        $this->assertSame([1, 2], [$standings[0]['rank'], $standings[1]['rank']]);
+    }
+
+    public function test_teams_level_on_points_and_every_tiebreaker_share_a_rank(): void
+    {
+        $teamA = $this->createTeam('team-a');
+        $teamB = $this->createTeam('team-b');
+        $this->addToPool($teamA);
+        $this->addToPool($teamB);
+
+        $this->createFixture(1, $teamA, $teamB, 1, 1);
+
+        $standings = $this->service->standings($this->pool);
+
+        $this->assertSame([1, 1], $standings->pluck('rank')->all());
+        $this->assertSame([$teamA->id, $teamB->id], $standings->pluck('participant_id')->all());
+    }
+
+    public function test_sport_league_points_replace_three_one_zero(): void
+    {
+        $this->useLeagueRules(['league' => ['win_points' => 2, 'draw_points' => 1, 'loss_points' => 0, 'tiebreakers' => []]]);
+        $teamA = $this->createTeam('team-a');
+        $teamB = $this->createTeam('team-b');
+        $this->addToPool($teamA);
+        $this->addToPool($teamB);
+
+        $this->createFixture(1, $teamA, $teamB, 3, 1);
+
+        $standings = $this->service->standings($this->pool);
+
+        $this->assertSame(2, $this->findRow($standings, $teamA->id)['points']);
+        $this->assertSame(0, $this->findRow($standings, $teamB->id)['points']);
     }
 }

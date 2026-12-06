@@ -42,6 +42,24 @@ import { SportIcon } from '@/lib/sportIcons';
 import type { Paginated, Sport, SportCategory, SportDocument, Session } from '@/types';
 import { useI18n } from '@/lib/i18n';
 
+// League (round robin) rules, stored on the sport's scoring_profile and read by
+// App\Support\LeagueRules. Keys match LeagueRules::TIEBREAKERS.
+const TIEBREAKER_OPTIONS = [
+    { value: 'goal_difference', label: 'Score difference' },
+    { value: 'goals_for', label: 'Total score for' },
+    { value: 'head_to_head', label: 'Head-to-head' },
+    { value: 'wins', label: 'Most wins' },
+    { value: 'sonneborn_berger', label: 'Sonneborn-Berger' },
+] as const;
+const TIEBREAKER_SLOTS = 4;
+const DEFAULT_TIEBREAKERS = ['goal_difference', 'goals_for'];
+const padTiebreakers = (values: string[]) => [...values, ...Array(TIEBREAKER_SLOTS).fill('')].slice(0, TIEBREAKER_SLOTS);
+const leaguePoints = z.preprocess(
+    (v) => (v === '' || v === null || v === undefined ? NaN : Number(v)),
+    z.number({ message: 'Enter a number' }).min(-100).max(100).multipleOf(0.5, 'Use whole or half points'),
+);
+const defaultLeague = { score_step: '1' as const, win_points: 3, draw_points: 1, loss_points: 0, tiebreakers: padTiebreakers(DEFAULT_TIEBREAKERS) };
+
 const sportSchema = z.object({
     name: z.string().min(1, 'Name is required').max(255),
     name_ms: z.string().max(255).optional().default(''),
@@ -56,6 +74,11 @@ const sportSchema = z.object({
     ),
     allow_draw: z.boolean().default(true),
     scoring_event_types: z.string().optional().default('goal'),
+    score_step: z.enum(['1', '0.5']).default('1'),
+    win_points: leaguePoints,
+    draw_points: leaguePoints,
+    loss_points: leaguePoints,
+    tiebreakers: z.array(z.string()).length(TIEBREAKER_SLOTS),
     is_active: z.boolean(),
 });
 
@@ -119,7 +142,7 @@ export default function SportsIndex({ sports: sportsProp, sessions = [] }: Sport
 
     const sportForm = useForm<z.input<typeof sportSchema>, unknown, SportForm>({
         resolver: zodResolver(sportSchema),
-        defaultValues: { name: '', name_ms: '', slug: '', icon: '', scoring_mode: 'none', score_unit: 'points', max_score: null, allow_draw: true, scoring_event_types: 'goal', is_active: true },
+        defaultValues: { name: '', name_ms: '', slug: '', icon: '', scoring_mode: 'none', score_unit: 'points', max_score: null, allow_draw: true, scoring_event_types: 'goal', ...defaultLeague, is_active: true },
     });
     const { register, control, handleSubmit, reset, watch, setValue, formState: { errors, isSubmitting } } = sportForm;
     const name = watch('name');
@@ -137,7 +160,7 @@ export default function SportsIndex({ sports: sportsProp, sessions = [] }: Sport
         setServerError(null);
         setIconFile(null);
         autoSlugRef.current = true;
-        reset({ name: '', name_ms: '', slug: '', icon: '', scoring_mode: 'none', score_unit: 'points', max_score: null, allow_draw: true, scoring_event_types: 'goal', is_active: true });
+        reset({ name: '', name_ms: '', slug: '', icon: '', scoring_mode: 'none', score_unit: 'points', max_score: null, allow_draw: true, scoring_event_types: 'goal', ...defaultLeague, is_active: true });
         setOpen(true);
     };
 
@@ -156,6 +179,11 @@ export default function SportsIndex({ sports: sportsProp, sessions = [] }: Sport
             max_score: sport.scoring_profile?.max_score || null,
             allow_draw: sport.scoring_profile?.allow_draw ?? true,
             scoring_event_types: sport.scoring_profile?.scoring_event_types?.join(', ') ?? 'goal',
+            score_step: Number(sport.scoring_profile?.score_step) === 0.5 ? '0.5' : '1',
+            win_points: sport.scoring_profile?.league?.win_points ?? 3,
+            draw_points: sport.scoring_profile?.league?.draw_points ?? 1,
+            loss_points: sport.scoring_profile?.league?.loss_points ?? 0,
+            tiebreakers: padTiebreakers(sport.scoring_profile?.league?.tiebreakers ?? DEFAULT_TIEBREAKERS),
             is_active: sport.is_active,
         });
         setOpen(true);
@@ -188,6 +216,12 @@ export default function SportsIndex({ sports: sportsProp, sessions = [] }: Sport
             .map((value) => value.trim())
             .filter(Boolean)
             .forEach((value, index) => fd.append(`scoring_profile[scoring_event_types][${index}]`, value));
+        fd.append('scoring_profile[score_step]', formData.score_step);
+        fd.append('scoring_profile[league][win_points]', String(formData.win_points));
+        fd.append('scoring_profile[league][draw_points]', String(formData.draw_points));
+        fd.append('scoring_profile[league][loss_points]', String(formData.loss_points));
+        [...new Set(formData.tiebreakers.filter(Boolean))]
+            .forEach((value, index) => fd.append(`scoring_profile[league][tiebreakers][${index}]`, value));
         fd.append('is_active', formData.is_active ? '1' : '0');
         if (iconFile) {
             fd.append('icon_file', iconFile);
@@ -327,9 +361,13 @@ export default function SportsIndex({ sports: sportsProp, sessions = [] }: Sport
         const draw = sport.scoring_profile?.allow_draw === false ? 'no draws' : 'draws ok';
         const events = sport.scoring_profile?.scoring_event_types?.length ? sport.scoring_profile.scoring_event_types.join(', ') : 'goal';
 
+        const league = sport.scoring_profile?.league;
+        const step = Number(sport.scoring_profile?.score_step) === 0.5 ? '; half points' : '';
+        const table = `; league ${league?.win_points ?? 3}/${league?.draw_points ?? 1}/${league?.loss_points ?? 0}`;
+
         return sport.scoring_mode === 'individual'
-            ? `Individual ${unit}; events: ${events}${max !== null && max !== undefined ? `; max ${max}` : ''}; ${draw}`
-            : `Team ${unit}${max !== null && max !== undefined ? `; max ${max}` : ''}; ${draw}`;
+            ? `Individual ${unit}; events: ${events}${max !== null && max !== undefined ? `; max ${max}` : ''}; ${draw}${step}${table}`
+            : `Team ${unit}${max !== null && max !== undefined ? `; max ${max}` : ''}; ${draw}${step}${table}`;
     };
     const uploadDocument = (event: FormEvent) => { event.preventDefault(); if (!documentSport || !documentFile) return; const fd = new FormData(); fd.append('title', documentTitle); fd.append('session_id', documentSession); fd.append('document', documentFile); fd.append('is_published', '1'); router.post(route('sports.documents.store', documentSport.slug), fd, { forceFormData: true, onSuccess: () => { setDocumentSport(null); router.reload({ only: ['sports'] }); } }); };
     const deleteDocument = (document: SportDocument) => setDeleteDocumentTarget(document);
@@ -593,6 +631,40 @@ export default function SportsIndex({ sports: sportsProp, sessions = [] }: Sport
                                 <label className="mt-3 flex items-center gap-2 text-sm">
                                     <input type="checkbox" {...register('allow_draw')} /> {t('Allow draw results')}
                                 </label>
+                                <div className="mt-4 grid gap-3 border-t pt-4">
+                                    <div>
+                                        <p className="text-sm font-medium">{t('League table')}</p>
+                                        <p className="text-xs text-muted-foreground">{t('Points per match result and the order of tiebreakers when points are level.')}</p>
+                                    </div>
+                                    <div className="grid gap-2 sm:max-w-xs">
+                                        <Label htmlFor="score_step">{t('Score step')}</Label>
+                                        <select id="score_step" {...register('score_step')} className="h-9 rounded-md border border-input bg-background px-3 text-sm">
+                                            <option value="1">{t('Whole numbers (1, 2, 3)')}</option>
+                                            <option value="0.5">{t('Half points (0.5, 1, 1.5), e.g. chess')}</option>
+                                        </select>
+                                    </div>
+                                    <div className="grid grid-cols-3 gap-3">
+                                        {(['win_points', 'draw_points', 'loss_points'] as const).map((field) => (
+                                            <div key={field} className="grid gap-2">
+                                                <Label htmlFor={field}>{t({ win_points: 'Win points', draw_points: 'Draw points', loss_points: 'Loss points' }[field])}</Label>
+                                                <Input id={field} type="number" step="0.5" min="-100" max="100" {...register(field)} />
+                                                {errors[field] && <p className="text-sm text-destructive">{t(String(errors[field]?.message ?? ''))}</p>}
+                                            </div>
+                                        ))}
+                                    </div>
+                                    <div className="grid gap-2 sm:grid-cols-2">
+                                        {Array.from({ length: TIEBREAKER_SLOTS }, (_, index) => (
+                                            <div key={index} className="grid gap-2">
+                                                <Label htmlFor={`tiebreaker_${index}`}>{t('Tiebreaker')} {index + 1}</Label>
+                                                <select id={`tiebreaker_${index}`} {...register(`tiebreakers.${index}` as const)} className="h-9 rounded-md border border-input bg-background px-3 text-sm">
+                                                    <option value="">{t('None')}</option>
+                                                    {TIEBREAKER_OPTIONS.map((option) => <option key={option.value} value={option.value}>{t(option.label)}</option>)}
+                                                </select>
+                                            </div>
+                                        ))}
+                                    </div>
+                                    <p className="text-xs text-muted-foreground">{t('Chess: win 1, draw 0.5, loss 0; tiebreakers total score for (board points), head-to-head, Sonneborn-Berger.')}</p>
+                                </div>
                             </div>
                             <div className="grid gap-2">
                                 <Label htmlFor="is_active">{t('Status')}</Label>

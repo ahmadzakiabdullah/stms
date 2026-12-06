@@ -8,6 +8,7 @@ use App\Models\Result;
 use App\Models\Sport;
 use App\Models\SquadMember;
 use App\Models\User;
+use App\Support\LeagueRules;
 use App\Support\VenueLabel;
 use Illuminate\Support\Collection;
 
@@ -92,6 +93,7 @@ class ResultSheetService
                 'scoring_mode' => $selected->scoring_mode ?? 'none',
                 'allow_draw' => ($profile['allow_draw'] ?? true) !== false,
                 'max_score' => (int) ($profile['max_score'] ?? 0) ?: null,
+                'score_step' => LeagueRules::fromProfile($profile)->scoreStep,
             ],
             'day' => $day,
             'days' => $days->map(fn (int $count, string $key) => ['key' => $key, 'count' => $count])->values(),

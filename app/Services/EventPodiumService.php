@@ -88,17 +88,10 @@ class EventPodiumService
             return collect();
         }
 
-        $key = fn (array $row) => [$row['points'], $row['goal_difference'], $row['goals_for']];
-        $previous = null;
-
+        // Teams level on points and every tiebreaker of the sport share a place.
         return $this->leagueTableService->standings($pools->first(), officialOnly: true)
-            ->values()
-            ->map(function (array $row, int $index) use (&$previous, $key): array {
-                $rank = $previous !== null && $key($previous) === $key($row) ? $previous['rank'] : $index + 1;
-                $previous = [...$row, 'rank' => $rank];
-
-                return ['participant_id' => $row['participant_id'], 'rank' => $rank];
-            });
+            ->map(fn (array $row): array => ['participant_id' => $row['participant_id'], 'rank' => $row['rank']])
+            ->values();
     }
 
     private function knockoutPlacings(Event $event): Collection

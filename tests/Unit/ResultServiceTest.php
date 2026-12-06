@@ -213,6 +213,54 @@ class ResultServiceTest extends TestCase
         $this->assertSame(2, $result->score_home);
     }
 
+    private function matchForSportProfile(array $profile): array
+    {
+        $org = Organization::factory()->create();
+        $sport = Sport::factory()->create(['organization_id' => $org->id, 'scoring_profile' => $profile]);
+        $event = Event::factory()->create(['organization_id' => $org->id, 'sport_id' => $sport->id]);
+        $home = Participant::factory()->create(['organization_id' => $org->id]);
+        $away = Participant::factory()->create(['organization_id' => $org->id]);
+        $match = Fixture::factory()->create(['organization_id' => $org->id, 'event_id' => $event->id, 'home_participant_id' => $home->id, 'away_participant_id' => $away->id]);
+
+        return [$org, $match];
+    }
+
+    public function test_half_point_sport_stores_fractional_scores(): void
+    {
+        [$org, $match] = $this->matchForSportProfile(['score_step' => 0.5, 'max_score' => 8]);
+
+        $result = $this->service->create($org, ['match_id' => $match->id, 'score_home' => '5.5', 'score_away' => 2.5]);
+
+        $this->assertSame(5.5, $result->fresh()->score_home);
+        $this->assertSame(2.5, $result->fresh()->score_away);
+    }
+
+    public function test_whole_scores_stay_integers_after_the_decimal_column_change(): void
+    {
+        [$org, $match] = $this->matchForSportProfile(['score_step' => 0.5]);
+
+        $result = $this->service->create($org, ['match_id' => $match->id, 'score_home' => 4, 'score_away' => '4.0']);
+
+        $this->assertSame(4, $result->fresh()->score_home);
+        $this->assertSame(4, $result->fresh()->score_away);
+    }
+
+    public function test_whole_number_sport_rejects_fractional_scores(): void
+    {
+        [$org, $match] = $this->matchForSportProfile([]);
+
+        $this->expectException(ValidationException::class);
+        $this->service->create($org, ['match_id' => $match->id, 'score_home' => 2.5, 'score_away' => 1]);
+    }
+
+    public function test_half_point_sport_rejects_scores_off_the_step(): void
+    {
+        [$org, $match] = $this->matchForSportProfile(['score_step' => 0.5]);
+
+        $this->expectException(ValidationException::class);
+        $this->service->create($org, ['match_id' => $match->id, 'score_home' => 5.25, 'score_away' => 2.75]);
+    }
+
     public function test_scoring_profile_rejects_draw_when_not_allowed(): void
     {
         $this->expectException(ValidationException::class);

@@ -11,6 +11,7 @@ use App\Models\Session;
 use App\Models\Sport;
 use App\Services\PublicPortalService;
 use App\Services\SportIconService;
+use App\Support\LeagueRules;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -47,6 +48,9 @@ class SportController extends Controller
 
         $data = $request->validated();
         unset($data['icon_file']);
+        if (is_array($data['scoring_profile'] ?? null)) {
+            $data['scoring_profile'] = LeagueRules::normalizeProfile($data['scoring_profile']);
+        }
 
         if ($request->hasFile('icon_file')) {
             $data['icon'] = $iconService->store($request->file('icon_file'));
@@ -65,6 +69,9 @@ class SportController extends Controller
 
         $data = $request->validated();
         unset($data['icon_file']);
+        if (is_array($data['scoring_profile'] ?? null)) {
+            $data['scoring_profile'] = LeagueRules::normalizeProfile($data['scoring_profile']);
+        }
 
         $previousIcon = null;
 

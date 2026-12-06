@@ -27,8 +27,9 @@ class UpdateResultRequest extends FormRequest
                     $fail('The match of an existing result cannot be changed.');
                 }
             }],
-            'score_home' => ['nullable', 'integer', 'min:0'],
-            'score_away' => ['nullable', 'integer', 'min:0'],
+            // Whole numbers unless the sport's score step allows halves (ResultService).
+            'score_home' => ['nullable', 'numeric', 'min:0', 'max:999999'],
+            'score_away' => ['nullable', 'numeric', 'min:0', 'max:999999'],
             'winner_participant_id' => ['nullable', 'uuid', Rule::exists('participants', 'id')->where($tenant)],
             'notes' => ['nullable', 'string'],
             'correction_reason' => ['nullable', 'string', 'max:500'],

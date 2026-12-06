@@ -3294,6 +3294,25 @@ const sportDesk: Record<string, string> = {
     'Full form': 'Borang penuh',
     'Decrease': 'Kurangkan',
     'Increase': 'Tambah',
+    // League rules per sport
+    'League table': 'Jadual liga',
+    'Points per match result and the order of tiebreakers when points are level.': 'Mata bagi setiap keputusan perlawanan dan turutan tiebreak apabila mata sama.',
+    'Score step': 'Langkah skor',
+    'Whole numbers (1, 2, 3)': 'Nombor bulat (1, 2, 3)',
+    'Half points (0.5, 1, 1.5), e.g. chess': 'Separuh mata (0.5, 1, 1.5), cth. catur',
+    'Win points': 'Mata menang',
+    'Draw points': 'Mata seri',
+    'Loss points': 'Mata kalah',
+    'Tiebreaker': 'Tiebreak',
+    'None': 'Tiada',
+    'Score difference': 'Beza skor',
+    'Total score for': 'Jumlah skor dijaringkan',
+    'Head-to-head': 'Pertemuan sesama sendiri',
+    'Most wins': 'Kemenangan terbanyak',
+    'Sonneborn-Berger': 'Sonneborn-Berger',
+    'Enter a number': 'Masukkan nombor',
+    'Use whole or half points': 'Guna mata penuh atau separuh',
+    'Chess: win 1, draw 0.5, loss 0; tiebreakers total score for (board points), head-to-head, Sonneborn-Berger.': 'Catur: menang 1, seri 0.5, kalah 0; tiebreak jumlah skor (mata papan), pertemuan sesama sendiri, Sonneborn-Berger.',
 };
 Object.assign(en, Object.fromEntries(Object.keys(sportDesk).filter((key) => !(key in en)).map((key) => [key, key])));
 Object.assign(ms, sportDesk);
