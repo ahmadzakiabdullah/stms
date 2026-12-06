@@ -3,6 +3,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { useI18n } from '@/lib/i18n';
+import { placeholderLabel, type SidePlaceholder } from '@/lib/knockout';
 import { Head, Link, router } from '@inertiajs/react';
 import { AlertTriangle, BadgeCheck, CalendarDays, ClipboardList, Goal, Lock, MapPin, Minus, Pencil, Plus, Radio, Save, StickyNote, Timer, Trophy, Undo2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -25,8 +26,8 @@ type SheetMatch = {
     status: string;
     home: Side;
     away: Side;
-    home_placeholder: string | null;
-    away_placeholder: string | null;
+    home_placeholder: SidePlaceholder;
+    away_placeholder: SidePlaceholder;
     result: { id: string; status: string; score_home: number | null; score_away: number | null; winner_participant_id: string | null; scorers: Scorer[] } | null;
     members: Member[];
 };
@@ -184,6 +185,7 @@ function DayChip({ active, onClick, label, count, warn = false }: { active: bool
 }
 
 function MatchCard({ match, allowDraw, maxScore, withScorers, canRecord, t }: { match: SheetMatch; allowDraw: boolean; maxScore: number | null; withScorers: boolean; canRecord: boolean; t: (key: string) => string }) {
+    const { locale } = useI18n();
     const result = match.result;
     const official = result?.status === 'approved' || result?.status === 'locked';
     const [editing, setEditing] = useState(!result);
@@ -269,7 +271,8 @@ function MatchCard({ match, allowDraw, maxScore, withScorers, canRecord, t }: { 
         else router.post(route('results.store'), payload, options);
     };
 
-    const sideName = (side: Side, placeholder: string | null) => side?.name ?? placeholder ?? t('TBD');
+    // A knockout side not known yet arrives as { name, name_ms }, e.g. "Winner SF1".
+    const sideName = (side: Side, placeholder: SidePlaceholder) => side?.name ?? placeholderLabel(placeholder, locale) ?? t('TBD');
 
     return (
         <Card id={`match-${match.id}`} className={`border-border shadow-sm ${official ? 'bg-emerald-50/40' : ''}`}>
