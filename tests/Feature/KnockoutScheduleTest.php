@@ -103,6 +103,33 @@ class KnockoutScheduleTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page->where('knockout.can_schedule', false));
     }
 
+    public function test_league_event_offers_no_knockout_stage(): void
+    {
+        $admin = $this->createOrgAdmin($this->org);
+        $this->event->update(['format' => KnockoutStageService::FORMAT_LEAGUE]);
+
+        $this->actingAs($admin)
+            ->get(route('matches.index', ['event' => $this->event->slug]))
+            ->assertInertia(fn (Assert $page) => $page->where('knockout.enabled', false));
+
+        $this->actingAs($admin)
+            ->post(route('matches.generate-knockout', $this->event))
+            ->assertSessionHas('error', fn (string $message) => str_contains($message, 'league (round robin)'));
+
+        $this->assertSame(0, Fixture::query()->where('event_id', $this->event->id)->whereIn('stage', KnockoutStageService::KNOCKOUT_STAGES)->count());
+    }
+
+    public function test_index_sends_the_selected_event_fixture_totals(): void
+    {
+        $admin = $this->createOrgAdmin($this->org);
+        $total = Fixture::query()->where('event_id', $this->event->id)->count();
+        Fixture::query()->where('event_id', $this->event->id)->limit(2)->get()->each->update(['status' => 'completed']);
+
+        $this->actingAs($admin)
+            ->get(route('matches.index', ['event' => $this->event->slug]))
+            ->assertInertia(fn (Assert $page) => $page->where('selectedSummary.total', $total)->where('selectedSummary.completed', 2));
+    }
+
     public function test_public_schedule_shows_how_unknown_teams_qualify(): void
     {
         app(KnockoutStageService::class)->scheduleBracket($this->event);

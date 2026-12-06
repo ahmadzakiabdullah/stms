@@ -60,6 +60,8 @@ interface MatchRow extends Fixture {
 
 interface KnockoutData {
     has_stage: boolean;
+    /** False for a league (round robin) event, which ends with its table. */
+    enabled?: boolean;
     league_complete: boolean;
     semis_resolved?: boolean;
     can_schedule?: boolean;
@@ -81,6 +83,7 @@ interface MatchesIndexProps {
     pools: PoolWithRelations[];
     allFixtures: Paginated<MatchRow> | MatchRow[];
     knockout: KnockoutData;
+    selectedSummary?: { total: number; completed: number } | null;
     participants: Participant[];
     canManage?: boolean;
 }
@@ -450,7 +453,7 @@ function MatchMobileCard({ match, onEdit, onDelete, event, canManage = true }: M
     );
 }
 
-export default function MatchesIndex({ events, drawnEventIds, selectedEventId, pools, allFixtures, knockout, participants, canManage = true }: MatchesIndexProps) {
+export default function MatchesIndex({ events, drawnEventIds, selectedEventId, pools, allFixtures, knockout, selectedSummary, participants, canManage = true }: MatchesIndexProps) {
     const { t } = useI18n();
     const [query, setQuery] = useState(() => new URLSearchParams(window.location.search).get('search') ?? '');
     const [statusFilter, setStatusFilter] = useState(() => new URLSearchParams(window.location.search).get('status') ?? '');
@@ -470,8 +473,10 @@ export default function MatchesIndex({ events, drawnEventIds, selectedEventId, p
         () => fixtures.filter((match) => match.event_id === selectedEventId),
         [fixtures, selectedEventId]
     );
-    const selectedCompleted = selectedFixtures.filter((match) => match.status === 'completed').length;
-    const selectedProgress = matchProgress(selectedFixtures.length, selectedCompleted);
+    // allFixtures is one page across all events; the server sends the selected event's own totals.
+    const selectedTotal = selectedSummary?.total ?? selectedFixtures.length;
+    const selectedCompleted = selectedSummary?.completed ?? selectedFixtures.filter((match) => match.status === 'completed').length;
+    const selectedProgress = matchProgress(selectedTotal, selectedCompleted);
 
     const { data, setData, post, put, processing, errors, reset, clearErrors, transform } = useForm<MatchForm>({
         event_id: selectedEventId || '',
@@ -641,7 +646,7 @@ export default function MatchesIndex({ events, drawnEventIds, selectedEventId, p
 
     const refreshData = () => {
         router.reload({
-            only: ['pools', 'allFixtures', 'knockout'],
+            only: ['pools', 'allFixtures', 'knockout', 'selectedSummary'],
             preserveState: true,
             preserveScroll: true,
             onSuccess: () => setLastUpdated(new Date()),
@@ -880,7 +885,7 @@ export default function MatchesIndex({ events, drawnEventIds, selectedEventId, p
                             <div className="grid grid-cols-3 gap-3 rounded-lg bg-muted/50 p-3">
                                 <div>
                                     <p className="text-xs text-muted-foreground">{t('Fixtures')}</p>
-                                    <p className="mt-0.5 text-xl font-bold tabular-nums">{selectedFixtures.length}</p>
+                                    <p className="mt-0.5 text-xl font-bold tabular-nums">{selectedTotal}</p>
                                 </div>
                                 <div>
                                     <p className="text-xs text-muted-foreground">{t('Completed')}</p>
@@ -897,7 +902,7 @@ export default function MatchesIndex({ events, drawnEventIds, selectedEventId, p
                         </CardContent>
                     </Card>
 
-                    {(knockout.league_complete || knockout.has_stage || knockout.can_schedule) && <KnockoutStageSection knockout={knockout} canManage={canManage} onEdit={openEdit} />}
+                    {knockout.enabled !== false && (knockout.league_complete || knockout.has_stage || knockout.can_schedule) && <KnockoutStageSection knockout={knockout} canManage={canManage} onEdit={openEdit} />}
                     {pools.length === 0 && (
                         <Card>
                             <CardHeader>
