@@ -374,7 +374,7 @@ class PublicPortalService
     /** A timed event of the sport has confirmed entries (timed events have no group draw). */
     private function hasTimedEntries(Collection $events): bool
     {
-        return $events->contains(fn (Event $event) => $event->isTimed() && (int) $event->confirmed_entries_count > 0);
+        return $events->contains(fn (Event $event) => $event->recordsPerformances() && (int) $event->confirmed_entries_count > 0);
     }
 
     /**
@@ -1111,6 +1111,7 @@ class PublicPortalService
             return [
                 'official' => false,
                 'order' => $event->performanceOrder(),
+                'kind' => $event->performanceKind(),
                 'rows' => $participants->map(fn (Participant $participant) => [
                     'rank' => null,
                     'team' => $team($participant),
@@ -1129,6 +1130,7 @@ class PublicPortalService
         return [
             'official' => true,
             'order' => $event->performanceOrder(),
+            'kind' => $event->performanceKind(),
             'rows' => $rows->map(fn (array $row) => [
                 'rank' => $row['rank'],
                 'team' => $team($participants->get($row['participant_id'])),
@@ -1235,7 +1237,7 @@ class PublicPortalService
                 'groups' => $groups,
                 'qualifiers' => $this->publicQualifiers($event),
                 'knockout' => $fixtures->filter(fn (array $match) => $match['pool_id'] === null || ($match['stage'] ?? 'group') !== 'group')->values()->all(),
-                'performance' => $event->isTimed() ? $this->publicPerformance($event, $team) : null,
+                'performance' => $event->recordsPerformances() ? $this->publicPerformance($event, $team) : null,
             ];
         })->sortBy([['category', 'asc'], ['name', 'asc']])->values()->all();
 
@@ -1287,7 +1289,7 @@ class PublicPortalService
      */
     private function publicQualifiers(Event $event): ?int
     {
-        if ($event->isTimed()) {
+        if ($event->recordsPerformances()) {
             return null;
         }
 

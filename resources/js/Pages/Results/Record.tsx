@@ -210,9 +210,11 @@ function MatchCard({ match, allowDraw, maxScore, scoreStep, withScorers, canReco
 
     const teamsKnown = Boolean(match.home && match.away);
     const level = home !== null && away !== null && home === away;
-    const needsWinner = level && (match.knockout || !allowDraw);
+    // A knockout match may be recorded with its winner only when no score was kept.
+    const winnerOnly = match.knockout && home === null && away === null;
+    const needsWinner = winnerOnly || (level && (match.knockout || !allowDraw));
     const autoWinner = home === null || away === null || level ? '' : home > away ? match.home?.id ?? '' : match.away?.id ?? '';
-    const chosenWinner = level ? (needsWinner ? winner : '') : autoWinner;
+    const chosenWinner = level || winnerOnly ? (needsWinner ? winner : '') : autoWinner;
 
     // Scorers: one pick per point, for each side that scored. Optional, but all or nothing.
     const scoringSides = [
@@ -233,7 +235,7 @@ function MatchCard({ match, allowDraw, maxScore, scoreStep, withScorers, canReco
             return { ...current, [participantId]: list };
         });
 
-    const ready = teamsKnown && home !== null && away !== null && (!needsWinner || chosenWinner !== '') && !scorersBlocking;
+    const ready = teamsKnown && ((home !== null && away !== null) || winnerOnly) && (!needsWinner || chosenWinner !== '') && !scorersBlocking;
 
     const setLive = (live: boolean) => {
         setSwitching(true);
@@ -324,9 +326,9 @@ function MatchCard({ match, allowDraw, maxScore, scoreStep, withScorers, canReco
                         <ScoreInput label={sideName(match.home, null)} value={home} onChange={setHome} max={maxScore} step={scoreStep} t={t} />
                         <ScoreInput label={sideName(match.away, null)} value={away} onChange={setAway} max={maxScore} step={scoreStep} t={t} />
 
-                        {level && (needsWinner ? (
+                        {(level || winnerOnly) && (needsWinner ? (
                             <div role="group" aria-label={t('Winner')} className="space-y-1.5">
-                                <p className="text-xs font-medium text-amber-700">{match.knockout ? t('Level score in a knockout match: choose the winner (e.g. on penalties).') : t('Draws are not allowed in this sport.')}</p>
+                                <p className="text-xs font-medium text-amber-700">{winnerOnly ? t('No score kept? Choose the winner only.') : match.knockout ? t('Level score in a knockout match: choose the winner (e.g. on penalties).') : t('Draws are not allowed in this sport.')}</p>
                                 <div className="grid grid-cols-2 gap-2">
                                     {[match.home, match.away].map((side) => side && (
                                         <Button key={side.id} type="button" variant={winner === side.id ? 'default' : 'outline'} className="h-11" aria-pressed={winner === side.id} onClick={() => setWinner(side.id)}>

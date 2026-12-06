@@ -61,7 +61,7 @@ class SportDeskService
 
         $timedEvents = Event::query()
             ->whereIn('id', $eventIds)
-            ->where('format', Event::FORMAT_TIMED)
+            ->whereIn('format', Event::PERFORMANCE_FORMATS)
             ->withCount([
                 'performances as recorded_count',
                 'eventParticipants as confirmed_count' => fn ($query) => $query->where('status', 'confirmed'),

@@ -118,6 +118,7 @@ function TeamMark({ participant, fallback = 'TBD', size = 'sm' }: { participant?
 
 const stageTitle = (stage: string | null | undefined, round?: number | null) => {
     const map: Record<string, string> = {
+        quarter_final: `Quarter-Final ${round ?? 1}`,
         semi_final: `Semi-Final ${round ?? 1}`,
         bronze: 'Bronze · 3rd Place',
         final: 'Final',

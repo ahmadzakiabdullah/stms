@@ -40,9 +40,10 @@ class MatchController extends Controller
             ->withCount('pools')
             ->when($sportIds !== null, fn ($q) => $q->whereIn('sport_id', $sportIds))
             ->orderBy('name')
-            ->get(['id', 'name', 'slug', 'format', 'tournament_id', 'sport_id', 'sport_category_id', 'start_date', 'end_date', 'venues', 'venue_units', 'match_duration_minutes']);
+            ->get(['id', 'name', 'slug', 'format', 'tournament_id', 'sport_id', 'sport_category_id', 'start_date', 'end_date', 'venues', 'venue_units', 'match_duration_minutes', 'performances_approved_at']);
 
-        $drawnEventIds = $events->filter(fn ($e) => $e->pools_count > 0)->pluck('id')->values()->toArray();
+        // A seeded knockout has no draw: it is managed here once its qualification round is set up.
+        $drawnEventIds = $events->filter(fn ($e) => $e->pools_count > 0 || $e->format === Event::FORMAT_SEEDED_KNOCKOUT)->pluck('id')->values()->toArray();
         $selectedEvent = $events->firstWhere('slug', $request->string('event')->toString());
 
         // Continue accepting bookmarked URLs that used the UUID query parameter.
@@ -136,6 +137,9 @@ class MatchController extends Controller
             'has_stage' => $hasKnockoutStage,
             // A league (round robin) event ends with its table: no knockout to offer.
             'enabled' => $hasKnockoutStage || ($selectedEvent && $selectedEvent->format !== KnockoutStageService::FORMAT_LEAGUE),
+            'seeded' => (bool) $selectedEvent?->isSeededKnockout(),
+            'can_seed' => $selectedEvent ? $this->knockoutStageService->canSeed($selectedEvent) : false,
+            'qualification_approved' => (bool) $selectedEvent?->performancesApproved(),
             'league_complete' => $selectedEvent ? $this->knockoutStageService->leagueComplete($selectedEvent) : false,
             'semis_resolved' => $selectedEvent ? $this->knockoutStageService->semiFinalsResolved($selectedEvent) : false,
             'can_schedule' => $hasGroupFixtures && $selectedEvent->pools_count >= 2,
@@ -243,6 +247,20 @@ class MatchController extends Controller
         Gate::authorize('update', $event);
 
         try {
+            if ($event->isSeededKnockout()) {
+                $count = $this->knockoutStageService->generateSeeded($event);
+
+                activity()
+                    ->performedOn($event)
+                    ->causedBy(auth()->user())
+                    ->event('generate_knockout')
+                    ->withProperties(['fixtures' => $count, 'seeded' => true])
+                    ->log("Seeded knockout generated for '{$event->name}': {$count} fixtures");
+                app(SportStaffNotifier::class)->fixturesGenerated($event, auth()->user(), $count);
+
+                return redirect()->back()->with('success', "Bracket generated from the qualification ranking: {$count} fixtures. Set their code, time and venue.");
+            }
+
             if (! $this->knockoutStageService->leagueComplete($event)) {
                 $count = $this->knockoutStageService->scheduleBracket($event);
 

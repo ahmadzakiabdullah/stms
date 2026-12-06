@@ -202,7 +202,7 @@ class PerformanceService
 
     private function assertTimed(Event $event): void
     {
-        if (! $event->isTimed()) {
+        if (! $event->recordsPerformances()) {
             throw ValidationException::withMessages([
                 'event' => ['This event is not a timed event.'],
             ]);

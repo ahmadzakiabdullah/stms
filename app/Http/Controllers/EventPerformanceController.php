@@ -39,7 +39,7 @@ class EventPerformanceController extends Controller
         );
 
         $query = Event::query()
-            ->where('format', Event::FORMAT_TIMED)
+            ->whereIn('format', Event::PERFORMANCE_FORMATS)
             ->with(['tournament:id,name', 'sport:id,name', 'sportCategory:id,name'])
             ->withCount([
                 'eventParticipants as confirmed_count' => fn ($q) => $q->where('status', 'confirmed'),
@@ -66,6 +66,7 @@ class EventPerformanceController extends Controller
                 'confirmed_count' => $event->confirmed_count,
                 'recorded_count' => $event->recorded_count,
                 'approved_at' => $event->performances_approved_at?->toIso8601String(),
+                'kind' => $event->performanceKind(),
                 'can_record' => $user->can('recordPerformances', $event),
             ])
             ->values()
@@ -78,7 +79,7 @@ class EventPerformanceController extends Controller
     {
         Gate::authorize('view', $event);
 
-        if (! $event->isTimed()) {
+        if (! $event->recordsPerformances()) {
             return redirect()->route('events.draw-result', $event)
                 ->with('error', 'Times can only be recorded for timed events.');
         }
@@ -95,6 +96,7 @@ class EventPerformanceController extends Controller
                 'sport' => $event->sport?->name,
                 'category' => $event->sportCategory?->name,
                 'order' => $event->performanceOrder(),
+                'kind' => $event->performanceKind(),
                 'approved_at' => $event->performances_approved_at?->toIso8601String(),
             ],
             'rows' => $performanceService->sheet($event)->values()->all(),

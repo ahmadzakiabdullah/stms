@@ -172,6 +172,10 @@ export default function EventsIndex({ events: eventsProp, tournaments: tournamen
             return (event as any).performance_order === 'desc' ? t('Highest value ranks first') : t('Fastest time ranks first');
         }
 
+        if (format === 'seeded_knockout') {
+            return t('Qualification score, then seeded knockout');
+        }
+
         return t('Direct elimination');
     };
 
@@ -553,6 +557,7 @@ const formatForDateInput = (dateStr: string | null | undefined) => {
                                                             <SelectItem value="group_knockout">{t('Group + Knockout')}</SelectItem>
                                                             <SelectItem value="knockout">{t('Knockout')}</SelectItem>
                                                             <SelectItem value="timed">{t('Timed (fastest wins)')}</SelectItem>
+                                                            <SelectItem value="seeded_knockout">{t('Qualification + seeded knockout')}</SelectItem>
                                                         </SelectContent>
                                                     </Select>
                                                 )}
@@ -560,7 +565,7 @@ const formatForDateInput = (dateStr: string | null | undefined) => {
                                         </div>
                                         <div className="grid gap-2">
                                             <Label htmlFor="pool_size">{t('Pool Size')}</Label>
-                                            <Input id="pool_size" type="number" min={2} max={32} disabled={selectedFormat === 'timed'} {...register('pool_size', { valueAsNumber: true })} />
+                                            <Input id="pool_size" type="number" min={2} max={32} disabled={selectedFormat === 'timed' || selectedFormat === 'seeded_knockout'} {...register('pool_size', { valueAsNumber: true })} />
                                             {errors.pool_size && <p className="text-sm text-destructive">{errors.pool_size.message}</p>}
                                         </div>
                                         <div className="grid gap-2">
@@ -575,6 +580,11 @@ const formatForDateInput = (dateStr: string | null | undefined) => {
                                             />
                                             {errors.qualifiers_per_pool && <p className="text-sm text-destructive">{errors.qualifiers_per_pool.message}</p>}
                                         </div>
+                                        {selectedFormat === 'seeded_knockout' && (
+                                            <p className="text-xs text-muted-foreground sm:col-span-3">
+                                                {t('Record the qualification score of each entry (highest ranks first) under Timed Results. Once approved, generate the bracket on the Matches page: the top 8 play 1v8, 4v5, 2v7 and 3v6, or the top 4 play 1v4 and 2v3. Medals come from the final and 3rd place match.')}
+                                            </p>
+                                        )}
                                         {selectedFormat === 'timed' && (
                                             <div className="grid gap-2 sm:col-span-3">
                                                 <Label htmlFor="performance_order">{t('Ranking order')}</Label>
@@ -748,7 +758,18 @@ const formatForDateInput = (dateStr: string | null | undefined) => {
                                                     <Timer className="mr-1 size-3" /> {t('Timed Results')}
                                                 </Button>
                                             </Link>
-                                        ) : (<>
+                                        ) : (event as any).format === 'seeded_knockout' ? (<>
+                                            <Link href={route('events.performances', event.slug)}>
+                                                <Button variant="secondary" size="sm" title={t('Record and approve the qualification scores')}>
+                                                    <Timer className="mr-1 size-3" /> {t('Qualification scores')}
+                                                </Button>
+                                            </Link>
+                                            <Link href={route('matches.index', { event: event.slug })}>
+                                                <Button variant="outline" size="sm" title={t('Generate and manage the seeded bracket')}>
+                                                    <Target className="mr-1 size-3" /> {t('Bracket')}
+                                                </Button>
+                                            </Link>
+                                        </>) : (<>
                                         {(event.pools_count ?? 0) > 0 && (
                                             <Link href={route('events.draw-result', event.slug)}>
                                                 <Button variant="secondary" size="sm" title={t('View draw result')}>

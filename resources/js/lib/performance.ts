@@ -40,6 +40,31 @@ export function formatTime(ms: number | null | undefined): string {
     return fraction ? `${clock}.${fraction}` : clock;
 }
 
+/** What a recorded value is: milliseconds of a timed event, or qualification points. */
+export type PerformanceKind = 'time' | 'points';
+
+/** Parse typed text for the event's kind: a time, or whole points (e.g. "492"). */
+export function parsePerformance(input: string, kind: PerformanceKind = 'time'): number | null {
+    if (kind === 'time') return parseTime(input);
+    const text = input.trim();
+    if (text === '') return null;
+
+    return /^\d{1,7}$/.test(text) ? Number(text) : Number.NaN;
+}
+
+export function formatPerformance(value: number | null | undefined, kind: PerformanceKind = 'time'): string {
+    if (kind === 'time') return formatTime(value);
+
+    return value === null || value === undefined || Number.isNaN(value) ? '' : String(value);
+}
+
+/** Format a gap to the leader, e.g. "+0:12.3" (time) or "-22" (points). */
+export function formatPerformanceGap(value: number | null | undefined, kind: PerformanceKind = 'time'): string {
+    if (kind === 'time') return formatGap(value);
+
+    return value ? `-${value}` : '';
+}
+
 /** Format a gap to the leader, e.g. "+0:12.3". */
 export function formatGap(ms: number | null | undefined): string {
     if (!ms) return '';

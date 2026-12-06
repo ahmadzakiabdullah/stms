@@ -39,6 +39,16 @@ class Event extends Model
 
     public const FORMAT_TIMED = 'timed';
 
+    /**
+     * A scored qualification round (e.g. archery ranking round) ranks the
+     * entries; the top 4 or 8 then play a seeded knockout (1v8, 4v5, 2v7,
+     * 3v6) that decides the placings.
+     */
+    public const FORMAT_SEEDED_KNOCKOUT = 'seeded_knockout';
+
+    /** Formats whose entries get a recorded performance (time or score). */
+    public const PERFORMANCE_FORMATS = [self::FORMAT_TIMED, self::FORMAT_SEEDED_KNOCKOUT];
+
     protected $casts = [
         'start_date' => 'date:Y-m-d',
         'end_date' => 'date:Y-m-d',
@@ -89,9 +99,30 @@ class Event extends Model
         return $this->format === self::FORMAT_TIMED;
     }
 
-    /** Lower value wins unless the event is configured otherwise. */
+    /** Events whose entries get a recorded performance: timed events and seeded-knockout qualification. */
+    public function recordsPerformances(): bool
+    {
+        return in_array($this->format, self::PERFORMANCE_FORMATS, true);
+    }
+
+    public function isSeededKnockout(): bool
+    {
+        return $this->format === self::FORMAT_SEEDED_KNOCKOUT;
+    }
+
+    /** A qualification score is a plain number of points; a timed event records milliseconds. */
+    public function performanceKind(): string
+    {
+        return $this->isSeededKnockout() ? 'points' : 'time';
+    }
+
+    /** Lower value wins unless the event is configured otherwise; a qualification score is highest first. */
     public function performanceOrder(): string
     {
+        if ($this->isSeededKnockout()) {
+            return 'desc';
+        }
+
         return $this->performance_order === 'desc' ? 'desc' : 'asc';
     }
 
