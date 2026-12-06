@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\EventParticipant;
 use App\Models\Organization;
 use App\Models\Result;
+use App\Models\User;
+use App\Services\SportDeskService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -133,12 +135,25 @@ class NotificationController extends Controller
                 ['value' => 'result_recorded', 'label' => 'Result recorded'],
                 ['value' => 'result_updated', 'label' => 'Result updated'],
                 ['value' => 'result_removed', 'label' => 'Result removed'],
+                ...($user->hasAnyRole(['super-admin', 'org-admin', ...User::SPORT_MANAGER_ROLES]) ? [
+                    ['value' => 'result_awaiting_approval', 'label' => 'Result awaiting approval'],
+                    ['value' => 'result_approved', 'label' => 'Result approved'],
+                    ['value' => 'result_reopened', 'label' => 'Result reopened'],
+                    ['value' => 'timed_awaiting_approval', 'label' => 'Times awaiting approval'],
+                    ['value' => 'timed_approved', 'label' => 'Timed results approved'],
+                    ['value' => 'schedule_changed', 'label' => 'Schedule changed'],
+                    ['value' => 'results_overdue', 'label' => 'Results overdue'],
+                ] : []),
             ],
         ]);
     }
 
-    public function unreadCount(): JsonResponse
+    public function unreadCount(SportDeskService $sportDesk): JsonResponse
     {
+        // The bell polls this, so it also delivers the daily overdue-result
+        // reminder when production does not run the scheduler.
+        $sportDesk->remindOverdueIfDue(Auth::user());
+
         return response()->json([
             'count' => Auth::user()->unreadNotifications()->count(),
         ]);

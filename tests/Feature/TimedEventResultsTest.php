@@ -166,7 +166,7 @@ class TimedEventResultsTest extends TestCase
         $this->actingAs($adminSport)->post(route('events.performances.approve', $this->event))->assertForbidden();
     }
 
-    public function test_technical_sport_records_times_for_any_sport_of_their_organization_but_cannot_approve(): void
+    public function test_technical_sport_records_times_for_any_sport_of_their_organization_and_approves_them(): void
     {
         $technical = $this->createUserInOrganization($this->org);
         $technical->assignRole(Role::findOrCreate('technical-sport', 'web'));
@@ -174,14 +174,15 @@ class TimedEventResultsTest extends TestCase
         $this->actingAs($technical)
             ->get(route('events.performances', $this->event))
             ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page->where('canRecord', true)->where('canApprove', false));
+            ->assertInertia(fn (Assert $page) => $page->where('canRecord', true)->where('canApprove', true));
 
         $this->actingAs($technical)
             ->put(route('events.performances.update', $this->event), ['rows' => $this->rows(['FTKE' => 1000])])
             ->assertSessionHasNoErrors();
         $this->assertSame(1, EventPerformance::query()->count());
 
-        $this->actingAs($technical)->post(route('events.performances.approve', $this->event))->assertForbidden();
+        $this->actingAs($technical)->post(route('events.performances.approve', $this->event))->assertSessionHasNoErrors();
+        $this->assertNotNull($this->event->fresh()->performances_approved_at);
     }
 
     public function test_timed_results_page_lists_the_timed_events_each_role_records(): void

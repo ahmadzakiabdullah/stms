@@ -25,6 +25,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Import skuad fakulti menyimpan fail dahulu sebelum diimport (ralat "Path must not be empty") dan tidak lagi memaparkan mesej exception kepada pengguna; padam ahli skuad mematuhi tetingkap pendaftaran.
 
 ### Added
+- **Meja Kerja Sukan** (`SportDesk/Index`): dashboard baharu untuk admin-sport dan technical-sport. Ia memaparkan perlawanan hari ini, perlawanan yang belum ada keputusan, keputusan dan masa timed yang menunggu kelulusan, serta kemajuan setiap sukan. Butang "Rekod keputusan" membuka borang keputusan terus untuk perlawanan itu (`/results/manage?record=<id>`; `?edit=<id>` untuk pembetulan).
+- Technical-sport boleh meluluskan keputusan terus dari dashboard, satu-satu atau beberapa sekaligus (`POST /results/approve-batch`). Keputusan yang tidak lagi berstatus *submitted* dilangkau.
+- Notifikasi kerja (`SportDeskNotification`, dihantar terus tanpa queue, dengan mesej BM/EN dan pautan tindakan):
+  - keputusan perlawanan atau masa timed baharu → technical-sport;
+  - keputusan diluluskan/dikunci/dibuka semula → admin-sport sukan berkenaan (satu notis bagi setiap sukan untuk kelulusan berkumpulan);
+  - perlawanan baharu, perubahan masa/venue, perlawanan dijana → admin-sport;
+  - peringatan harian bagi perlawanan yang belum ada keputusan → admin-sport (`stms:remind-overdue-results` jam 08:00, dan juga dihantar semasa pengguna membuka sistem jika scheduler tidak berjalan; sekali sehari).
+- Klik notifikasi di loceng membawa terus ke page tindakan.
+- Technical-sport kini boleh meluluskan dan menarik balik kelulusan keputusan acara catatan masa (sebelum ini hanya org-admin/super-admin), selaras dengan keputusan perlawanan. Teks borang keputusan kini menyebut kelulusan oleh pengarah teknikal, bukan pentadbir organisasi.
 - Menu **Timed Results** (`/timed-results`) untuk super-admin, org-admin, technical-sport dan admin-sport: senarai acara catatan masa yang boleh diisi (admin-sport hanya sukan sendiri), dengan bilangan masa direkod dan status. Sebelum ini pautan ke halaman isi masa hanya kelihatan kepada super-admin.
 - Halaman awam Jadual (`/schedule`) kini memaparkan acara catatan masa (cth. Berbasikal) pada setiap hari acara berlangsung, dengan venue, bilangan fakulti dan pautan ke keputusan rasmi. Sebelum ini jadual hanya menyenaraikan perlawanan, jadi acara tanpa perlawanan tidak muncul.
 - Satu kad perlawanan untuk halaman Jadual dan halaman sukan (`PublicFixtureCard`): pasukan tuan rumah di kiri, skor atau masa di tengah, pasukan lawan di kanan.

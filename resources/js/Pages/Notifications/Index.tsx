@@ -15,6 +15,7 @@ interface NotificationItem {
     id: string;
     data: {
         message?: string;
+        message_ms?: string;
         type?: string;
         severity?: 'info' | 'success' | 'warning' | 'critical';
         event_name?: string;
@@ -77,8 +78,20 @@ export default function NotificationsIndex({
         result_recorded: 'Result recorded',
         result_updated: 'Result updated',
         result_removed: 'Result removed',
+        result_awaiting_approval: 'Result awaiting approval',
+        result_approved: 'Result approved',
+        result_locked: 'Result locked',
+        result_reopened: 'Result reopened',
+        timed_awaiting_approval: 'Times awaiting approval',
+        timed_approved: 'Timed results approved',
+        timed_reopened: 'Timed results reopened',
+        schedule_changed: 'Schedule changed',
+        results_overdue: 'Results overdue',
     }[type] ?? type);
     const notificationMessage = (data: NotificationItem['data']) => {
+        // Sport desk notices carry their own English and Malay text.
+        if (data.message_ms) return locale === 'ms' ? data.message_ms : (data.message || data.message_ms);
+
         const event = data.event_name || t('Unknown event');
         const faculty = localized(data.faculty_name, data.faculty_name_ms);
 

@@ -468,6 +468,22 @@ export default function ResultsIndex({ results: resultsProp, matches: matchesPro
         setOpen(true);
     };
 
+    // Links from the sport desk open the right form at once: ?record=<match id> or ?edit=<result id>.
+    useEffect(() => {
+        const params = new URLSearchParams(window.location.search);
+        const recordId = params.get('record');
+        const editId = params.get('edit');
+        if (recordId) {
+            const match = matches.find((m) => m.id === recordId);
+            if (match) openCreate(match);
+        } else if (editId) {
+            const result = results.find((r) => r.id === editId);
+            if (result) openEdit(result);
+        }
+        // Only on arrival; later changes are the user's own.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
     const closeDialog = () => {
         setOpen(false);
         setEditingResult(null);
@@ -761,7 +777,7 @@ export default function ResultsIndex({ results: resultsProp, matches: matchesPro
                                             {errors.correction_reason && <p className="text-sm text-destructive">{errors.correction_reason.message}</p>}
                                             {!canApproveResults && (
                                                 <p className="text-sm text-amber-700 dark:text-amber-400">
-                                                    {t('Saving sends this result back for approval by an organization admin.')}
+                                                    {t('Saving sends this result back for approval by the technical director.')}
                                                 </p>
                                             )}
                                         </div>

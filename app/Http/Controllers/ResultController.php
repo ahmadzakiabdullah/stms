@@ -14,14 +14,20 @@ use App\Models\Participant;
 use App\Models\Result;
 use App\Models\SquadMember;
 use App\Notifications\MatchResultNotification;
+use App\Services\SportStaffNotifier;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class ResultController extends Controller
 {
+    public function __construct(
+        private readonly SportStaffNotifier $staffNotifier,
+    ) {}
+
     public function index(Request $request): Response
     {
         Gate::authorize('viewAny', Result::class);
@@ -174,6 +180,7 @@ class ResultController extends Controller
         );
 
         $this->notifyMatchParticipants($result, 'recorded');
+        $this->staffNotifier->resultAwaitingApproval($result, $request->user(), 'recorded');
 
         return redirect()->route('results.index')
             ->with('success', 'Result recorded successfully.');
@@ -193,6 +200,7 @@ class ResultController extends Controller
         );
 
         $this->notifyMatchParticipants($result, 'updated');
+        $this->staffNotifier->resultAwaitingApproval($result, $request->user(), 'updated');
 
         return redirect()->route('results.index')
             ->with('success', $wasApproved && $result->status === Result::STATUS_SUBMITTED
@@ -232,9 +240,49 @@ class ResultController extends Controller
         Gate::authorize('approve', $result);
         $organization = $result->organization;
         abort_unless($organization, 404);
-        $action->handle($organization, $result, auth()->user(), 'approve');
+        $result = $action->handle($organization, $result, auth()->user(), 'approve');
+        $this->staffNotifier->resultsSignedOff($result, auth()->user(), 'approve');
 
         return redirect()->route('results.index')->with('success', 'Result approved successfully.');
+    }
+
+    /**
+     * Approve several submitted results at once (the technical-sport desk).
+     * Results the user may not approve, or that are no longer submitted, are
+     * skipped and counted, so one stale row does not block the rest.
+     */
+    public function approveBatch(Request $request, TransitionResult $action): RedirectResponse
+    {
+        $validated = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:200'],
+            'ids.*' => ['uuid'],
+        ]);
+        $ids = array_values(array_unique($validated['ids']));
+
+        $approved = collect();
+        foreach (Result::query()->whereIn('id', $ids)->get() as $result) {
+            $organization = $result->organization;
+
+            if (! $organization || $result->status !== Result::STATUS_SUBMITTED || Gate::denies('approve', $result)) {
+                continue;
+            }
+
+            try {
+                $approved->push($action->handle($organization, $result, $request->user(), 'approve'));
+            } catch (ValidationException) {
+                // Changed by someone else meanwhile: counted as skipped below.
+            }
+        }
+
+        if ($approved->isEmpty()) {
+            return redirect()->back()->with('error', 'No results were approved. They may have been approved or changed already.');
+        }
+
+        $this->staffNotifier->resultsSignedOff($approved, $request->user(), 'approve');
+        $skipped = count($ids) - $approved->count();
+
+        return redirect()->back()->with('success', ($approved->count() === 1 ? '1 result approved.' : "{$approved->count()} results approved.")
+            .($skipped > 0 ? " {$skipped} skipped." : ''));
     }
 
     public function lock(Result $result, TransitionResult $action): RedirectResponse
@@ -242,7 +290,8 @@ class ResultController extends Controller
         Gate::authorize('lock', $result);
         $organization = $result->organization;
         abort_unless($organization, 404);
-        $action->handle($organization, $result, auth()->user(), 'lock');
+        $result = $action->handle($organization, $result, auth()->user(), 'lock');
+        $this->staffNotifier->resultsSignedOff($result, auth()->user(), 'lock');
 
         return redirect()->route('results.index')->with('success', 'Result locked successfully.');
     }
@@ -255,7 +304,8 @@ class ResultController extends Controller
         ]);
         $organization = $result->organization;
         abort_unless($organization, 404);
-        $action->handle($organization, $result, auth()->user(), 'unlock', $validated['correction_reason']);
+        $result = $action->handle($organization, $result, auth()->user(), 'unlock', $validated['correction_reason']);
+        $this->staffNotifier->resultsSignedOff($result, auth()->user(), 'unlock', $validated['correction_reason']);
 
         return redirect()->route('results.index')->with('success', 'Result unlocked successfully.');
     }

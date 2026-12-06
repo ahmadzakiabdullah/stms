@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\DashboardDataService;
 use App\Services\FacultyDashboardService;
+use App\Services\SportDeskService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -18,6 +19,7 @@ class DashboardController extends Controller
         Request $request,
         DashboardDataService $dashboardData,
         FacultyDashboardService $facultyDashboard,
+        SportDeskService $sportDesk,
     ): Response|RedirectResponse {
         Gate::authorize('view-dashboard');
 
@@ -45,6 +47,14 @@ class DashboardController extends Controller
 
         if ($hasParticipant && $user->hasRole('dean')) {
             return redirect()->route('dean.dashboard');
+        }
+
+        // admin-sport and technical-sport work from the sport desk: their own
+        // sports' matches, results to record and results to approve.
+        if (SportDeskService::usesDesk($user)) {
+            $sportDesk->remindOverdueIfDue($user);
+
+            return Inertia::render('SportDesk/Index', $sportDesk->dataFor($user));
         }
 
         $filters = $request->validate([

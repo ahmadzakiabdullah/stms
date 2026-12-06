@@ -89,7 +89,16 @@ class EventPolicy
      */
     public function approvePerformances(User $user, Event $event): bool
     {
-        return $user->hasRole('super-admin')
-            || ($user->hasRole('org-admin') && $user->organization_id === $event->organization_id);
+        if ($user->hasRole('super-admin')) {
+            return true;
+        }
+
+        if ($user->organization_id !== $event->organization_id) {
+            return false;
+        }
+
+        // The sports centre (technical-sport) signs off results, timed or not.
+        return $user->hasRole('org-admin')
+            || ($user->hasRole('technical-sport') && $user->canManageSport($event->sport_id));
     }
 }
