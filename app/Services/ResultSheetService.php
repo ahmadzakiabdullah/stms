@@ -6,6 +6,7 @@ use App\Models\Event;
 use App\Models\Fixture;
 use App\Models\Result;
 use App\Models\Sport;
+use App\Models\SquadMember;
 use App\Models\User;
 use App\Support\VenueLabel;
 use Illuminate\Support\Collection;
@@ -96,7 +97,7 @@ class ResultSheetService
             'days' => $days->map(fn (int $count, string $key) => ['key' => $key, 'count' => $count])->values(),
             'pendingCount' => $pending->count(),
             'today' => $today,
-            'matches' => $this->matchRows($ids),
+            'matches' => $this->matchRows($ids, ($selected->scoring_mode ?? 'none') === 'individual'),
             'timedEvents' => $this->timedOf($eventsBySport->get($selected->id, collect())),
             'canRecord' => $user->can('create', [Result::class, $selected->id]),
         ];
@@ -126,7 +127,7 @@ class ResultSheetService
     /**
      * @param  Collection<int, string>  $ids
      */
-    private function matchRows(Collection $ids): Collection
+    private function matchRows(Collection $ids, bool $withScorers = false): Collection
     {
         if ($ids->isEmpty()) {
             return collect();
@@ -134,7 +135,7 @@ class ResultSheetService
 
         $knockout = app(KnockoutStageService::class);
 
-        return Fixture::query()
+        $fixtures = Fixture::query()
             ->whereIn('id', $ids)
             ->with([
                 'event:id,name,format,sport_id,sport_category_id,venues',
@@ -147,8 +148,15 @@ class ResultSheetService
             ->orderByRaw('scheduled_at IS NULL')
             ->orderBy('scheduled_at')
             ->orderBy('match_number')
-            ->get()
-            ->map(function (Fixture $fixture) use ($knockout) {
+            ->get();
+
+        $rosters = $withScorers ? $this->rosters($fixtures) : collect();
+        if ($withScorers) {
+            $fixtures->load('result.scoringEvents:id,result_id,participant_id,squad_member_id,period,minute,second,created_at');
+        }
+
+        return $fixtures
+            ->map(function (Fixture $fixture) use ($knockout, $rosters, $withScorers) {
                 $placeholders = $knockout->placeholders($fixture);
                 $side = fn ($participant) => $participant ? [
                     'id' => $participant->id,
@@ -178,9 +186,49 @@ class ResultSheetService
                         'score_home' => $fixture->result->score_home,
                         'score_away' => $fixture->result->score_away,
                         'winner_participant_id' => $fixture->result->winner_participant_id,
+                        'scorers' => $withScorers ? $fixture->result->scoringEvents->map(fn ($event) => [
+                            'participant_id' => $event->participant_id,
+                            'squad_member_id' => $event->squad_member_id,
+                        ])->values() : [],
                     ] : null,
+                    // Athletes who can be picked as scorers, per side.
+                    'members' => $withScorers ? collect([$fixture->home_participant_id, $fixture->away_participant_id])
+                        ->filter()
+                        ->flatMap(fn (string $participantId) => $rosters->get($fixture->event_id.'|'.$participantId, collect()))
+                        ->values() : [],
                 ];
             })
             ->values();
+    }
+
+    /**
+     * Active athletes on the confirmed rosters of these matches, keyed "event|participant".
+     *
+     * @param  Collection<int, Fixture>  $fixtures
+     */
+    private function rosters(Collection $fixtures): Collection
+    {
+        if ($fixtures->isEmpty()) {
+            return collect();
+        }
+
+        return SquadMember::query()
+            ->where('is_active', true)
+            ->whereIn('role', SquadMember::ATHLETE_ROLES)
+            ->whereHas('eventParticipant', fn ($query) => $query
+                ->where('status', 'confirmed')
+                ->whereIn('event_id', $fixtures->pluck('event_id')->unique())
+                ->whereIn('participant_id', $fixtures->flatMap(fn (Fixture $fixture) => [$fixture->home_participant_id, $fixture->away_participant_id])->filter()->unique()))
+            ->with('eventParticipant:id,event_id,participant_id')
+            ->orderBy('name')
+            ->get(['id', 'name', 'event_participant_id'])
+            ->map(fn (SquadMember $member) => [
+                'id' => $member->id,
+                'name' => $member->name,
+                'participant_id' => $member->eventParticipant?->participant_id,
+                'key' => $member->eventParticipant?->event_id.'|'.$member->eventParticipant?->participant_id,
+            ])
+            ->groupBy('key')
+            ->map(fn (Collection $members) => $members->map(fn (array $member) => collect($member)->except('key')->all())->values());
     }
 }

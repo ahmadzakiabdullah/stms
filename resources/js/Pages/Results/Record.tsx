@@ -4,10 +4,13 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { useI18n } from '@/lib/i18n';
 import { Head, Link, router } from '@inertiajs/react';
-import { AlertTriangle, BadgeCheck, CalendarDays, ClipboardList, Lock, MapPin, Minus, Pencil, Plus, Save, StickyNote, Timer, Trophy } from 'lucide-react';
+import { AlertTriangle, BadgeCheck, CalendarDays, ClipboardList, Goal, Lock, MapPin, Minus, Pencil, Plus, Radio, Save, StickyNote, Timer, Trophy, Undo2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 type Side = { id: string; name: string } | null;
+
+type Member = { id: string; name: string; participant_id: string };
+type Scorer = { participant_id: string; squad_member_id: string };
 
 type SheetMatch = {
     id: string;
@@ -24,7 +27,8 @@ type SheetMatch = {
     away: Side;
     home_placeholder: string | null;
     away_placeholder: string | null;
-    result: { id: string; status: string; score_home: number | null; score_away: number | null; winner_participant_id: string | null } | null;
+    result: { id: string; status: string; score_home: number | null; score_away: number | null; winner_participant_id: string | null; scorers: Scorer[] } | null;
+    members: Member[];
 };
 
 type Props = {
@@ -117,7 +121,6 @@ export default function RecordResults({ sports, sport, day, days, pendingCount, 
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
                         <span className="font-medium text-foreground">{sport.name} · {dayLabel(day)}</span>
                         {matches.length > 0 && <span className="tabular-nums">{recorded}/{matches.length} {t('recorded')}</span>}
-                        {sport.scoring_mode === 'individual' && <span>{t('Scorers can be added in the full form.')}</span>}
                         {!sport.allow_draw && <span>{t('Draws are not allowed in this sport.')}</span>}
                         {sport.max_score && <span>{t('Maximum score')}: {sport.max_score}</span>}
                     </div>
@@ -152,7 +155,7 @@ export default function RecordResults({ sports, sport, day, days, pendingCount, 
                                 </h3>
                                 <div className="grid gap-3 lg:grid-cols-2">
                                     {list.map((match) => (
-                                        <MatchCard key={match.id} match={match} allowDraw={sport.allow_draw} maxScore={sport.max_score} canRecord={canRecord} t={t} />
+                                        <MatchCard key={match.id} match={match} allowDraw={sport.allow_draw} maxScore={sport.max_score} withScorers={sport.scoring_mode === 'individual'} canRecord={canRecord} t={t} />
                                     ))}
                                 </div>
                             </section>
@@ -180,7 +183,7 @@ function DayChip({ active, onClick, label, count, warn = false }: { active: bool
     );
 }
 
-function MatchCard({ match, allowDraw, maxScore, canRecord, t }: { match: SheetMatch; allowDraw: boolean; maxScore: number | null; canRecord: boolean; t: (key: string) => string }) {
+function MatchCard({ match, allowDraw, maxScore, withScorers, canRecord, t }: { match: SheetMatch; allowDraw: boolean; maxScore: number | null; withScorers: boolean; canRecord: boolean; t: (key: string) => string }) {
     const result = match.result;
     const official = result?.status === 'approved' || result?.status === 'locked';
     const [editing, setEditing] = useState(!result);
@@ -191,12 +194,15 @@ function MatchCard({ match, allowDraw, maxScore, canRecord, t }: { match: SheetM
     const [showNotes, setShowNotes] = useState(false);
     const [saving, setSaving] = useState(false);
     const [cardErrors, setCardErrors] = useState<string[]>([]);
+    const [scorers, setScorers] = useState<Record<string, string[]>>(() => scorersBySide(result?.scorers));
+    const [switching, setSwitching] = useState(false);
 
     // After a save the server's copy is the truth again.
     useEffect(() => {
         setHome(result?.score_home ?? null);
         setAway(result?.score_away ?? null);
         setWinner(result?.winner_participant_id ?? '');
+        setScorers(scorersBySide(result?.scorers));
         setEditing(!result);
     }, [result?.id, result?.score_home, result?.score_away, result?.winner_participant_id, result?.status]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -205,7 +211,37 @@ function MatchCard({ match, allowDraw, maxScore, canRecord, t }: { match: SheetM
     const needsWinner = level && (match.knockout || !allowDraw);
     const autoWinner = home === null || away === null || level ? '' : home > away ? match.home?.id ?? '' : match.away?.id ?? '';
     const chosenWinner = level ? (needsWinner ? winner : '') : autoWinner;
-    const ready = teamsKnown && home !== null && away !== null && (!needsWinner || chosenWinner !== '');
+
+    // Scorers: one pick per point, for each side that scored. Optional, but all or nothing.
+    const scoringSides = [
+        { side: match.home, score: home ?? 0 },
+        { side: match.away, score: away ?? 0 },
+    ].filter((item): item is { side: { id: string; name: string }; score: number } => Boolean(item.side) && item.score > 0);
+    const rosterOf = (participantId: string) => match.members.filter((member) => member.participant_id === participantId);
+    const scorersPossible = withScorers && scoringSides.length > 0 && scoringSides.every(({ side }) => rosterOf(side.id).length > 0);
+    const slotsOf = (participantId: string, score: number) => Array.from({ length: score }, (_, index) => scorers[participantId]?.[index] ?? '');
+    const picked = scoringSides.flatMap(({ side, score }) => slotsOf(side.id, score).map((memberId) => ({ participant_id: side.id, squad_member_id: memberId })));
+    const pickedCount = picked.filter((item) => item.squad_member_id !== '').length;
+    const scorersComplete = picked.length > 0 && pickedCount === picked.length;
+    const scorersBlocking = scorersPossible && pickedCount > 0 && !scorersComplete;
+    const setScorer = (participantId: string, index: number, memberId: string) =>
+        setScorers((current) => {
+            const list = [...(current[participantId] ?? [])];
+            list[index] = memberId;
+            return { ...current, [participantId]: list };
+        });
+
+    const ready = teamsKnown && home !== null && away !== null && (!needsWinner || chosenWinner !== '') && !scorersBlocking;
+
+    const setLive = (live: boolean) => {
+        setSwitching(true);
+        setCardErrors([]);
+        router.post(route('results.live', match.id), { live }, {
+            preserveScroll: true,
+            onError: (errors: Record<string, string>) => setCardErrors(Object.values(errors)),
+            onFinish: () => setSwitching(false),
+        });
+    };
 
     const save = () => {
         if (!ready) return;
@@ -217,6 +253,7 @@ function MatchCard({ match, allowDraw, maxScore, canRecord, t }: { match: SheetM
             score_away: away,
             winner_participant_id: chosenWinner || null,
             ...(notes.trim() ? { notes: notes.trim() } : {}),
+            ...(scorersPossible && scorersComplete ? { scoring_events: picked.map((item) => ({ ...item, event_type: 'goal' })) } : {}),
             return_to: 'record',
         };
         const options = {
@@ -249,6 +286,9 @@ function MatchCard({ match, allowDraw, maxScore, canRecord, t }: { match: SheetM
                     <div className="space-y-3">
                         <ScoreLine name={sideName(match.home, match.home_placeholder)} score={result.score_home} winner={result.winner_participant_id !== null && result.winner_participant_id === match.home?.id} />
                         <ScoreLine name={sideName(match.away, match.away_placeholder)} score={result.score_away} winner={result.winner_participant_id !== null && result.winner_participant_id === match.away?.id} />
+                        {result.scorers.length > 0 && (
+                            <p className="flex items-start gap-1 text-xs text-muted-foreground"><Goal className="mt-0.5 size-3 shrink-0" />{scorerSummary(result.scorers, match.members)}</p>
+                        )}
                         <div className="flex flex-wrap gap-2">
                             {result.status === 'locked' ? (
                                 <span className="flex items-center gap-1 text-xs text-muted-foreground"><Lock className="size-3" />{t('Locked. Ask the technical director to unlock it.')}</span>
@@ -268,6 +308,16 @@ function MatchCard({ match, allowDraw, maxScore, canRecord, t }: { match: SheetM
                     <p className="text-sm font-medium">{sideName(match.home, match.home_placeholder)} <span className="text-muted-foreground">{t('vs')}</span> {sideName(match.away, match.away_placeholder)}</p>
                 ) : (
                     <div className="space-y-3">
+                        {!result && (match.status === 'in_progress' ? (
+                            <div className="flex items-center justify-between gap-2 rounded-md bg-red-50 px-3 py-2">
+                                <span className="flex items-center gap-2 text-sm font-semibold text-red-700"><Radio className="size-4 animate-pulse" />{t('Live on the public schedule')}</span>
+                                <Button type="button" variant="ghost" size="sm" onClick={() => setLive(false)} disabled={switching}><Undo2 className="mr-1 size-3" />{t('Undo')}</Button>
+                            </div>
+                        ) : (
+                            <Button type="button" variant="outline" className="h-11 w-full border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800" onClick={() => setLive(true)} disabled={switching}>
+                                <Radio className="mr-1 size-4" />{t('Start match (Live)')}
+                            </Button>
+                        ))}
                         <ScoreInput label={sideName(match.home, null)} value={home} onChange={setHome} max={maxScore} t={t} />
                         <ScoreInput label={sideName(match.away, null)} value={away} onChange={setAway} max={maxScore} t={t} />
 
@@ -285,6 +335,35 @@ function MatchCard({ match, allowDraw, maxScore, canRecord, t }: { match: SheetM
                         ) : (
                             <p className="text-xs text-muted-foreground">{t('Draw')}</p>
                         ))}
+                        {withScorers && scoringSides.length > 0 && (scorersPossible ? (
+                            <div className="space-y-2 rounded-md border bg-muted/20 p-3">
+                                <p className="flex items-center justify-between gap-2 text-xs font-medium">
+                                    <span className="flex items-center gap-1"><Goal className="size-3.5" />{t('Scorers (optional)')}</span>
+                                    <span className="tabular-nums text-muted-foreground">{pickedCount}/{picked.length}</span>
+                                </p>
+                                {scoringSides.map(({ side, score }) => (
+                                    <div key={side.id} className="space-y-1.5">
+                                        <p className="truncate text-xs font-semibold">{side.name}</p>
+                                        {slotsOf(side.id, score).map((memberId, index) => (
+                                            <select
+                                                key={index}
+                                                value={memberId}
+                                                onChange={(e) => setScorer(side.id, index, e.target.value)}
+                                                aria-label={`${t('Scorer')} ${index + 1} ${side.name}`}
+                                                className="h-11 w-full rounded-md border border-input bg-background px-2 text-sm"
+                                            >
+                                                <option value="">{`${index + 1}. ${t('Select athlete')}`}</option>
+                                                {rosterOf(side.id).map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
+                                            </select>
+                                        ))}
+                                    </div>
+                                ))}
+                                {scorersBlocking && <p className="text-xs font-medium text-amber-700">{t('Pick every scorer, or leave them all blank.')}</p>}
+                            </div>
+                        ) : (
+                            <p className="text-xs text-muted-foreground">{t('No confirmed athletes on a team roster: add scorers later in the full form.')}</p>
+                        ))}
+
                         {!level && autoWinner && <p className="text-xs text-muted-foreground">{t('Winner')}: <span className="font-medium text-foreground">{autoWinner === match.home?.id ? match.home?.name : match.away?.name}</span></p>}
 
                         {showNotes ? (
@@ -360,4 +439,23 @@ function StatusBadge({ match, t }: { match: SheetMatch; t: (key: string) => stri
     if (status) return <Badge className="shrink-0 bg-amber-100 text-amber-800 hover:bg-amber-100">{t('Awaiting approval')}</Badge>;
     if (match.status === 'in_progress') return <Badge className="shrink-0 bg-red-600 text-white hover:bg-red-600">{t('Live')}</Badge>;
     return null;
+}
+
+function scorersBySide(list: Scorer[] | undefined): Record<string, string[]> {
+    const sides: Record<string, string[]> = {};
+    (list ?? []).forEach((item) => {
+        sides[item.participant_id] = [...(sides[item.participant_id] ?? []), item.squad_member_id];
+    });
+    return sides;
+}
+
+function scorerSummary(list: Scorer[], members: Member[]): string {
+    const counts = new Map<string, number>();
+    list.forEach((item) => counts.set(item.squad_member_id, (counts.get(item.squad_member_id) ?? 0) + 1));
+    return [...counts.entries()]
+        .map(([id, count]) => {
+            const name = members.find((member) => member.id === id)?.name ?? '?';
+            return count > 1 ? `${name} (${count})` : name;
+        })
+        .join(', ');
 }

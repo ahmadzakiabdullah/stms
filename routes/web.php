@@ -304,6 +304,7 @@ Route::middleware(config('app.email_verification_required') ? ['auth', 'verified
         Route::post('/results/{result}/submit', [ResultController::class, 'submit'])->name('results.submit');
         Route::post('/results/{result}/approve', [ResultController::class, 'approve'])->name('results.approve');
         Route::post('/results/approve-batch', [ResultController::class, 'approveBatch'])->name('results.approve-batch');
+        Route::post('/results/record/{match}/live', [ResultController::class, 'setLive'])->name('results.live');
         Route::post('/results/{result}/lock', [ResultController::class, 'lock'])->name('results.lock');
         Route::post('/results/{result}/unlock', [ResultController::class, 'unlock'])->name('results.unlock');
     });

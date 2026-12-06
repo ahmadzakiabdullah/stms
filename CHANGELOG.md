@@ -25,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Import skuad fakulti menyimpan fail dahulu sebelum diimport (ralat "Path must not be empty") dan tidak lagi memaparkan mesej exception kepada pengguna; padam ahli skuad mematuhi tetingkap pendaftaran.
 
 ### Added
+- **Penjaring di Rekod Keputusan**: untuk sukan yang menjejak penjaring individu, setiap gol dipilih daripada senarai atlet pasukan yang disahkan terus pada kad perlawanan (pilihan, tetapi semua atau tiada). Penjaring yang sudah direkod dipaparkan pada kad.
+- **Status Live** (`POST /results/record/{match}/live`, `results.live`): butang "Mula perlawanan (Live)" di Rekod Keputusan menandakan perlawanan `in_progress` supaya ia dipaparkan sebagai Live di jadual awam; boleh dibatalkan sebelum keputusan disimpan. Hanya untuk sukan yang diurus, dan hanya sebelum keputusan wujud.
 - **Rekod Keputusan** (`/results/record`, `Results/Record`): page kemasukan keputusan di tepi gelanggang untuk admin-sport dan technical-sport, direka untuk telefon.
   - Pilih sukan (bilangan perlawanan tertunggak ditunjukkan), kemudian hari ("Belum ada keputusan" atau tarikh). Page dibuka terus pada perlawanan hari ini.
   - Setiap perlawanan ada butang −/+ besar dan kotak skor. Pemenang ditetapkan daripada skor; jika skor sama dalam perlawanan kalah mati, atau seri tidak dibenarkan bagi sukan itu, pemenang mesti dipilih.

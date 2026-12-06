@@ -53,7 +53,7 @@ Baris bertanda * disemak oleh `npm run check:inventory` dalam CI; kekalkan frasa
 
 | Item | Nilai |
 |---|---:|
-| Laravel routes* | 186 application routes |
+| Laravel routes* | 187 application routes |
 | Migrations* | 84 migration files |
 | Controllers* | 43 controller files |
 | Form Requests | 37 |
