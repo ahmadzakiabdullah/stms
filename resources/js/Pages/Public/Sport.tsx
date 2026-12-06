@@ -55,6 +55,25 @@ const FORM_LENGTH = 5;
 const CARD = 'rounded-2xl border border-[var(--public-dark-border)] bg-white';
 
 const eventLabel = (event: SportEvent) => event.category && !event.name.includes(event.category) ? `${event.name} · ${event.category}` : event.name;
+const slugify = (value: string) => value.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+
+/**
+ * Short labels and URL keys for the event switcher. Event names repeat the competition and
+ * sport ("SAF20 2026 - Bola Tampar - Lelaki"), so the parts every event shares are dropped
+ * ("Lelaki"), and the short label's slug becomes the ?event= value instead of the UUID.
+ */
+function eventShortcuts(events: SportEvent[]) {
+    const parts = events.map(event => eventLabel(event).split(/\s+[-–—·|]\s+/).map(part => part.trim()).filter(Boolean));
+    let common = 0;
+    if (events.length > 1) {
+        const shortest = Math.min(...parts.map(list => list.length));
+        while (common < shortest - 1 && parts.every(list => list[common].toLowerCase() === parts[0][common].toLowerCase())) common++;
+    }
+    const labels = parts.map((list, index) => (events.length > 1 ? list.slice(common).join(' · ') : eventLabel(events[index])));
+    const slugs = labels.map(slugify);
+    const keys = slugs.map((slug, index) => (slug && slugs.indexOf(slug) === slugs.lastIndexOf(slug) ? slug : events[index].id));
+    return new Map(events.map((event, index) => [event.id, { label: labels[index], key: keys[index] }]));
+}
 const eventFixtures = (event: SportEvent) => [...event.groups.flatMap(group => group.fixtures), ...event.knockout];
 const isCompleted = (match: Match) => match.status === 'completed';
 const isLive = (match: Match) => match.status === 'in_progress';
@@ -69,23 +88,26 @@ const matchCode = (match: Match) => match.display_code || match.match_code || (m
 export default function PublicSport({ app_name, competition, sport, events, documents = [], updated_at }: Props) {
     const { t, locale } = useI18n();
     const sportName = locale === 'ms' ? (sport.name_ms || sport.name) : sport.name;
+    const shortcuts = useMemo(() => eventShortcuts(events), [events]);
     const [activeId, setActiveId] = useState(() => {
         if (typeof window === 'undefined') return events[0]?.id ?? '';
         const requested = new URLSearchParams(window.location.search).get('event');
-        return events.find(event => event.id === requested)?.id ?? events[0]?.id ?? '';
+        // Older links carry the event's UUID; newer ones its short key (e.g. ?event=lelaki).
+        return events.find(event => event.id === requested || shortcuts.get(event.id)?.key === requested)?.id ?? events[0]?.id ?? '';
     });
     const active = events.find(event => event.id === activeId) ?? events[0];
+    const activeKey = active ? shortcuts.get(active.id)?.key : undefined;
 
     useEffect(() => {
-        if (!active || events.length < 2) return;
+        if (!activeKey || events.length < 2) return;
         try {
             const url = new URL(window.location.href);
-            url.searchParams.set('event', active.id);
+            url.searchParams.set('event', activeKey);
             window.history.replaceState(window.history.state, '', url);
         } catch {
             // URL sync is a convenience only.
         }
-    }, [active, events.length]);
+    }, [activeKey, events.length]);
 
     // Keep scores current while a match is being played and the tab is open.
     const anyLive = useMemo(() => events.some(event => eventFixtures(event).some(isLive)), [events]);
@@ -129,25 +151,24 @@ export default function PublicSport({ app_name, competition, sport, events, docu
                             </ul>
                             <div className="flex w-full flex-col gap-4 lg:w-96">
                                 {events.length > 1 && (
-                                    <div role="group" aria-label={t('Events')} className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-                                        <div className="inline-flex min-w-full gap-1 rounded-xl bg-white/10 p-1">
-                                            {events.map(event => {
-                                                const selected = event.id === active.id;
-                                                return (
-                                                    <button
-                                                        key={event.id}
-                                                        type="button"
-                                                        aria-pressed={selected}
-                                                        onClick={() => setActiveId(event.id)}
-                                                        className={`min-h-11 flex-1 whitespace-nowrap rounded-lg px-4 text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 ${
-                                                            selected ? 'bg-white font-bold text-[var(--public-primary)]' : 'font-semibold text-white/80 hover:text-white'
-                                                        }`}
-                                                    >
-                                                        {eventLabel(event)}
-                                                    </button>
-                                                );
-                                            })}
-                                        </div>
+                                    <div role="group" aria-label={t('Events')} className="flex flex-wrap gap-1 rounded-xl bg-white/10 p-1">
+                                        {events.map(event => {
+                                            const selected = event.id === active.id;
+                                            return (
+                                                <button
+                                                    key={event.id}
+                                                    type="button"
+                                                    aria-pressed={selected}
+                                                    title={eventLabel(event)}
+                                                    onClick={() => setActiveId(event.id)}
+                                                    className={`min-h-11 flex-1 basis-28 rounded-lg px-4 py-2 text-center text-sm leading-tight transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 ${
+                                                        selected ? 'bg-white font-bold text-[var(--public-primary)]' : 'font-semibold text-white/80 hover:bg-white/10 hover:text-white'
+                                                    }`}
+                                                >
+                                                    {shortcuts.get(event.id)?.label ?? eventLabel(event)}
+                                                </button>
+                                            );
+                                        })}
                                     </div>
                                 )}
                                 {fixtures.length > 0 && (
