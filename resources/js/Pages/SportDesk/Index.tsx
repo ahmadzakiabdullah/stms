@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatDateTime, useI18n } from '@/lib/i18n';
 import { Head, Link, router } from '@inertiajs/react';
-import { AlertTriangle, BadgeCheck, CalendarClock, CheckCheck, ClipboardCheck, Clock3, ListChecks, Pencil, Swords, Timer, Trophy } from 'lucide-react';
+import { AlertTriangle, BadgeCheck, CalendarClock, CheckCheck, ClipboardCheck, ClipboardPen, Clock3, ListChecks, Pencil, Swords, Timer, Trophy } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 
 type SportCard = {
@@ -22,6 +22,7 @@ type SportCard = {
 type MatchRow = {
     id: string;
     event_id: string;
+    sport_id: string | null;
     code: string | null;
     event: string | null;
     sport: string | null;
@@ -218,11 +219,16 @@ export default function SportDesk({ isTechnical, sports, totals, today, overdue,
     return (
         <AuthenticatedLayout
             header={
-                <div>
-                    <h2 className="text-xl font-semibold leading-tight">{t('Sport desk')}</h2>
-                    <p className="mt-0.5 text-sm text-muted-foreground">
-                        {isTechnical ? t('Every sport of your organization: approve results and follow progress.') : t('Your assigned sports: record results and follow the schedule.')}
-                    </p>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                        <h2 className="text-xl font-semibold leading-tight">{t('Sport desk')}</h2>
+                        <p className="mt-0.5 text-sm text-muted-foreground">
+                            {isTechnical ? t('Every sport of your organization: approve results and follow progress.') : t('Your assigned sports: record results and follow the schedule.')}
+                        </p>
+                    </div>
+                    <Button asChild className="h-11 shrink-0">
+                        <Link href={route('results.record')}><ClipboardPen className="mr-1 size-4" />{t('Record Results')}</Link>
+                    </Button>
                 </div>
             }
         >
@@ -255,6 +261,7 @@ export default function SportDesk({ isTechnical, sports, totals, today, overdue,
                     icon={<AlertTriangle className="size-5 text-red-600" />}
                     rows={bySport(overdue)}
                     empty={t('Every finished match has a result.')}
+                    sheetDay="pending"
                     showDate
                     time={time}
                     t={t}
@@ -268,6 +275,7 @@ export default function SportDesk({ isTechnical, sports, totals, today, overdue,
                     icon={<Clock3 className="size-5 text-sky-600" />}
                     rows={bySport(today)}
                     empty={t('No matches today for your sports.')}
+                    sheetDay={new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE }).format(new Date())}
                     time={time}
                     t={t}
                     locale={locale}
@@ -310,13 +318,15 @@ function EmptyRow({ icon, text }: { icon: ReactNode; text: string }) {
     return <p className="flex items-center gap-2 p-6 text-sm text-muted-foreground">{icon}{text}</p>;
 }
 
-function MatchList({ id, title, description, icon, rows, empty, showDate = false, time, t, locale }: {
+function MatchList({ id, title, description, icon, rows, empty, sheetDay, showDate = false, time, t, locale }: {
     id: string;
     title: string;
     description: string;
     icon: ReactNode;
     rows: MatchRow[];
     empty: string;
+    /** Day of the result sheet that lists these matches: a date or 'pending'. */
+    sheetDay: string;
     showDate?: boolean;
     time: (value: string | null) => string;
     t: (key: string) => string;
@@ -354,7 +364,7 @@ function MatchList({ id, title, description, icon, rows, empty, showDate = false
                                         ) : null}
                                         {!row.result_status && (
                                             <Button asChild size="sm">
-                                                <Link href={`${route('results.index')}?record=${row.id}`}><Trophy className="mr-1 size-3" />{t('Record result')}</Link>
+                                                <Link href={`${route('results.record', { sport: row.sport_id, day: sheetDay })}#match-${row.id}`}><Trophy className="mr-1 size-3" />{t('Record result')}</Link>
                                             </Button>
                                         )}
                                     </div>

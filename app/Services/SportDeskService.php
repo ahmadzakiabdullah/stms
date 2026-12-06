@@ -221,6 +221,15 @@ class SportDeskService
     }
 
     /**
+     * @param  Collection<int, string>  $sportIds
+     * @return Collection<int, string>
+     */
+    public function activeEventIdsFor(User $user, Collection $sportIds): Collection
+    {
+        return $this->activeEventIds($user, $sportIds);
+    }
+
+    /**
      * Events of the given sports in the organization's active sessions.
      *
      * @param  Collection<int, string>  $sportIds
@@ -267,6 +276,7 @@ class SportDeskService
             ->map(fn (Fixture $fixture) => [
                 'id' => $fixture->id,
                 'event_id' => $fixture->event_id,
+                'sport_id' => $fixture->event?->sport_id,
                 'code' => $this->code($fixture),
                 'event' => $fixture->event?->name,
                 'sport' => $fixture->event?->sport?->name,
