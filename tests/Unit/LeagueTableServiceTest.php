@@ -58,13 +58,14 @@ class LeagueTableServiceTest extends TestCase
         ]);
     }
 
-    private function createFixture(int $matchNumber, Participant $home, Participant $away, int|float $homeScore, int|float $awayScore): void
+    private function createFixture(int $matchNumber, Participant $home, Participant $away, int|float $homeScore, int|float $awayScore, ?int $round = null): void
     {
         $fixture = Fixture::query()->create([
             'organization_id' => $this->organization->id,
             'event_id' => $this->pool->event_id,
             'pool_id' => $this->pool->id,
             'match_number' => $matchNumber,
+            'round' => $round,
             'home_participant_id' => $home->id,
             'away_participant_id' => $away->id,
             'status' => 'completed',
@@ -256,7 +257,8 @@ class LeagueTableServiceTest extends TestCase
             ['FTMK', 'FTKIP', 6, 2], ['FTKE', 'STEP', 4, 4], ['FTKM', 'FPTT', 3, 5], ['FTKEK', 'FAIX', 3, 5],
         ];
         foreach ($matches as $index => [$home, $away, $homeScore, $awayScore]) {
-            $this->createFixture($index + 1, $teams[$home], $teams[$away], $homeScore, $awayScore);
+            // Four matches a round: CT01-CT04 are round 1, CT05-CT08 round 2, ...
+            $this->createFixture($index + 1, $teams[$home], $teams[$away], $homeScore, $awayScore, intdiv($index, 4) + 1);
         }
 
         $standings = $this->service->standings($this->pool);
@@ -275,6 +277,12 @@ class LeagueTableServiceTest extends TestCase
         ], $table);
         // Beat FTMK 1 + FTKEK 3 + FPTT 2.5 + FTKIP 1.5 + FTKM 2 + FAIX 5.5, drew STEP 6 / 2.
         $this->assertSame(18.5, $standings->first()['sonneborn_berger']);
+
+        // The organiser's round-by-round sheet (Pusingan 1-7).
+        $byRound = $standings->mapWithKeys(fn (array $row) => [$codes[$row['participant_id']] => array_column($row['round_points'], 'points', 'round')])->all();
+        $this->assertSame([1 => 1, 2 => 1, 3 => 1, 4 => 1, 5 => 1, 6 => 1, 7 => 0.5], $byRound['FTKE']);
+        $this->assertSame([1 => 0, 2 => 0, 3 => 0, 4 => 0.5, 5 => 1, 6 => 0, 7 => 1], $byRound['FPTT']);
+        $this->assertSame([1 => 0, 2 => 0, 3 => 0, 4 => 0, 5 => 0, 6 => 0, 7 => 1], $byRound['FTMK']);
     }
 
     public function test_head_to_head_breaks_a_points_tie_before_score_difference(): void
@@ -327,5 +335,17 @@ class LeagueTableServiceTest extends TestCase
 
         $this->assertSame(2, $this->findRow($standings, $teamA->id)['points']);
         $this->assertSame(0, $this->findRow($standings, $teamB->id)['points']);
+    }
+
+    public function test_round_points_list_a_fixture_without_round_as_null(): void
+    {
+        $teamA = $this->createTeam('team-a');
+        $teamB = $this->createTeam('team-b');
+        $this->addToPool($teamA);
+        $this->addToPool($teamB);
+
+        $this->createFixture(1, $teamA, $teamB, 2, 0);
+
+        $this->assertSame([['round' => null, 'points' => 3]], $this->findRow($this->service->standings($this->pool), $teamA->id)['round_points']);
     }
 }

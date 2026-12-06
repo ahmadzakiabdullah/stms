@@ -3295,6 +3295,8 @@ const sportDesk: Record<string, string> = {
     'Decrease': 'Kurangkan',
     'Increase': 'Tambah',
     // League rules per sport
+    'Points by round': 'Mata mengikut pusingan',
+    'Did not play': 'Tidak bermain',
     'League table': 'Jadual liga',
     'Points per match result and the order of tiebreakers when points are level.': 'Mata bagi setiap keputusan perlawanan dan turutan tiebreak apabila mata sama.',
     'Score step': 'Langkah skor',

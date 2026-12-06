@@ -1,4 +1,5 @@
 import ParticipantLogo from '@/components/ParticipantLogo';
+import { RoundPointsTable, type RoundPoints } from '@/components/RoundPointsTable';
 import ParticipantName from '@/components/ParticipantName';
 import PublicEmptyState from '@/components/PublicEmptyState';
 import PublicFixtureCard, { type PublicFixtureCardMatch } from '@/components/PublicFixtureCard';
@@ -14,7 +15,7 @@ import { type ComponentType, useEffect, useMemo, useState } from 'react';
 
 type Match = PublicFixtureCardMatch;
 type Team = { id: string; name: string; name_ms: string | null; short_name?: string | null; logo_url: string | null; inverse_logo_url: string | null };
-type StandingRow = { rank: number; team: Team; played: number; won: number; drawn: number; lost: number; goals_for: number; goals_against: number; goal_difference: number; points: number };
+type StandingRow = { rank: number; team: Team; played: number; won: number; drawn: number; lost: number; goals_for: number; goals_against: number; goal_difference: number; points: number; round_points?: RoundPoints };
 type Group = { id: string; name: string; teams: { slot: string; team: Team }[]; standings: StandingRow[]; fixtures: Match[] };
 type Quota = { mode: string | null; total: number | null; male: number | null; female: number | null; officials: number | null; min_male: number | null; min_female: number | null };
 type PerformanceRow = { rank: number | null; team: Team; value: number | null; gap: number | null; status: 'ok' | 'dnf' | 'dns' | 'dq' };
@@ -380,7 +381,7 @@ function Standings({ event, teamName, t }: { event: SportEvent; teamName: (team:
 
     return (
         <div className="space-y-4">
-            {event.groups.map(group => <GroupTable key={group.id} group={group} qualifiers={qualifiers} teamName={teamName} t={t} />)}
+            {event.groups.map(group => <GroupTable key={group.id} group={group} qualifiers={qualifiers} roundsOpen={event.format === 'league'} teamName={teamName} t={t} />)}
             <p className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs leading-5 text-[var(--public-dark-faint)]">
                 {qualifiers && anyStandings && (
                     <span className="inline-flex items-center gap-1.5"><span className="h-3.5 w-1 rounded-full bg-[var(--public-primary)]" aria-hidden="true" />{t('Qualifies for the knockout stage')}</span>
@@ -395,7 +396,7 @@ function Standings({ event, teamName, t }: { event: SportEvent; teamName: (team:
     );
 }
 
-function GroupTable({ group, qualifiers, teamName, t }: { group: Group; qualifiers: number | null; teamName: (team: Team) => string; t: Translate }) {
+function GroupTable({ group, qualifiers, roundsOpen, teamName, t }: { group: Group; qualifiers: number | null; roundsOpen: boolean; teamName: (team: Team) => string; t: Translate }) {
     const slotByTeam = new Map(group.teams.map(({ slot, team }) => [team.id, slot]));
     const hasStandings = group.standings.length > 0;
     const rows = hasStandings
@@ -474,6 +475,15 @@ function GroupTable({ group, qualifiers, teamName, t }: { group: Group; qualifie
                         </tbody>
                     </table>
                 </div>
+            )}
+            {hasStandings && group.standings.some(row => (row.round_points ?? []).length > 0) && (
+                <details open={roundsOpen} className="border-t border-[var(--public-dark-border)]">
+                    <summary className="flex min-h-11 cursor-pointer select-none items-center px-4 text-sm font-semibold text-[var(--public-text)] sm:px-5">{t('Points by round')}</summary>
+                    <RoundPointsTable
+                        className="border-t border-[var(--public-dark-border)] text-[var(--public-text)]"
+                        teams={group.standings.map(row => ({ id: row.team.id, label: row.team.short_name || teamName(row.team), title: teamName(row.team), points: row.points, round_points: row.round_points }))}
+                    />
+                </details>
             )}
         </article>
     );
