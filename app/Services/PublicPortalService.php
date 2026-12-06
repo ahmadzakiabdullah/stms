@@ -43,7 +43,7 @@ class PublicPortalService
     {
         $day = $limit === 'all' ? '' : ':'.now(self::LOCAL_TIMEZONE)->toDateString();
 
-        return 'public-portal:v22:'.$sessionId.':'.$limit.$day;
+        return 'public-portal:v23:'.$sessionId.':'.$limit.$day;
     }
 
     public function data(?int $limit = 12): array
@@ -375,6 +375,30 @@ class PublicPortalService
     private function hasTimedEntries(Collection $events): bool
     {
         return $events->contains(fn (Event $event) => $event->isTimed() && (int) $event->confirmed_entries_count > 0);
+    }
+
+    /**
+     * Timed events (e.g. cycling) for the public schedule. They have no
+     * matches, so the schedule lists them by their event dates instead.
+     */
+    private function timedScheduleEvents(Collection $events): array
+    {
+        return $events->filter(fn (Event $event) => $event->isTimed())
+            ->sortBy(fn (Event $event) => [$event->start_date?->toDateString() ?? '9999-12-31', $event->name])
+            ->map(fn (Event $event) => [
+                'id' => $event->id,
+                'name' => $event->name,
+                'sport' => $event->sport?->name,
+                'sport_slug' => $event->sport?->slug,
+                'category' => $event->sportCategory?->name,
+                'start_date' => $event->start_date?->toDateString(),
+                'end_date' => $event->end_date?->toDateString(),
+                'venues' => collect($event->venues ?? [])->filter()->values()->all(),
+                'entries' => (int) $event->confirmed_entries_count,
+                'official' => $event->performancesApproved(),
+            ])
+            ->values()
+            ->all();
     }
 
     private function buildSportsDirectory(Session $session): array
@@ -1413,6 +1437,8 @@ class PublicPortalService
             ])->unique()->sort()->values()->all(),
             'upcoming' => $upcoming->all(),
             'results' => $completed->all(),
+            // Only the schedule page (no limit) lists timed events.
+            ...($limit === null ? ['timed_events' => $this->timedScheduleEvents($catalogEvents)] : []),
             'medals' => ($limit === null
                 ? $this->rankingService->calculateMedalTallyForSession($session)
                 : $this->rankingService->calculateMedalTallyForSession($session)->take(20))->values()->all(),

@@ -19,6 +19,7 @@ use App\Services\RankingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 use Tests\Traits\CreatesTenantUsers;
 
@@ -163,6 +164,87 @@ class TimedEventResultsTest extends TestCase
             ->assertSessionHasNoErrors();
 
         $this->actingAs($adminSport)->post(route('events.performances.approve', $this->event))->assertForbidden();
+    }
+
+    public function test_technical_sport_records_times_for_any_sport_of_their_organization_but_cannot_approve(): void
+    {
+        $technical = $this->createUserInOrganization($this->org);
+        $technical->assignRole(Role::findOrCreate('technical-sport', 'web'));
+
+        $this->actingAs($technical)
+            ->get(route('events.performances', $this->event))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('canRecord', true)->where('canApprove', false));
+
+        $this->actingAs($technical)
+            ->put(route('events.performances.update', $this->event), ['rows' => $this->rows(['FTKE' => 1000])])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(1, EventPerformance::query()->count());
+
+        $this->actingAs($technical)->post(route('events.performances.approve', $this->event))->assertForbidden();
+    }
+
+    public function test_timed_results_page_lists_the_timed_events_each_role_records(): void
+    {
+        $otherSport = Sport::factory()->create(['organization_id' => $this->org->id, 'name' => 'Kayak', 'slug' => 'kayak']);
+        $kayak = Event::factory()->forTournament($this->tournament)->create([
+            'sport_id' => $otherSport->id,
+            'name' => 'Kayak Campuran',
+            'format' => Event::FORMAT_TIMED,
+        ]);
+        Event::factory()->forTournament($this->tournament)->create([
+            'sport_id' => $this->sport->id,
+            'name' => 'Berbasikal Liga',
+            'format' => 'league',
+        ]);
+
+        $technical = $this->createUserInOrganization($this->org);
+        $technical->assignRole(Role::findOrCreate('technical-sport', 'web'));
+        $this->actingAs($technical)
+            ->get(route('performances.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Performances/List')
+                ->has('events', 2)
+                ->where('events.0.can_record', true)
+                ->where('events.1.can_record', true));
+
+        $adminSport = $this->createAdminSport($this->org);
+        $adminSport->sports()->attach($otherSport->id, ['organization_id' => $this->org->id]);
+        $this->actingAs($adminSport)
+            ->get(route('performances.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('events', 1)
+                ->where('events.0.id', $kayak->id)
+                ->where('events.0.can_record', true));
+
+        $this->actingAs($this->createStaffUser($this->org))
+            ->get(route('performances.index'))
+            ->assertForbidden();
+    }
+
+    public function test_public_schedule_lists_timed_events_on_the_days_they_run(): void
+    {
+        $this->event->update(['start_date' => '2026-12-12', 'end_date' => '2026-12-13', 'venues' => ['Tasik UTeM']]);
+
+        $this->get(route('public.schedule', ['day' => 'all']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Public/Schedule')
+                ->has('timed_events', 1)
+                ->where('timed_events.0.name', 'Berbasikal Lelaki')
+                ->where('timed_events.0.sport', 'Berbasikal')
+                ->where('timed_events.0.sport_slug', 'berbasikal')
+                ->where('timed_events.0.venues', ['Tasik UTeM'])
+                ->where('timed_events.0.entries', 4)
+                ->where('timed_events.0.official', false)
+                ->where('total_timed_events', 1)
+                ->where('days', [['key' => '2026-12-12', 'count' => 1], ['key' => '2026-12-13', 'count' => 1]]));
+
+        $this->get(route('public.schedule', ['day' => '2026-12-13']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('day', '2026-12-13')->has('timed_events', 1));
     }
 
     public function test_other_organizations_cannot_see_the_event(): void

@@ -116,7 +116,7 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
         <AuthenticatedLayout
             header={
                 <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-4">
-                    <Link href={route('events.index')}>
+                    <Link href={route('performances.index')}>
                         <Button variant="ghost" size="sm" className="px-2 sm:px-3">
                             <ArrowLeft className="mr-1 size-4" />
                             {t('Back')}

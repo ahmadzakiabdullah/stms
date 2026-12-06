@@ -238,6 +238,7 @@ Route::middleware(config('app.email_verification_required') ? ['auth', 'verified
     });
 
     // Timed events (e.g. cycling): results are recorded times, not matches.
+    Route::get('/timed-results', [EventPerformanceController::class, 'index'])->name('performances.index');
     Route::get('/events/{event}/performances', [EventPerformanceController::class, 'show'])->name('events.performances');
     Route::middleware('throttle:30,1,results')->group(function () {
         Route::put('/events/{event}/performances', [EventPerformanceController::class, 'update'])->name('events.performances.update');

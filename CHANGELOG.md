@@ -25,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Import skuad fakulti menyimpan fail dahulu sebelum diimport (ralat "Path must not be empty") dan tidak lagi memaparkan mesej exception kepada pengguna; padam ahli skuad mematuhi tetingkap pendaftaran.
 
 ### Added
+- Menu **Timed Results** (`/timed-results`) untuk super-admin, org-admin, technical-sport dan admin-sport: senarai acara catatan masa yang boleh diisi (admin-sport hanya sukan sendiri), dengan bilangan masa direkod dan status. Sebelum ini pautan ke halaman isi masa hanya kelihatan kepada super-admin.
+- Halaman awam Jadual (`/schedule`) kini memaparkan acara catatan masa (cth. Berbasikal) pada setiap hari acara berlangsung, dengan venue, bilangan fakulti dan pautan ke keputusan rasmi. Sebelum ini jadual hanya menyenaraikan perlawanan, jadi acara tanpa perlawanan tidak muncul.
 - Satu kad perlawanan untuk halaman Jadual dan halaman sukan (`PublicFixtureCard`): pasukan tuan rumah di kiri, skor atau masa di tengah, pasukan lawan di kanan.
   - Kad memaparkan singkatan fakulti dan logo lebar 96×48px (80×40px di telefon).
   - Halaman sukan guna mod `compact`, iaitu pengepala satu baris (kod perlawanan dan tempat) tanpa footer, kerana senarai sudah dikumpul ikut hari.
