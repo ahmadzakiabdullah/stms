@@ -8,7 +8,7 @@ import PublicLayout from '@/Layouts/PublicLayout';
 import { useI18n } from '@/lib/i18n';
 import { knockoutStageLabel, placeholderLabel } from '@/lib/knockout';
 import { matchNumberLabelFromParts } from '@/lib/matchNumber';
-import { formatGap, formatTime } from '@/lib/performance';
+import { formatPerformance, formatPerformanceGap, type PerformanceKind } from '@/lib/performance';
 import { router } from '@inertiajs/react';
 import { ArrowRight, CalendarDays, ChevronDown, Clock3, FileText, GitBranch, Info, LayoutGrid, ListOrdered, MapPin, Timer, Trophy } from 'lucide-react';
 import { type ComponentType, useEffect, useMemo, useState } from 'react';
@@ -19,7 +19,7 @@ type StandingRow = { rank: number; team: Team; played: number; won: number; draw
 type Group = { id: string; name: string; teams: { slot: string; team: Team }[]; standings: StandingRow[]; fixtures: Match[] };
 type Quota = { mode: string | null; total: number | null; male: number | null; female: number | null; officials: number | null; min_male: number | null; min_female: number | null };
 type PerformanceRow = { rank: number | null; team: Team; value: number | null; gap: number | null; status: 'ok' | 'dnf' | 'dns' | 'dq' };
-type Performance = { official: boolean; order: 'asc' | 'desc'; rows: PerformanceRow[] };
+type Performance = { official: boolean; order: 'asc' | 'desc'; kind?: PerformanceKind; rows: PerformanceRow[] };
 type SportEvent = {
     id: string;
     name: string;
@@ -178,15 +178,18 @@ function EventSection({ event, documents, teamName, t, locale }: { event: SportE
     const fixtures = useMemo(() => eventFixtures(event), [event]);
     // Timed events (e.g. cycling) have ranked times instead of groups and matches.
     const timed = event.format === 'timed';
+    // A seeded knockout ranks a qualification round, then plays its bracket.
+    const seeded = event.format === 'seeded_knockout';
     const hasDraw = event.groups.length > 0 || event.knockout.length > 0;
     // Before the draw there is nothing to show in the overview, so open the event info instead.
-    const [view, setView] = useState<View>(() => (timed ? 'results' : hasDraw ? 'overview' : 'info'));
+    const [view, setView] = useState<View>(() => (timed ? 'results' : seeded ? (event.knockout.length > 0 ? 'knockout' : 'results') : hasDraw ? 'overview' : 'info'));
 
     const views: { id: View; label: string; icon: ComponentType<{ className?: string }>; count?: number }[] = timed ? [
         { id: 'results', label: t('Results'), icon: Timer },
         { id: 'info', label: t('Event info'), icon: Info, count: documents.length > 0 ? documents.length : undefined },
     ] : [
-        ...(hasDraw ? [{ id: 'overview' as View, label: t('Overview'), icon: LayoutGrid }] : []),
+        ...(hasDraw && !seeded ? [{ id: 'overview' as View, label: t('Overview'), icon: LayoutGrid }] : []),
+        ...(seeded ? [{ id: 'results' as View, label: t('Qualification'), icon: Timer }] : []),
         { id: 'schedule', label: t('Schedule'), icon: ListOrdered, count: fixtures.length },
         ...(event.knockout.length > 0 ? [{ id: 'knockout' as View, label: t('Knockout stage'), icon: GitBranch, count: event.knockout.length }] : []),
         { id: 'info', label: t('Event info'), icon: Info, count: documents.length > 0 ? documents.length : undefined },
@@ -631,12 +634,15 @@ function TimedResultsView({ performance, teamName, t }: { performance: Performan
     }
 
     const statusLabel: Record<PerformanceRow['status'], string> = { ok: '', dnf: 'DNF', dns: 'DNS', dq: 'DQ' };
+    // Qualification points (seeded knockout) or times (timed event).
+    const kind: PerformanceKind = performance.kind ?? 'time';
+    const qualification = kind === 'points';
 
     return (
         <article className={`${CARD} overflow-hidden`}>
             <header className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
-                <h2 className="public-display text-xl uppercase tracking-wide">{performance.official ? t('Official results') : t('Results')}</h2>
-                <span className="text-xs font-semibold text-[var(--public-dark-faint)]">{performance.order === 'asc' ? t('Fastest time ranks first') : t('Highest value ranks first')}</span>
+                <h2 className="public-display text-xl uppercase tracking-wide">{qualification ? t('Qualification ranking') : performance.official ? t('Official results') : t('Results')}</h2>
+                <span className="text-xs font-semibold text-[var(--public-dark-faint)]">{qualification ? t('Seeds the knockout bracket') : performance.order === 'asc' ? t('Fastest time ranks first') : t('Highest value ranks first')}</span>
             </header>
             {!performance.official && (
                 <p className="border-t border-[var(--public-dark-border)] bg-[var(--public-background)] px-4 py-2.5 text-xs font-semibold text-[var(--public-dark-faint)] sm:px-5">
@@ -648,7 +654,7 @@ function TimedResultsView({ performance, teamName, t }: { performance: Performan
                     <tr className="text-xs font-semibold text-[var(--public-dark-faint)]">
                         <th scope="col" className="w-12 py-2.5 pl-4 text-left sm:pl-5">#</th>
                         <th scope="col" className="py-2.5 pr-2 text-left">{t('Faculty')}</th>
-                        <th scope="col" className="px-2 py-2.5 text-right">{t('Time')}</th>
+                        <th scope="col" className="px-2 py-2.5 text-right">{t(kind === 'points' ? 'Score' : 'Time')}</th>
                         <th scope="col" className="hidden py-2.5 pl-2 pr-4 text-right sm:table-cell sm:pr-5">{t('Gap')}</th>
                     </tr>
                 </thead>
@@ -662,8 +668,8 @@ function TimedResultsView({ performance, teamName, t }: { performance: Performan
                                     <ParticipantName participant={row.team} className="line-clamp-2 font-bold leading-snug text-[var(--public-text)]" />
                                 </span>
                             </td>
-                            <td className="px-2 py-3 text-right font-bold tabular-nums text-[var(--public-text)]">{row.status === 'ok' ? formatTime(row.value) || '–' : statusLabel[row.status]}</td>
-                            <td className="hidden py-3 pl-2 pr-4 text-right tabular-nums text-[var(--public-dark-faint)] sm:table-cell sm:pr-5">{formatGap(row.gap)}</td>
+                            <td className="px-2 py-3 text-right font-bold tabular-nums text-[var(--public-text)]">{row.status === 'ok' ? formatPerformance(row.value, kind) || '–' : statusLabel[row.status]}</td>
+                            <td className="hidden py-3 pl-2 pr-4 text-right tabular-nums text-[var(--public-dark-faint)] sm:table-cell sm:pr-5">{formatPerformanceGap(row.gap, kind)}</td>
                         </tr>
                     ))}
                 </tbody>

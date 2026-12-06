@@ -65,6 +65,10 @@ interface KnockoutData {
     has_stage: boolean;
     /** False for a league (round robin) event, which ends with its table. */
     enabled?: boolean;
+    /** Seeded from a qualification round (format seeded_knockout). */
+    seeded?: boolean;
+    can_seed?: boolean;
+    qualification_approved?: boolean;
     league_complete: boolean;
     semis_resolved?: boolean;
     can_schedule?: boolean;
@@ -263,6 +267,7 @@ const statusBadge = (status: string) => {
 
 const stageTitle = (stage: string, round?: number | null) => {
     const map: Record<string, string> = {
+        quarter_final: `Quarter-Final ${round ?? 1}`,
         semi_final: `Semi-Final ${round ?? 1}`,
         bronze: 'Bronze · 3rd Place',
         final: 'Final',
@@ -284,6 +289,33 @@ function KnockoutStageSection({ knockout, canManage = true, onEdit }: { knockout
             onFinish: () => setGenerating(false),
         });
     };
+
+    if (knockout.fixtures.length === 0 && knockout.seeded) {
+        return (
+            <Card>
+                <CardHeader className="pb-3">
+                    <CardTitle className="flex items-center gap-2 text-lg"><Trophy className="size-4 text-primary" /> {t('Knockout Stage')}</CardTitle>
+                    <CardDescription>
+                        {knockout.can_seed
+                            ? t('Qualification approved — generate the bracket from the ranking: the top 8 play 1v8, 4v5, 2v7 and 3v6 (the top 4 play 1v4 and 2v3).')
+                            : t('Record and approve the qualification scores first. The bracket is seeded from the qualification ranking.')}
+                    </CardDescription>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                        {knockout.can_seed && canManage && (
+                            <Button onClick={generate} disabled={generating} className="w-fit">
+                                <Trophy className="mr-2 size-4" /> {generating ? t('Generating…') : t('Generate seeded bracket')}
+                            </Button>
+                        )}
+                        {knockout.event_slug && (
+                            <Link href={route('events.performances', knockout.event_slug)}>
+                                <Button variant="outline" className="w-fit">{t('Qualification scores')}</Button>
+                            </Link>
+                        )}
+                    </div>
+                </CardHeader>
+            </Card>
+        );
+    }
 
     if (knockout.fixtures.length === 0) {
         return (
@@ -312,11 +344,13 @@ function KnockoutStageSection({ knockout, canManage = true, onEdit }: { knockout
             <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-lg"><Trophy className="size-4 text-primary" /> {t('Knockout Stage')}</CardTitle>
                 <CardDescription>
-                    {knockout.semis_resolved
+                    {knockout.seeded
+                        ? t('Seeded from the qualification ranking. Winners move on automatically.')
+                        : knockout.semis_resolved
                         ? t('Semi-finals, bronze and final')
                         : t('Teams not known yet are shown by how they qualify. The semi-finals are filled automatically when the group stage is complete.')}
                 </CardDescription>
-                {knockout.league_complete && !knockout.semis_resolved && canManage && (
+                {!knockout.seeded && knockout.league_complete && !knockout.semis_resolved && canManage && (
                     <Button onClick={generate} disabled={generating} className="mt-2 w-fit">
                         <Trophy className="mr-2 size-4" /> {generating ? t('Generating…') : t('Fill Semi-finals')}
                     </Button>
@@ -925,8 +959,8 @@ export default function MatchesIndex({ events, drawnEventIds, selectedEventId, p
                         </CardContent>
                     </Card>
 
-                    {knockout.enabled !== false && (knockout.league_complete || knockout.has_stage || knockout.can_schedule) && <KnockoutStageSection knockout={knockout} canManage={canManage} onEdit={openEdit} />}
-                    {pools.length === 0 && (
+                    {knockout.enabled !== false && (knockout.league_complete || knockout.has_stage || knockout.can_schedule || knockout.seeded) && <KnockoutStageSection knockout={knockout} canManage={canManage} onEdit={openEdit} />}
+                    {pools.length === 0 && !knockout.seeded && (
                         <Card>
                             <CardHeader>
                                 <CardTitle>{t('No Pools')}</CardTitle>

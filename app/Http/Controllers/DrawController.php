@@ -29,6 +29,11 @@ class DrawController extends Controller
                 ->with('error', 'Timed events have no draw. Record the times instead.');
         }
 
+        if ($event->isSeededKnockout()) {
+            return redirect()->route('events.performances', $event)
+                ->with('error', 'This event is seeded from its qualification round. Record the qualification scores instead of drawing.');
+        }
+
         $format = $request->input('format', 'group_knockout');
         if (! in_array($format, ['league', 'group_knockout', 'knockout'], true)) {
             $format = 'group_knockout';
@@ -140,7 +145,7 @@ class DrawController extends Controller
     {
         Gate::authorize('view', $event);
 
-        if ($event->isTimed()) {
+        if ($event->recordsPerformances()) {
             return redirect()->route('events.performances', $event);
         }
 

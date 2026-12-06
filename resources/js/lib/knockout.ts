@@ -11,6 +11,8 @@ export const knockoutStageLabel = (
     t: (key: string) => string,
 ): string | null => {
     switch (stage) {
+        case 'quarter_final':
+            return [t('Quarter-final'), round ? String(round) : null].filter(Boolean).join(' ');
         case 'semi_final':
             return [t('Semi-final'), round === 1 || round === 2 || round === '1' || round === '2' ? String(round) : null].filter(Boolean).join(' ');
         case 'bronze':

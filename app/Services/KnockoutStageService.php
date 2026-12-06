@@ -14,6 +14,8 @@ class KnockoutStageService
 {
     public const STAGE_GROUP = 'group';
 
+    public const STAGE_QUARTER_FINAL = 'quarter_final';
+
     public const STAGE_SEMI_FINAL = 'semi_final';
 
     public const STAGE_BRONZE = 'bronze';
@@ -23,7 +25,18 @@ class KnockoutStageService
     /** Event format of a round robin that ends with its league table. */
     public const FORMAT_LEAGUE = 'league';
 
+    /**
+     * Seeded bracket slots: quarter-final n (round n) is played by these two
+     * qualification seeds. Winners of QF1/QF2 meet in SF1, of QF3/QF4 in SF2,
+     * so seeds 1 and 2 can only meet in the final.
+     */
+    public const SEEDED_QUARTER_FINALS = [1 => [1, 8], 2 => [4, 5], 3 => [2, 7], 4 => [3, 6]];
+
+    /** With four qualifiers the bracket starts at the semi-finals: 1v4 and 2v3. */
+    public const SEEDED_SEMI_FINALS = [1 => [1, 4], 2 => [2, 3]];
+
     public const KNOCKOUT_STAGES = [
+        self::STAGE_QUARTER_FINAL,
         self::STAGE_SEMI_FINAL,
         self::STAGE_BRONZE,
         self::STAGE_FINAL,
@@ -36,6 +49,104 @@ class KnockoutStageService
     public function __construct(
         private readonly LeagueTableService $leagueTableService,
     ) {}
+
+    /**
+     * Whether a seeded-knockout event can have its bracket generated now:
+     * its qualification scores are approved and no bracket exists yet.
+     */
+    public function canSeed(Event $event): bool
+    {
+        return $event->isSeededKnockout()
+            && $event->performancesApproved()
+            && ! $this->hasKnockoutStage($event);
+    }
+
+    /**
+     * Build the knockout bracket of a seeded-knockout event from its approved
+     * qualification ranking: the top 8 play quarter-finals (1v8, 4v5, 2v7,
+     * 3v6), or the top 4 play semi-finals (1v4, 2v3) when fewer than 8 rank.
+     * The semi-finals, 3rd place match and final then fill from the results.
+     *
+     * @return int number of fixtures created
+     */
+    public function generateSeeded(Event $event): int
+    {
+        if (! $event->isSeededKnockout()) {
+            throw new \InvalidArgumentException('This event is not seeded from a qualification round.');
+        }
+
+        if (! $event->performancesApproved()) {
+            throw new \InvalidArgumentException('Approve the qualification scores before generating the bracket.');
+        }
+
+        $ranked = app(PerformanceService::class)->sheet($event)
+            ->filter(fn (array $row) => $row['rank'] !== null)
+            ->values();
+        $size = $ranked->count() >= 8 ? 8 : 4;
+
+        if ($ranked->count() < 4) {
+            throw new \InvalidArgumentException('At least 4 ranked entries are needed for a seeded knockout.');
+        }
+
+        // A tie across the cut-off decides who qualifies: the organisers break it first.
+        if ($ranked->count() > $size && $ranked[$size - 1]['rank'] === $ranked[$size]['rank']) {
+            throw new \InvalidArgumentException("Qualification places {$size} and ".($size + 1).' are tied. Break the tie (e.g. shoot-off) and correct the scores before generating.');
+        }
+
+        $seeds = $ranked->take($size)->pluck('participant_id')->values();
+        $seed = fn (int $number) => $seeds[$number - 1];
+
+        $count = DB::transaction(function () use ($event, $size, $seed) {
+            Event::query()->whereKey($event->id)->lockForUpdate()->first();
+
+            if ($this->hasKnockoutStage($event)) {
+                throw new \InvalidArgumentException('The knockout stage already exists for this event.');
+            }
+
+            Fixture::parkTrashed($event->id);
+            $matchNumber = ((int) Fixture::query()->where('event_id', $event->id)->max('match_number')) + 1;
+            $plan = [];
+
+            if ($size === 8) {
+                foreach (self::SEEDED_QUARTER_FINALS as $round => [$home, $away]) {
+                    $plan[] = ['stage' => self::STAGE_QUARTER_FINAL, 'round' => $round, 'home' => $seed($home), 'away' => $seed($away)];
+                }
+                $plan[] = ['stage' => self::STAGE_SEMI_FINAL, 'round' => 1, 'home' => null, 'away' => null];
+                $plan[] = ['stage' => self::STAGE_SEMI_FINAL, 'round' => 2, 'home' => null, 'away' => null];
+            } else {
+                foreach (self::SEEDED_SEMI_FINALS as $round => [$home, $away]) {
+                    $plan[] = ['stage' => self::STAGE_SEMI_FINAL, 'round' => $round, 'home' => $seed($home), 'away' => $seed($away)];
+                }
+            }
+            $plan[] = ['stage' => self::STAGE_BRONZE, 'round' => 3, 'home' => null, 'away' => null];
+            $plan[] = ['stage' => self::STAGE_FINAL, 'round' => 4, 'home' => null, 'away' => null];
+
+            $rows = [];
+            foreach ($plan as $fixture) {
+                $rows[] = [
+                    'id' => (string) Str::uuid(),
+                    'organization_id' => $event->organization_id,
+                    'event_id' => $event->id,
+                    'pool_id' => null,
+                    'stage' => $fixture['stage'],
+                    'round' => $fixture['round'],
+                    'match_number' => $matchNumber++,
+                    'home_participant_id' => $fixture['home'],
+                    'away_participant_id' => $fixture['away'],
+                    'status' => 'scheduled',
+                ];
+            }
+            Fixture::insert($rows);
+
+            Log::info('Seeded knockout created', ['event_id' => $event->id, 'qualifiers' => $size, 'fixtures' => count($plan)]);
+
+            return count($plan);
+        });
+
+        $this->forgetPublicCache($event);
+
+        return $count;
+    }
 
     /**
      * The league stage is complete when every group fixture has a result.
@@ -218,6 +329,11 @@ class KnockoutStageService
             return $doubleElimination->placeholders($fixture);
         }
 
+        $event = $fixture->event ?? $fixture->event()->first();
+        if ($event?->isSeededKnockout()) {
+            return $this->seededPlaceholders($fixture, $event);
+        }
+
         $context = $this->bracketContext($fixture->event_id);
         if ($context === null) {
             return $none;
@@ -243,6 +359,39 @@ class KnockoutStageService
             $fixture->stage === self::STAGE_BRONZE => [$fromSemi($semis[0]?->display_code, false), $fromSemi($semis[1]?->display_code, false)],
             default => [null, null],
         };
+
+        return [
+            'home' => $fixture->home_participant_id ? null : $labels[0],
+            'away' => $fixture->away_participant_id ? null : $labels[1],
+        ];
+    }
+
+    /**
+     * "Winner QF1-code" for a semi-final side, "Winner/Loser SF-code" for the
+     * final and 3rd place match of a seeded bracket.
+     *
+     * @return array{home: ?array{name: string, name_ms: string}, away: ?array{name: string, name_ms: string}}
+     */
+    private function seededPlaceholders(Fixture $fixture, Event $event): array
+    {
+        $byStage = fn (string $stage) => Fixture::query()->where('event_id', $event->id)->where('stage', $stage)->get()
+            ->each->setRelation('event', $event)
+            ->keyBy('round');
+        $from = fn (?Fixture $source, bool $winner) => $source === null ? null : [
+            'name' => ($winner ? 'Winner ' : 'Loser ').$source->display_code,
+            'name_ms' => ($winner ? 'Pemenang ' : 'Kalah ').$source->display_code,
+        ];
+
+        $labels = [null, null];
+        if ($fixture->stage === self::STAGE_SEMI_FINAL) {
+            $quarters = $byStage(self::STAGE_QUARTER_FINAL);
+            $first = $fixture->round === 1 ? 1 : 3;
+            $labels = [$from($quarters->get($first), true), $from($quarters->get($first + 1), true)];
+        } elseif (in_array($fixture->stage, [self::STAGE_FINAL, self::STAGE_BRONZE], true)) {
+            $semis = $byStage(self::STAGE_SEMI_FINAL);
+            $winner = $fixture->stage === self::STAGE_FINAL;
+            $labels = [$from($semis->get(1), $winner), $from($semis->get(2), $winner)];
+        }
 
         return [
             'home' => $fixture->home_participant_id ? null : $labels[0],
@@ -354,6 +503,8 @@ class KnockoutStageService
             return;
         }
 
+        $this->syncQuarterFinals($event);
+
         $semis = $event->matches()
             ->where('stage', self::STAGE_SEMI_FINAL)
             ->with('result')
@@ -397,13 +548,44 @@ class KnockoutStageService
     }
 
     /**
-     * Knockout fixtures in display order (semi-finals, bronze, final).
+     * Fill the semi-finals from quarter-final winners (seeded bracket):
+     *   QF1 winner -> SF1 home, QF2 winner -> SF1 away
+     *   QF3 winner -> SF2 home, QF4 winner -> SF2 away
+     */
+    private function syncQuarterFinals(Event $event): void
+    {
+        $quarters = $event->matches()
+            ->where('stage', self::STAGE_QUARTER_FINAL)
+            ->with('result')
+            ->get()
+            ->keyBy('round');
+
+        if ($quarters->isEmpty()) {
+            return;
+        }
+
+        $updates = [];
+        foreach ([1 => [1, 'home_participant_id'], 2 => [1, 'away_participant_id'], 3 => [2, 'home_participant_id'], 4 => [2, 'away_participant_id']] as $round => [$semiRound, $side]) {
+            $winner = $quarters->get($round)?->result?->winner_participant_id;
+            if ($winner) {
+                $updates[$semiRound][$side] = $winner;
+            }
+        }
+
+        foreach ($updates as $semiRound => $sides) {
+            $event->matches()->where('stage', self::STAGE_SEMI_FINAL)->where('round', $semiRound)->update($sides);
+        }
+    }
+
+    /**
+     * Knockout fixtures in display order (quarter-finals, semi-finals, bronze, final).
      */
     public function fixtures(Event $event): Collection
     {
         return $event->matches()
             ->with(['homeParticipant', 'awayParticipant', 'result'])
             ->whereIn('stage', self::KNOCKOUT_STAGES)
+            ->orderByRaw("CASE WHEN stage = 'quarter_final' THEN 0 ELSE 1 END")
             ->orderBy('round')
             ->orderBy('match_number')
             ->get();

@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatDateTime, useI18n } from '@/lib/i18n';
-import { PERFORMANCE_STATUSES, formatTime, parseTime, rankPerformances, type PerformanceStatus } from '@/lib/performance';
+import { PERFORMANCE_STATUSES, formatPerformance, parsePerformance, rankPerformances, type PerformanceKind, type PerformanceStatus } from '@/lib/performance';
 import { Head, Link, router } from '@inertiajs/react';
 import { ArrowLeft, BadgeCheck, Save, Timer, Undo2 } from 'lucide-react';
 import { useEffect, useMemo, useState, type ClipboardEvent } from 'react';
@@ -31,6 +31,7 @@ type Props = {
         sport: string | null;
         category: string | null;
         order: 'asc' | 'desc';
+        kind?: PerformanceKind;
         approved_at: string | null;
     };
     rows: Row[];
@@ -51,13 +52,16 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
     const { t, locale } = useI18n();
     const approved = event.approved_at !== null;
     const editable = canRecord && !approved;
+    // Qualification rounds (seeded knockout) record whole points; timed events record times.
+    const kind: PerformanceKind = event.kind ?? 'time';
+    const points = kind === 'points';
 
     // Rebuild the baseline only when the saved data changes, so a failed save keeps the edits.
     const rowsKey = JSON.stringify(rows);
     const initial = useMemo<Draft[]>(() => rows.map((row) => ({
         participant_id: row.participant_id,
         name: locale === 'ms' ? row.participant.name_ms || row.participant.name : row.participant.name,
-        time: formatTime(row.value),
+        time: formatPerformance(row.value, kind),
         status: row.status,
         notes: row.notes ?? '',
     })), [rowsKey, locale]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -69,7 +73,7 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
     const [unapproveOpen, setUnapproveOpen] = useState(false);
     const [reason, setReason] = useState('');
 
-    const parsed = drafts.map((draft) => ({ ...draft, value: parseTime(draft.time) }));
+    const parsed = drafts.map((draft) => ({ ...draft, value: parsePerformance(draft.time, kind) }));
     const ranks = rankPerformances(parsed, event.order);
     const invalid = parsed.filter((row) => row.status === 'ok' && Number.isNaN(row.value));
     const dirty = JSON.stringify(drafts) !== JSON.stringify(initial);
@@ -162,7 +166,7 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
                         </div>
                         <CardTitle className="text-xl sm:text-2xl">{event.name}</CardTitle>
                         <CardDescription className="mt-1">
-                            {event.order === 'asc' ? t('Fastest time ranks first.') : t('Highest value ranks first.')}{' '}
+                            {points ? t('Qualification score: highest ranks first. The ranking seeds the knockout bracket.') : event.order === 'asc' ? t('Fastest time ranks first.') : t('Highest value ranks first.')}{' '}
                             {approved
                                 ? `${t('Approved')} ${formatDateTime(event.approved_at as string, locale)}. ${t('Withdraw the approval to correct a time.')}`
                                 : t('Times stay hidden from the public and medal table until approved.')}
@@ -189,7 +193,7 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
                                         <TableRow>
                                             <TableHead className="w-12">{t('No.')}</TableHead>
                                             <TableHead>{t('Faculty')}</TableHead>
-                                            <TableHead className="w-40">{t('Time')}</TableHead>
+                                            <TableHead className="w-40">{t(points ? 'Score' : 'Time')}</TableHead>
                                             <TableHead className="w-52">{t('Status')}</TableHead>
                                             <TableHead>{t('Notes')}</TableHead>
                                             <TableHead className="w-20 text-center">{t('Rank')}</TableHead>
@@ -206,10 +210,10 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
                                                     <TableCell className="font-medium">{row.name}</TableCell>
                                                     <TableCell>
                                                         <Input
-                                                            aria-label={`${t('Time')} ${row.name}`}
+                                                            aria-label={`${t(points ? 'Score' : 'Time')} ${row.name}`}
                                                             value={row.time}
-                                                            inputMode="decimal"
-                                                            placeholder="0:00.000"
+                                                            inputMode={points ? 'numeric' : 'decimal'}
+                                                            placeholder={points ? '0' : '0:00.000'}
                                                             disabled={!editable || row.status !== 'ok'}
                                                             aria-invalid={bad}
                                                             className={bad ? 'border-destructive' : undefined}
@@ -267,7 +271,7 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
                                             <span className="w-8 text-center font-bold">{rank ?? '–'}</span>
                                             <span className="min-w-0 flex-1 truncate">{row.name}</span>
                                             <span className="tabular-nums text-muted-foreground">
-                                                {row.status === 'ok' ? formatTime(row.value) || '–' : row.status.toUpperCase()}
+                                                {row.status === 'ok' ? formatPerformance(row.value, kind) || '–' : row.status.toUpperCase()}
                                             </span>
                                         </li>
                                     );

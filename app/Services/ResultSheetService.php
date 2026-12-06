@@ -52,7 +52,7 @@ class ResultSheetService
                 'name' => $sport->name,
                 'today' => $list->filter(fn (Fixture $fixture) => $dayOf($fixture) === $today)->count(),
                 'pending' => $list->filter(fn (Fixture $fixture) => $this->isPending($fixture, $dayOf, $today))->count(),
-                'timed' => $eventsBySport->get($sport->id, collect())->contains(fn (Event $event) => $event->isTimed()),
+                'timed' => $eventsBySport->get($sport->id, collect())->contains(fn (Event $event) => $event->recordsPerformances()),
             ];
         })->values();
 
@@ -118,7 +118,7 @@ class ResultSheetService
 
     private function timedOf(Collection $events): Collection
     {
-        return $events->filter(fn (Event $event) => $event->isTimed())
+        return $events->filter(fn (Event $event) => $event->recordsPerformances())
             ->map(fn (Event $event) => [
                 'slug' => $event->slug,
                 'name' => $event->name,
