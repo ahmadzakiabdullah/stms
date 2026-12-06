@@ -80,7 +80,7 @@ Route::get('/athletes', [PublicPortalController::class, 'athletes'])->name('publ
 Route::get('/athletes/{squadMember}', [PublicPortalController::class, 'athlete'])->name('public.athletes.show');
 Route::get('/medals', [PublicPortalController::class, 'medals'])->name('public.medals');
 Route::get('/sports', [PublicPortalController::class, 'sports'])->name('public.sports');
-Route::get('/sports/{sport}', [PublicPortalController::class, 'sport'])->where('sport', '[A-Za-z0-9-]+')->name('public.sports.show');
+Route::get('/sports/{sport}/{event?}', [PublicPortalController::class, 'sport'])->where(['sport' => '[A-Za-z0-9-]+', 'event' => '[A-Za-z0-9-]+'])->name('public.sports.show');
 Route::get('/faculties', [PublicPortalController::class, 'faculties'])->name('public.faculties');
 Route::get('/venues', [PublicPortalController::class, 'venues'])->name('public.venues');
 // Matches, results and live all share the same data as the consolidated schedule page.

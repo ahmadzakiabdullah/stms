@@ -993,6 +993,37 @@ class PublicPortalTest extends TestCase
             ->where('events.1.qualifiers', DoubleEliminationService::QUALIFIERS));
     }
 
+    public function test_public_sport_page_opens_an_event_by_its_short_path(): void
+    {
+        $organization = Organization::factory()->create(['is_active' => true]);
+        $session = Session::factory()->create(['organization_id' => $organization->id, 'is_active' => true]);
+        config(['app.public_org_slug' => $organization->slug, 'app.public_session_slug' => $session->slug]);
+        $tournament = Tournament::factory()->forSession($session)->create();
+        $sport = Sport::factory()->create(['organization_id' => $organization->id, 'name' => 'Bola Tampar', 'slug' => 'bola-tampar']);
+        $men = SportCategory::factory()->forSport($sport)->create(['name' => 'Lelaki']);
+        $women = SportCategory::factory()->forSport($sport)->create(['name' => 'Wanita']);
+        $menEvent = Event::factory()->forTournament($tournament)->create(['sport_id' => $sport->id, 'sport_category_id' => $men->id, 'name' => 'SAF20 2026 - Bola Tampar - Lelaki']);
+        $womenEvent = Event::factory()->forTournament($tournament)->create(['sport_id' => $sport->id, 'sport_category_id' => $women->id, 'name' => 'SAF20 2026 - Bola Tampar - Wanita']);
+
+        // The parts every event shares are dropped from the switcher label and the URL key.
+        $this->get(route('public.sports.show', 'bola-tampar'))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('events.0.short_label', 'Lelaki')
+            ->where('events.0.key', 'lelaki')
+            ->where('events.1.key', 'wanita')
+            ->where('selected_event', null));
+
+        $this->get('/sports/bola-tampar/wanita')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('Public/Sport')
+            ->where('selected_event', $womenEvent->id));
+
+        // Old links (?event=<uuid> or a UUID segment) move to the short path.
+        $this->get('/sports/bola-tampar?event='.$menEvent->id)->assertRedirect('/sports/bola-tampar/lelaki')->assertStatus(301);
+        $this->get('/sports/bola-tampar?event=wanita')->assertRedirect('/sports/bola-tampar/wanita');
+        $this->get('/sports/bola-tampar/'.$womenEvent->id)->assertRedirect('/sports/bola-tampar/wanita');
+
+        $this->get('/sports/bola-tampar/campuran')->assertNotFound();
+    }
+
     public function test_public_sport_page_returns_404_for_unknown_or_unscheduled_sport(): void
     {
         $organization = Organization::factory()->create(['is_active' => true]);

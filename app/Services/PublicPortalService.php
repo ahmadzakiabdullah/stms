@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 
 class PublicPortalService
 {
@@ -141,6 +142,7 @@ class PublicPortalService
                         Cache::forget('public-sport:v5:'.$sessionId.':'.$slug);
                         Cache::forget('public-sport:v6:'.$sessionId.':'.$slug);
                         Cache::forget('public-sport:v7:'.$sessionId.':'.$slug);
+                        Cache::forget('public-sport:v8:'.$sessionId.':'.$slug);
                     });
             }
 
@@ -1062,10 +1064,52 @@ class PublicPortalService
         }
 
         return Cache::flexible(
-            'public-sport:v7:'.$session->id.':'.$sportSlug,
+            'public-sport:v8:'.$session->id.':'.$sportSlug,
             [60, 300],
             fn (): ?array => $this->buildSportPage($session, $sportSlug),
         );
+    }
+
+    /**
+     * Add a short label and URL key to each event on a sport page. Event names repeat the
+     * competition and sport ("SAF20 2026 - Bola Tampar - Lelaki"), so the leading parts every
+     * event shares are dropped ("Lelaki") and the label's slug ("lelaki") becomes the event's
+     * path segment, /sports/bola-tampar/lelaki. A key two events share falls back to the event id.
+     *
+     * @param  array<int, array<string, mixed>>  $events
+     * @return array<int, array<string, mixed>>
+     */
+    private function withEventShortcuts(array $events): array
+    {
+        $labelOf = fn (array $event): string => $event['category'] && ! str_contains($event['name'], $event['category'])
+            ? $event['name'].' · '.$event['category']
+            : $event['name'];
+        $parts = array_map(
+            fn (array $event): array => array_values(array_filter(array_map('trim', preg_split('/\s+[-–—·|]\s+/u', $labelOf($event)) ?: []), fn (string $part) => $part !== '')),
+            $events,
+        );
+
+        $common = 0;
+        if (count($events) > 1) {
+            $shortest = min(array_map('count', $parts));
+            while ($common < $shortest - 1 && collect($parts)->every(fn (array $list) => mb_strtolower($list[$common]) === mb_strtolower($parts[0][$common]))) {
+                $common++;
+            }
+        }
+
+        $labels = array_map(
+            fn (array $list, array $event): string => count($events) > 1 && $list !== [] ? implode(' · ', array_slice($list, $common)) : $labelOf($event),
+            $parts,
+            $events,
+        );
+        $slugs = array_map(fn (string $label): string => Str::slug($label), $labels);
+        $counts = array_count_values(array_filter($slugs));
+
+        return array_map(fn (array $event, string $label, string $slug): array => [
+            ...$event,
+            'short_label' => $label,
+            'key' => $slug !== '' && $counts[$slug] === 1 ? $slug : $event['id'],
+        ], $events, $labels, $slugs);
     }
 
     /**
@@ -1240,6 +1284,7 @@ class PublicPortalService
                 'performance' => $event->recordsPerformances() ? $this->publicPerformance($event, $team) : null,
             ];
         })->sortBy([['category', 'asc'], ['name', 'asc']])->values()->all();
+        $eventRows = $this->withEventShortcuts($eventRows);
 
         return [
             ...$this->publicContext(),

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\PublicPortalService;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Inertia\Inertia;
@@ -79,12 +80,24 @@ class PublicPortalController extends Controller
         ]);
     }
 
-    public function sport(string $sport, PublicPortalService $service): Response
+    public function sport(Request $request, string $sport, PublicPortalService $service, ?string $event = null): Response|RedirectResponse
     {
         $data = $service->sportPage($sport);
         abort_if($data === null, 404);
 
-        return Inertia::render('Public/Sport', $data);
+        // Old links carried the event as ?event=<uuid or key>; send them to its path.
+        $requested = $event ?? ($request->filled('event') ? $request->string('event')->toString() : null);
+        $selected = null;
+        if ($requested !== null) {
+            $selected = collect($data['events'])->first(fn (array $row) => $row['key'] === $requested || $row['id'] === $requested);
+            abort_if($selected === null, 404);
+
+            if ($event !== $selected['key']) {
+                return redirect()->route('public.sports.show', ['sport' => $sport, 'event' => $selected['key']], 301);
+            }
+        }
+
+        return Inertia::render('Public/Sport', [...$data, 'selected_event' => $selected['id'] ?? null]);
     }
 
     public function schedule(Request $request, PublicPortalService $service): Response
