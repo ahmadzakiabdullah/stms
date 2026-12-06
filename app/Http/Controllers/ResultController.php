@@ -14,6 +14,7 @@ use App\Models\Participant;
 use App\Models\Result;
 use App\Models\SquadMember;
 use App\Notifications\MatchResultNotification;
+use App\Services\PublicPortalService;
 use App\Services\ResultSheetService;
 use App\Services\SportStaffNotifier;
 use Illuminate\Http\RedirectResponse;
@@ -200,6 +201,29 @@ class ResultController extends Controller
             $request->string('sport')->toString() ?: null,
             $request->string('day')->toString() ?: null,
         ));
+    }
+
+    /**
+     * Mark a match as being played now (live on the public schedule), or undo it.
+     * Only before a result exists: saving a result completes the match.
+     */
+    public function setLive(Request $request, Fixture $match, PublicPortalService $portal): RedirectResponse
+    {
+        $match->loadMissing('event:id,sport_id');
+        Gate::authorize('create', [Result::class, $match->event?->sport_id]);
+        $live = $request->validate(['live' => ['required', 'boolean']])['live'];
+
+        if ($match->result()->exists() || in_array($match->status, ['completed', 'cancelled'], true)) {
+            throw ValidationException::withMessages(['live' => 'This match already has a result or was cancelled.']);
+        }
+        if ($live && (! $match->home_participant_id || ! $match->away_participant_id)) {
+            throw ValidationException::withMessages(['live' => 'Both teams must be known before the match starts.']);
+        }
+
+        $match->update(['status' => $live ? 'in_progress' : 'scheduled']);
+        $portal->forgetForOrganization($match->organization_id);
+
+        return redirect()->back(fallback: route('results.record'));
     }
 
     /** Saves from the result sheet return to it; the rest go to the results list. */

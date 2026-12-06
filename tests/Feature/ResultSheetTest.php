@@ -3,12 +3,14 @@
 namespace Tests\Feature;
 
 use App\Models\Event;
+use App\Models\EventParticipant;
 use App\Models\Fixture;
 use App\Models\Organization;
 use App\Models\Participant;
 use App\Models\Result;
 use App\Models\Session;
 use App\Models\Sport;
+use App\Models\SquadMember;
 use App\Models\Tournament;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -168,5 +170,66 @@ class ResultSheetTest extends TestCase
         $this->actingAs($this->futsalAdmin())->get(route('results.record', ['sport' => $this->hockey->id]))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page->where('sport.name', 'Futsal')->has('sports', 1));
+    }
+
+    public function test_scorers_are_picked_and_saved_from_the_sheet(): void
+    {
+        $this->futsal->update(['scoring_mode' => 'individual']);
+        $match = $this->fixture($this->futsalEvent, ['scheduled_at' => now()->setTime(10, 0)]);
+        $homeEntry = EventParticipant::factory()->create(['organization_id' => $this->org->id, 'event_id' => $this->futsalEvent->id, 'participant_id' => $match->home_participant_id, 'status' => 'confirmed']);
+        $striker = SquadMember::factory()->create(['organization_id' => $this->org->id, 'event_participant_id' => $homeEntry->id, 'role' => 'athlete_male', 'name' => 'Ali']);
+        $admin = $this->futsalAdmin();
+
+        $this->actingAs($admin)->get(route('results.record'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('sport.scoring_mode', 'individual')
+                ->has('matches.0.members', 1)
+                ->where('matches.0.members.0.id', $striker->id)
+                ->where('matches.0.members.0.participant_id', $match->home_participant_id));
+
+        $this->actingAs($admin)->from(route('results.record'))->post(route('results.store'), [
+            'match_id' => $match->id,
+            'score_home' => 2,
+            'score_away' => 0,
+            'winner_participant_id' => $match->home_participant_id,
+            'scoring_events' => [
+                ['participant_id' => $match->home_participant_id, 'squad_member_id' => $striker->id, 'event_type' => 'goal'],
+                ['participant_id' => $match->home_participant_id, 'squad_member_id' => $striker->id, 'event_type' => 'goal'],
+            ],
+            'return_to' => 'record',
+        ])->assertSessionHasNoErrors();
+
+        $this->actingAs($admin)->get(route('results.record'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('matches.0.result.scorers', 2)
+                ->where('matches.0.result.scorers.0.squad_member_id', $striker->id));
+    }
+
+    public function test_admin_sport_marks_a_match_live_and_back(): void
+    {
+        $match = $this->fixture($this->futsalEvent, ['scheduled_at' => now()]);
+        $admin = $this->futsalAdmin();
+
+        $this->actingAs($admin)->from(route('results.record'))
+            ->post(route('results.live', $match), ['live' => true])
+            ->assertRedirect(route('results.record'))->assertSessionHasNoErrors();
+        $this->assertSame('in_progress', $match->fresh()->status);
+
+        $this->actingAs($admin)->post(route('results.live', $match), ['live' => false])->assertSessionHasNoErrors();
+        $this->assertSame('scheduled', $match->fresh()->status);
+    }
+
+    public function test_live_status_needs_the_sport_and_no_result_yet(): void
+    {
+        $hockeyMatch = $this->fixture(Event::query()->where('sport_id', $this->hockey->id)->firstOrFail(), ['scheduled_at' => now()]);
+        $admin = $this->futsalAdmin();
+
+        $this->actingAs($admin)->post(route('results.live', $hockeyMatch), ['live' => true])->assertForbidden();
+        $this->assertSame('scheduled', $hockeyMatch->fresh()->status);
+
+        $done = $this->fixture($this->futsalEvent, ['scheduled_at' => now(), 'status' => 'completed']);
+        Result::factory()->create(['organization_id' => $this->org->id, 'match_id' => $done->id, 'status' => Result::STATUS_SUBMITTED]);
+        $this->actingAs($admin)->post(route('results.live', $done), ['live' => true])->assertSessionHasErrors('live');
+        $this->assertSame('completed', $done->fresh()->status);
     }
 }
