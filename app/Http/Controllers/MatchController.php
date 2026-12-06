@@ -40,7 +40,7 @@ class MatchController extends Controller
             ->withCount('pools')
             ->when($sportIds !== null, fn ($q) => $q->whereIn('sport_id', $sportIds))
             ->orderBy('name')
-            ->get(['id', 'name', 'slug', 'tournament_id', 'sport_id', 'sport_category_id', 'start_date', 'end_date', 'venues', 'venue_units', 'match_duration_minutes']);
+            ->get(['id', 'name', 'slug', 'format', 'tournament_id', 'sport_id', 'sport_category_id', 'start_date', 'end_date', 'venues', 'venue_units', 'match_duration_minutes']);
 
         $drawnEventIds = $events->filter(fn ($e) => $e->pools_count > 0)->pluck('id')->values()->toArray();
         $selectedEvent = $events->firstWhere('slug', $request->string('event')->toString());
@@ -131,8 +131,11 @@ class MatchController extends Controller
         $hasGroupFixtures = $selectedEvent
             && Fixture::query()->where('event_id', $selectedEvent->id)->where('stage', KnockoutStageService::STAGE_GROUP)->exists();
 
+        $hasKnockoutStage = $selectedEvent ? $this->knockoutStageService->hasKnockoutStage($selectedEvent) : false;
         $knockout = [
-            'has_stage' => $selectedEvent ? $this->knockoutStageService->hasKnockoutStage($selectedEvent) : false,
+            'has_stage' => $hasKnockoutStage,
+            // A league (round robin) event ends with its table: no knockout to offer.
+            'enabled' => $hasKnockoutStage || ($selectedEvent && $selectedEvent->format !== KnockoutStageService::FORMAT_LEAGUE),
             'league_complete' => $selectedEvent ? $this->knockoutStageService->leagueComplete($selectedEvent) : false,
             'semis_resolved' => $selectedEvent ? $this->knockoutStageService->semiFinalsResolved($selectedEvent) : false,
             'can_schedule' => $hasGroupFixtures && $selectedEvent->pools_count >= 2,
@@ -149,6 +152,11 @@ class MatchController extends Controller
             'pools' => $pools,
             'allFixtures' => $allFixtures,
             'knockout' => $knockout,
+            // allFixtures is paginated across every event, so the selected event's totals come from here.
+            'selectedSummary' => $selectedEvent ? [
+                'total' => Fixture::query()->where('event_id', $selectedEvent->id)->count(),
+                'completed' => Fixture::query()->where('event_id', $selectedEvent->id)->where('status', 'completed')->count(),
+            ] : null,
             'participants' => Participant::query()->active()->orderBy('name')->get(['id', 'name', 'slug']),
             'canManage' => $user->hasAnyRole(['super-admin', 'org-admin', 'admin-sport', 'technical-sport']),
         ]);

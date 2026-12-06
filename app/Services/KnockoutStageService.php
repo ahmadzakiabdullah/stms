@@ -20,6 +20,9 @@ class KnockoutStageService
 
     public const STAGE_FINAL = 'final';
 
+    /** Event format of a round robin that ends with its league table. */
+    public const FORMAT_LEAGUE = 'league';
+
     public const KNOCKOUT_STAGES = [
         self::STAGE_SEMI_FINAL,
         self::STAGE_BRONZE,
@@ -85,6 +88,7 @@ class KnockoutStageService
      */
     public function scheduleBracket(Event $event): int
     {
+        $this->assertNotLeagueFormat($event);
         $this->assertBracketSupported($event);
 
         if (! Fixture::query()->where('event_id', $event->id)->where('stage', self::STAGE_GROUP)->exists()) {
@@ -134,6 +138,8 @@ class KnockoutStageService
 
             return $count;
         }
+
+        $this->assertNotLeagueFormat($event);
 
         if ($this->semiFinalsResolved($event)) {
             throw new \InvalidArgumentException('Knockout stage already generated for this event.');
@@ -275,6 +281,13 @@ class KnockoutStageService
     }
 
     /** @return Collection<int, Pool> */
+    private function assertNotLeagueFormat(Event $event): void
+    {
+        if ($event->format === self::FORMAT_LEAGUE) {
+            throw new \InvalidArgumentException('This event is a league (round robin): it has no knockout stage.');
+        }
+    }
+
     private function assertBracketSupported(Event $event): Collection
     {
         $pools = $event->pools()->orderBy('sort_order')->get();
