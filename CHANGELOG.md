@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Dependency: Laravel 13.44.1, PhpSpreadsheet 1.30.9 (XXE), svg-sanitize 1.1.1 (XSS), Symfony 7.4.2x/8.2, league/commonmark 2.10.10; `composer audit` bersih.
 
 ### Fixed
+- Page awam (`/`, `/schedule`) tidak lagi tertunggak sehingga ~30 saat apabila Open-Meteo lambat: had masa permintaan cuaca kini 2 s sambung / 3 s jumlah tanpa cubaan semula; selepas gagal, tiada permintaan baharu selama 10 minit (penanda `null` lama diabaikan oleh `Cache::has`, jadi setiap pelawat mencuba semula); hanya satu permintaan menyegar pada satu masa; bacaan baik disimpan 15 minit dan bacaan terakhir 24 jam.
 - Rekod Keputusan tidak lagi ranap (React #31) apabila sukan/hari mengandungi perlawanan kalah mati yang pasukannya belum diketahui: label tempat kosong (`{name, name_ms}`, cth. "Pemenang SF1") kini dipaparkan ikut bahasa.
 - Semakan clash jadual tidak lagi menyekat fakulti yang sama bermain dalam sukan/event berbeza pada masa yang sama. Peserta ialah kontinjen fakulti, jadi clash peserta kini hanya dalam event yang sama; merentas event, clash hanya jika atlet aktif yang sama (padanan no. matrik, atau no. KP jika tiada) berada dalam kedua-dua skuad. Mesej ralat kini menyatakan sebab clash (venue/gelanggang, pasukan sama dalam event, atau nama atlet).
 - Susun semula/resequence/rollback fixture tidak lagi gagal apabila event mempunyai perlawanan yang dipadam (`Fixture::parkTrashed()`); kod perlawanan yang dipadam boleh digunakan semula; ralat indeks unik dipaparkan sebagai ralat borang.

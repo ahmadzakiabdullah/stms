@@ -7,75 +7,104 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
+/**
+ * Current temperature for the public pages, from Open-Meteo.
+ *
+ * The weather is decoration: a slow or failing API must never hold up a
+ * page. Requests use short timeouts and no retries. A failure pauses
+ * further attempts for a while, and only one request at a time may refresh
+ * the value; everyone else gets the last good reading (or nothing).
+ */
 class PublicWeatherService
 {
+    private const KEY = 'public-weather:melaka-current';
+
+    private const LAST_GOOD_KEY = 'public-weather:melaka-current:last-good';
+
+    /** Set after a failed request; while present, no request is made. */
+    private const FAILED_KEY = 'public-weather:melaka-current:failed';
+
+    private const LOCK_KEY = 'public-weather:melaka-current:refresh';
+
+    private const FRESH_MINUTES = 15;
+
+    private const LAST_GOOD_HOURS = 24;
+
+    private const BACKOFF_MINUTES = 10;
+
+    private const CONNECT_TIMEOUT_SECONDS = 2;
+
+    private const TIMEOUT_SECONDS = 3;
+
     public function current(): ?array
     {
-        $key = 'public-weather:melaka-current';
-        $lastGoodKey = 'public-weather:melaka-current:last-good';
+        $fresh = $this->normalizeWeather(Cache::get(self::KEY), false);
+        if ($fresh !== null) {
+            return $fresh;
+        }
 
-        if (Cache::has($key)) {
-            $cached = Cache::get($key);
+        // Recently failed: don't make visitors wait on the API again yet.
+        if (Cache::has(self::FAILED_KEY)) {
+            return $this->lastGood();
+        }
 
-            $normalizedCurrent = $this->normalizeWeather($cached, false);
-
-            if ($normalizedCurrent !== null) {
-                return $normalizedCurrent;
-            }
-
-            $lastGood = Cache::get($lastGoodKey);
-
-            return $this->normalizeWeather($lastGood, true);
+        // Another request is already refreshing it.
+        $lock = Cache::lock(self::LOCK_KEY, self::CONNECT_TIMEOUT_SECONDS + self::TIMEOUT_SECONDS + 5);
+        if (! $lock->get()) {
+            return $this->lastGood();
         }
 
         try {
-            try {
-                $response = $this->requestCurrent(false);
-            } catch (\Throwable $e) {
-                if (! str_contains($e->getMessage(), 'cURL error 77')) {
-                    throw $e;
-                }
-
-                // Fallback for environments with broken CA bundle path.
-                $response = $this->requestCurrent(true);
-            }
-
-            if (! $response->successful() || ! is_numeric($response->json('current.temperature_2m'))) {
-                throw new \RuntimeException('Open-Meteo response tidak sah: HTTP '.$response->status());
-            }
-
-            $data = [
-                'location' => 'Durian Tunggal',
-                'temperature' => (int) round((float) $response->json('current.temperature_2m')),
-                'observed_at' => now()->toIso8601String(),
-                'is_stale' => false,
-            ];
-
-            Cache::put($key, $data, now()->addMinutes(10));
-            Cache::put($lastGoodKey, $data, now()->addHours(6));
+            $data = $this->fetch();
+            Cache::put(self::KEY, $data, now()->addMinutes(self::FRESH_MINUTES));
+            Cache::put(self::LAST_GOOD_KEY, $data, now()->addHours(self::LAST_GOOD_HOURS));
+            Cache::forget(self::FAILED_KEY);
 
             return $data;
         } catch (\Throwable $e) {
             Log::warning('Gagal mengambil data cuaca', ['error' => $e->getMessage()]);
+            Cache::put(self::FAILED_KEY, true, now()->addMinutes(self::BACKOFF_MINUTES));
 
-            Cache::put($key, null, now()->addMinutes(2));
+            return $this->lastGood();
+        } finally {
+            $lock->release();
+        }
+    }
 
-            $lastGood = Cache::get($lastGoodKey);
-
-            $normalizedLastGood = $this->normalizeWeather($lastGood, true);
-
-            if ($normalizedLastGood !== null) {
-                return $normalizedLastGood;
+    private function fetch(): array
+    {
+        try {
+            $response = $this->requestCurrent(false);
+        } catch (\Throwable $e) {
+            if (! str_contains($e->getMessage(), 'cURL error 77')) {
+                throw $e;
             }
 
-            return null;
+            // Fallback for environments with broken CA bundle path.
+            $response = $this->requestCurrent(true);
         }
+
+        if (! $response->successful() || ! is_numeric($response->json('current.temperature_2m'))) {
+            throw new \RuntimeException('Open-Meteo response tidak sah: HTTP '.$response->status());
+        }
+
+        return [
+            'location' => 'Durian Tunggal',
+            'temperature' => (int) round((float) $response->json('current.temperature_2m')),
+            'observed_at' => now()->toIso8601String(),
+            'is_stale' => false,
+        ];
+    }
+
+    private function lastGood(): ?array
+    {
+        return $this->normalizeWeather(Cache::get(self::LAST_GOOD_KEY), true);
     }
 
     private function requestCurrent(bool $withoutVerifying): Response
     {
-        $request = Http::timeout(10)
-            ->retry(2, 100);
+        $request = Http::connectTimeout(self::CONNECT_TIMEOUT_SECONDS)
+            ->timeout(self::TIMEOUT_SECONDS);
 
         if ($withoutVerifying) {
             $request = $request->withoutVerifying();
