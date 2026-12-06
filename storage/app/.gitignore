@@ -3,3 +3,6 @@
 incident-*/
 deploy-backup-*/
 venue-split-backups/
+
+# Local disk root (uploads, data-fix snapshots) - runtime data, never commit
+private/
