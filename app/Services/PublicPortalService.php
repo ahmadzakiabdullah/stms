@@ -1209,7 +1209,7 @@ class PublicPortalService
                     'standings' => $hasResults ? $standings->values()->map(fn (array $row) => [
                         'rank' => $row['rank'],
                         'team' => $team($participantsById->get($row['participant_id'])),
-                        ...collect($row)->only(['played', 'won', 'drawn', 'lost', 'goals_for', 'goals_against', 'goal_difference', 'points'])->all(),
+                        ...collect($row)->only(['played', 'won', 'drawn', 'lost', 'goals_for', 'goals_against', 'goal_difference', 'points', 'round_points'])->all(),
                     ])->filter(fn (array $row) => $row['team'] !== null)->values()->all() : [],
                     'fixtures' => $fixtures->filter(fn (array $match) => $match['pool_id'] === $pool->id)->values()->all(),
                 ];

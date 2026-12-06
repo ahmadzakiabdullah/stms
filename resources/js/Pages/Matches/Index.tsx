@@ -19,6 +19,7 @@ import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { BarChart3, CalendarDays, Eye, Pencil, Plus, RefreshCw, Save, Search, Swords, Trash2, Trophy, Users, X } from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import Pagination from '@/components/Pagination';
+import { RoundPointsTable, type RoundPoints } from '@/components/RoundPointsTable';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EmptyState } from '@/components/EmptyState';
 import { PageHeader } from '@/components/PageHeader';
@@ -38,7 +39,9 @@ interface StandingRow {
     goals_against: number;
     goal_difference: number;
     points: number;
-    participant?: { id: string; name: string; team_name?: string; logo_url?: string | null; inverse_logo_url?: string | null } | null;
+    rank?: number;
+    round_points?: RoundPoints;
+    participant?: { id: string; name: string; team_name?: string; short_name?: string | null; logo_url?: string | null; inverse_logo_url?: string | null } | null;
 }
 
 interface PoolWithRelations extends Pool {
@@ -174,6 +177,26 @@ function StatCard({ label, value, tone }: { label: string; value: number; tone?:
     );
 }
 
+/** Round-by-round league points under the table; open by default for a round robin. */
+function RoundPointsSection({ standings, open }: { standings: StandingRow[]; open: boolean }) {
+    const { t } = useI18n();
+    const teams = standings.map((row) => ({
+        id: row.participant_id,
+        label: row.participant?.short_name || participantName(row.participant, 'Unknown'),
+        title: row.participant?.team_name || row.participant?.name,
+        points: row.points,
+        round_points: row.round_points,
+    }));
+    if (!teams.some((team) => (team.round_points ?? []).length > 0)) return null;
+
+    return (
+        <details open={open} className="mt-3 rounded-lg border">
+            <summary className="cursor-pointer select-none px-3 py-2 text-sm font-medium">{t('Points by round')}</summary>
+            <RoundPointsTable teams={teams} className="border-t" />
+        </details>
+    );
+}
+
 function LeagueTable({ standings }: { standings: StandingRow[] }) {
     const { t } = useI18n();
     return (
@@ -200,7 +223,7 @@ function LeagueTable({ standings }: { standings: StandingRow[] }) {
 
                         return (
                             <TableRow key={row.participant_id} className={isLeader ? 'bg-emerald-50/60 dark:bg-emerald-950/20' : ''}>
-                                <TableCell className="font-medium">{index + 1}</TableCell>
+                                <TableCell className="font-medium">{row.rank ?? index + 1}</TableCell>
                                 <TableCell>
                                     <div className="flex items-center gap-2">
                                         <ParticipantLogo participant={row.participant ?? { name }} size="xs" alt="" />
@@ -957,6 +980,7 @@ export default function MatchesIndex({ events, drawnEventIds, selectedEventId, p
                                             {t('League Table')}
                                         </div>
                                         <LeagueTable standings={pool.standings} />
+                                        <RoundPointsSection standings={pool.standings} open={selectedEvent?.format === 'league'} />
                                     </div>
                                 )}
 

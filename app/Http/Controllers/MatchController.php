@@ -84,7 +84,7 @@ class MatchController extends Controller
                             return [
                                 ...$row,
                                 'participant' => $participant
-                                    ? ['id' => $participant->id, 'name' => $participant->name, 'team_name' => $participant->team_name, 'logo_url' => $participant->logo_url, 'inverse_logo_url' => $participant->inverse_logo_url]
+                                    ? ['id' => $participant->id, 'name' => $participant->name, 'team_name' => $participant->team_name, 'short_name' => $participant->publicShortName(), 'logo_url' => $participant->logo_url, 'inverse_logo_url' => $participant->inverse_logo_url]
                                     : null,
                             ];
                         })->values(),

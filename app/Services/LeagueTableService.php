@@ -20,6 +20,10 @@ class LeagueTableService
      * Each row carries a rank: teams level on points and every tiebreaker
      * share it. Teams that share a rank keep their pool order.
      *
+     * Each row also carries round_points: the league points earned in each
+     * round (fixture round number), as a list of {round, points} ordered by
+     * round. A fixture without a round number is listed with round null.
+     *
      * With $officialOnly, only approved/locked results count, so public pages
      * never reflect a score that is still awaiting verification.
      */
@@ -43,12 +47,13 @@ class LeagueTableService
 
                 $home = $result->score_home ?? 0;
                 $away = $result->score_away ?? 0;
-                $this->applyOutcome($rows, $fixture->home_participant_id, $home, $away, $rules);
-                $this->applyOutcome($rows, $fixture->away_participant_id, $away, $home, $rules);
+                $this->applyOutcome($rows, $fixture->home_participant_id, $home, $away, $rules, $fixture->round);
+                $this->applyOutcome($rows, $fixture->away_participant_id, $away, $home, $rules, $fixture->round);
                 $matches[] = [$fixture->home_participant_id, $fixture->away_participant_id, $home, $away];
             });
 
         $this->applySonnebornBerger($rows, $matches);
+        $rows->transform(fn (array $row) => [...$row, 'round_points' => $this->roundPointsList($row['round_points'])]);
 
         return $this->rank($rows->values()->all(), $matches, $rules);
     }
@@ -200,10 +205,11 @@ class LeagueTableService
             'goal_difference' => 0,
             'points' => 0,
             'sonneborn_berger' => 0,
+            'round_points' => [],
         ];
     }
 
-    protected function applyOutcome(Collection $rows, string $participantId, int|float $goalsFor, int|float $goalsAgainst, LeagueRules $rules): void
+    protected function applyOutcome(Collection $rows, string $participantId, int|float $goalsFor, int|float $goalsAgainst, LeagueRules $rules, ?int $round = null): void
     {
         $row = $rows->get($participantId) ?? $this->emptyRow($participantId);
         $outcome = $this->outcome($goalsFor, $goalsAgainst);
@@ -220,9 +226,28 @@ class LeagueTableService
         };
         $row['wins'] = $row['won'];
 
+        // Keyed while building ('' for no round); turned into a list at the end.
+        $roundKey = $round === null ? '' : (string) $round;
+        $row['round_points'][$roundKey] = $this->tidy(($row['round_points'][$roundKey] ?? 0) + $rules->pointsFor($outcome));
+
         $row['points'] = $this->tidy(($row['won'] * $rules->winPoints) + ($row['drawn'] * $rules->drawPoints) + ($row['lost'] * $rules->lossPoints));
 
         $rows->put($participantId, $row);
+    }
+
+    /**
+     * @param  array<string, int|float>  $byRound
+     * @return list<array{round: int|null, points: int|float}>
+     */
+    protected function roundPointsList(array $byRound): array
+    {
+        $list = [];
+        foreach ($byRound as $round => $points) {
+            $list[] = ['round' => $round === '' ? null : (int) $round, 'points' => $points];
+        }
+        usort($list, fn (array $left, array $right) => ($left['round'] ?? PHP_INT_MAX) <=> ($right['round'] ?? PHP_INT_MAX));
+
+        return $list;
     }
 
     /** Whole numbers as int, others rounded to two decimals (no 0.30000000004). */
