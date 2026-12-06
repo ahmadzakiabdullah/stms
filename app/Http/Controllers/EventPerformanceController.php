@@ -7,6 +7,7 @@ use App\Actions\EventPerformances\TransitionEventPerformances;
 use App\Http\Requests\EventPerformance\SavePerformancesRequest;
 use App\Http\Requests\EventPerformance\UnapprovePerformancesRequest;
 use App\Models\Event;
+use App\Models\User;
 use App\Services\PerformanceService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
@@ -18,6 +19,56 @@ use Inertia\Response;
  */
 class EventPerformanceController extends Controller
 {
+    /**
+     * The timed events the user records results for, so admin-sport and
+     * technical-sport users have their own way in (the events list only
+     * shows its actions to super-admins).
+     */
+    public function index(): Response
+    {
+        $user = auth()->user();
+        abort_unless(
+            $user->hasAnyRole(['super-admin', 'org-admin', ...User::SPORT_MANAGER_ROLES])
+                || $user->checkPermissionTo('manage_results'),
+            403
+        );
+
+        $query = Event::query()
+            ->where('format', Event::FORMAT_TIMED)
+            ->with(['tournament:id,name', 'sport:id,name', 'sportCategory:id,name'])
+            ->withCount([
+                'eventParticipants as confirmed_count' => fn ($q) => $q->where('status', 'confirmed'),
+                'performances as recorded_count',
+            ])
+            ->orderBy('start_date')
+            ->orderBy('name');
+
+        if ($user->hasRole('admin-sport') && ! $user->hasAnyRole(['super-admin', 'org-admin', 'technical-sport'])) {
+            $query->whereIn('sport_id', $user->sports()->pluck('sports.id'));
+        }
+
+        $events = $query->get()
+            ->filter(fn (Event $event) => $user->can('view', $event))
+            ->map(fn (Event $event) => [
+                'id' => $event->id,
+                'slug' => $event->slug,
+                'name' => $event->name,
+                'tournament' => $event->tournament?->name,
+                'sport' => $event->sport?->name,
+                'category' => $event->sportCategory?->name,
+                'start_date' => $event->start_date?->toDateString(),
+                'end_date' => $event->end_date?->toDateString(),
+                'confirmed_count' => $event->confirmed_count,
+                'recorded_count' => $event->recorded_count,
+                'approved_at' => $event->performances_approved_at?->toIso8601String(),
+                'can_record' => $user->can('recordPerformances', $event),
+            ])
+            ->values()
+            ->all();
+
+        return Inertia::render('Performances/List', ['events' => $events]);
+    }
+
     public function show(Event $event, PerformanceService $performanceService): Response|RedirectResponse
     {
         Gate::authorize('view', $event);

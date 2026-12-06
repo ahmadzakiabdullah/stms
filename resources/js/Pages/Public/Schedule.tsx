@@ -16,7 +16,7 @@ import { type FollowableFaculty } from '@/components/PublicMyFaculty';
 import { sportEventLabel } from '@/lib/eventLabel';
 import { matchNumberLabelFromParts } from '@/lib/matchNumber';
 import { Link, router } from '@inertiajs/react';
-import { CalendarDays, Clock3, List, Printer, Radio, Rows3, Search, SlidersHorizontal, Star, Trophy, X } from 'lucide-react';
+import { CalendarDays, Clock3, List, MapPin, Printer, Radio, Rows3, Search, SlidersHorizontal, Star, Timer, Trophy, Users, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 type Props = {
@@ -34,6 +34,22 @@ type Props = {
     days?: { key: string; count: number }[];
     total_matches?: number;
     faculties?: FollowableFaculty[];
+    /** Timed events (e.g. cycling) running on the chosen day: they have no matches. */
+    timed_events?: TimedScheduleEvent[];
+    total_timed_events?: number;
+};
+
+type TimedScheduleEvent = {
+    id: string;
+    name: string;
+    sport: string | null;
+    sport_slug: string | null;
+    category: string | null;
+    start_date: string | null;
+    end_date: string | null;
+    venues: string[];
+    entries: number;
+    official: boolean;
 };
 
 type TabType = 'all' | 'live' | 'upcoming' | 'completed';
@@ -75,7 +91,7 @@ const byTime = (a: ScheduleMatch, b: ScheduleMatch) => matchTime(a) - matchTime(
 const matchLabel = (match: ScheduleMatch) => match.display_code || match.match_code || matchNumberLabelFromParts(match.match_number, match.sport, match.category, match.event);
 
 /** Props a day change or refresh asks the server for; the rest of the page stays as it is. */
-const DAY_PROPS = ['upcoming', 'completed', 'day', 'days', 'total_matches', 'updated_at'];
+const DAY_PROPS = ['upcoming', 'completed', 'day', 'days', 'total_matches', 'timed_events', 'total_timed_events', 'updated_at'];
 const TAB_KEYS: TabType[] = ['all', 'live', 'upcoming', 'completed'];
 /** Faculties appear in links by their short name (?faculty=FTMK), which reads better than an id. */
 const facultyParam = (faculty: FollowableFaculty) => faculty.short_name || faculty.id;
@@ -88,7 +104,7 @@ const tabs: { key: TabType; label: string; icon: typeof CalendarDays }[] = [
     { key: 'completed', label: 'Completed', icon: Trophy },
 ];
 
-export default function SchedulePage({ app_name, competition, upcoming = [], completed = [], sports_catalog = [], venues = [], updated_at, error = null, day: activeDay = ALL_DAYS, days: dayList = [], total_matches, faculties = [] }: Props) {
+export default function SchedulePage({ app_name, competition, upcoming = [], completed = [], sports_catalog = [], venues = [], updated_at, error = null, day: activeDay = ALL_DAYS, days: dayList = [], total_matches, faculties = [], timed_events = [], total_timed_events = 0 }: Props) {
     const { t, locale } = useI18n();
     // Every filter starts from the URL, so a link shared from this page opens the same view.
     const [activeTab, setActiveTab] = useState<TabType>(() => TAB_KEYS.find(key => key === initialQueryParam('tab')) ?? 'all');
@@ -120,9 +136,12 @@ export default function SchedulePage({ app_name, competition, upcoming = [], com
             if (!match.sport) return;
             counts.set(match.sport, (counts.get(match.sport) ?? 0) + 1);
         });
+        timed_events.forEach(event => {
+            if (event.sport) counts.set(event.sport, (counts.get(event.sport) ?? 0) + 1);
+        });
 
         return counts;
-    }, [allMatches]);
+    }, [allMatches, timed_events]);
 
     const categoryOptions = useMemo(() => {
         const source = sportFilter ? sports_catalog.filter(s => s.name === sportFilter) : sports_catalog;
@@ -138,9 +157,13 @@ export default function SchedulePage({ app_name, competition, upcoming = [], com
             if (!match.category) return;
             counts.set(match.category, (counts.get(match.category) ?? 0) + 1);
         });
+        timed_events.forEach(event => {
+            if (!event.category || (sportFilter && event.sport !== sportFilter)) return;
+            counts.set(event.category, (counts.get(event.category) ?? 0) + 1);
+        });
 
         return counts;
-    }, [allMatches, sportFilter]);
+    }, [allMatches, sportFilter, timed_events]);
 
     const baseMatches = useMemo(() => {
         let matches = allMatches[activeTab];
@@ -179,6 +202,21 @@ export default function SchedulePage({ app_name, competition, upcoming = [], com
 
     // The server sends only the chosen day, so the filters above already work on that day.
     const filteredMatches = baseMatches;
+
+    // Timed events follow the same filters; they are never live, and count as completed once official.
+    const filteredTimed = useMemo(() => {
+        if (activeTab === 'live') return [];
+        const query = searchQuery.trim().toLowerCase();
+
+        return timed_events.filter(event =>
+            (activeTab !== 'completed' || event.official) &&
+            (activeTab !== 'upcoming' || !event.official) &&
+            (!sportFilter || event.sport === sportFilter) &&
+            (!categoryFilter || event.category === categoryFilter) &&
+            (!venueFilter || event.venues.includes(venueFilter)) &&
+            (!query || [event.name, event.sport, ...event.venues].some(value => (value || '').toLowerCase().includes(query)))
+        );
+    }, [timed_events, activeTab, sportFilter, categoryFilter, venueFilter, searchQuery]);
     const today = todayKey();
     const shownDay = loadingDay ?? activeDay;
     const selectedFaculty = faculties.find(faculty => faculty.id === facultyFilter);
@@ -347,7 +385,7 @@ export default function SchedulePage({ app_name, competition, upcoming = [], com
                     )}
                 </PublicPageHero>
 
-                {!error && upcoming.length === 0 && completed.length === 0 && (
+                {!error && upcoming.length === 0 && completed.length === 0 && timed_events.length === 0 && (
                     <div role="status" className="mx-auto mt-8 flex max-w-7xl flex-col gap-4 rounded-2xl border border-[var(--public-primary-border)] bg-[var(--public-primary-soft)] px-5 py-4 text-sm text-[var(--public-text)] sm:flex-row sm:items-center sm:justify-between sm:px-6">
                         <div className="flex items-start gap-3">
                             <CalendarDays className="mt-0.5 size-5 shrink-0 text-[var(--public-primary)]" aria-hidden="true" />
@@ -406,7 +444,7 @@ export default function SchedulePage({ app_name, competition, upcoming = [], com
                     <div className="mb-6 space-y-4 print:hidden sm:mb-8 sm:space-y-6">
                         {dayList.length > 1 && (
                             <div role="group" aria-label={t('Pick a day')} className="-mx-4 flex snap-x scroll-px-4 gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
-                                <DayChip pressed={shownDay === ALL_DAYS} onClick={() => showDay(ALL_DAYS)} label={t('All days')} count={total_matches ?? dayList.reduce((sum, item) => sum + item.count, 0)} />
+                                <DayChip pressed={shownDay === ALL_DAYS} onClick={() => showDay(ALL_DAYS)} label={t('All days')} count={total_matches !== undefined ? total_matches + total_timed_events : dayList.reduce((sum, item) => sum + item.count, 0)} />
                                 {dayList.map(({ key, count }) => (
                                     <DayChip key={key} pressed={shownDay === key} onClick={() => showDay(key)} label={dayChipLabel(key)} count={count} today={key === today} />
                                 ))}
@@ -418,10 +456,10 @@ export default function SchedulePage({ app_name, competition, upcoming = [], com
                                 {tabs.filter(tab => tab.key !== 'live' || liveCount > 0 || activeTab === 'live').map(tab => {
                                     const Icon = tab.icon;
                                     let count = 0;
-                                    if (tab.key === 'all') count = allMatches.all.length;
+                                    if (tab.key === 'all') count = allMatches.all.length + timed_events.length;
                                     else if (tab.key === 'live') count = liveCount;
-                                    else if (tab.key === 'upcoming') count = upcomingCount;
-                                    else if (tab.key === 'completed') count = completedCount;
+                                    else if (tab.key === 'upcoming') count = upcomingCount + timed_events.filter(event => !event.official).length;
+                                    else if (tab.key === 'completed') count = completedCount + timed_events.filter(event => event.official).length;
 
                                     return (
                                         <Button
@@ -558,7 +596,23 @@ export default function SchedulePage({ app_name, competition, upcoming = [], com
                     </div>
 
                     <div aria-busy={loadingDay !== null} className={`transition-opacity ${loadingDay !== null ? 'opacity-50' : ''}`}>
-                    {dayGroups.length === 0 ? (
+                    {filteredTimed.length > 0 && (
+                        <section aria-labelledby="timed-events-title" className="mb-8">
+                            <div className="mb-4 flex items-center gap-3">
+                                <div className="flex size-10 items-center justify-center rounded-xl bg-[var(--public-primary-soft)] text-[var(--public-primary)]">
+                                    <Timer className="size-5" />
+                                </div>
+                                <div>
+                                    <h2 id="timed-events-title" className="text-lg font-black tracking-[-.02em] text-[var(--public-text)]">{t('Timed events')}</h2>
+                                    <p className="text-xs font-semibold text-[var(--public-dark-faint)]">{t('Ranked by recorded time, with no head-to-head matches.')}</p>
+                                </div>
+                            </div>
+                            <div className="grid gap-3 md:grid-cols-2">
+                                {filteredTimed.map(event => <TimedEventCard key={event.id} event={event} locale={locale} t={t} />)}
+                            </div>
+                        </section>
+                    )}
+                    {dayGroups.length === 0 && filteredTimed.length > 0 ? null : dayGroups.length === 0 ? (
                         <div className="space-y-4">
                             <PublicEmptyState text={t('No matches match your current filters.')} />
                             {activeDay !== ALL_DAYS && (
@@ -614,6 +668,42 @@ export default function SchedulePage({ app_name, competition, upcoming = [], com
                 </div>
             </main>
         </PublicLayout>
+    );
+}
+
+function TimedEventCard({ event, locale, t }: { event: TimedScheduleEvent; locale: string; t: (key: string) => string }) {
+    return (
+        <article className="public-card flex flex-col gap-3 p-4 print:break-inside-avoid print:rounded-none print:border print:shadow-none">
+            <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                    <p className="text-xs font-bold uppercase tracking-wide text-[var(--public-primary)]">
+                        {[event.sport, event.category].filter(Boolean).join(' · ')}
+                    </p>
+                    <h3 className="mt-1 text-base font-black text-[var(--public-text)]">{event.name}</h3>
+                </div>
+                <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-black ${event.official ? 'bg-emerald-600 text-white' : 'bg-[var(--public-dark-soft)] text-[var(--public-text)]'}`}>
+                    {event.official ? t('Official results') : t('Timed (fastest wins)')}
+                </span>
+            </div>
+            <ul className="space-y-1.5 text-sm font-semibold text-[var(--public-dark-faint)]">
+                {event.start_date && (
+                    <li className="flex items-center gap-2"><CalendarDays className="size-4 shrink-0" aria-hidden="true" />{formatDateRange(event.start_date, event.end_date && event.end_date !== event.start_date ? event.end_date : null, locale)}</li>
+                )}
+                {event.venues.length > 0 && (
+                    <li className="flex items-center gap-2"><MapPin className="size-4 shrink-0" aria-hidden="true" />{event.venues.join(', ')}</li>
+                )}
+                {event.entries > 0 && (
+                    <li className="flex items-center gap-2"><Users className="size-4 shrink-0" aria-hidden="true" />{event.entries} {t('faculties taking part')}</li>
+                )}
+            </ul>
+            {event.sport_slug && (
+                <div className="mt-auto">
+                    <Button asChild variant={event.official ? 'default' : 'outline'} size="sm">
+                        <Link href={route('public.sports.show', event.sport_slug)}>{event.official ? t('View results') : t('Event details')}</Link>
+                    </Button>
+                </div>
+            )}
+        </article>
     );
 }
 

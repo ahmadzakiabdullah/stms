@@ -23,6 +23,7 @@ import {
     ShieldCheck,
     Swords,
     Target,
+    Timer,
     Trophy,
     UserCircle,
     Users,
@@ -89,6 +90,7 @@ const navSections: NavSection[] = [
         items: [
             { label: 'Matches', icon: Swords, href: 'matches.index', active: 'matches.index', roles: systemRoles.competition },
             { label: 'Results', icon: Trophy, href: 'results.index', active: 'results.index', roles: systemRoles.competition },
+            { label: 'Timed Results', icon: Timer, href: 'performances.index', active: 'performances.index', roles: systemRoles.competition },
             { label: 'Rankings', icon: Award, href: 'rankings.index', active: 'rankings.index', roles: systemRoles.competition },
             { label: 'Public Schedule & Results', icon: Calendar, href: 'public.schedule', active: 'public.schedule', roles: systemRoles.faculty },
         ],

@@ -96,6 +96,14 @@ class PublicPortalController extends Controller
             : self::SCHEDULE_TBC_DAY;
         $counts = $matches->countBy($dayOf);
 
+        // Timed events (e.g. cycling) have no matches: they appear on every day they run.
+        $timedEvents = $data['timed_events'] ?? [];
+        foreach ($timedEvents as $event) {
+            foreach ($this->timedEventDays($event) as $key) {
+                $counts[$key] = ($counts[$key] ?? 0) + 1;
+            }
+        }
+
         // A link to one match (?match=<id>, e.g. from the homepage) opens that match's day.
         $target = $matches->firstWhere('id', (string) $request->query('match', ''));
         $requested = $target ? $dayOf($target) : (string) $request->query('day', '');
@@ -128,7 +136,35 @@ class PublicPortalController extends Controller
             'day' => $day,
             'days' => $days,
             'total_matches' => $matches->count(),
+            'timed_events' => $day === self::SCHEDULE_ALL_DAYS
+                ? $timedEvents
+                : array_values(array_filter($timedEvents, fn (array $event) => in_array($day, $this->timedEventDays($event), true))),
+            'total_timed_events' => count($timedEvents),
         ]);
+    }
+
+    /**
+     * The schedule days (Y-m-d) a timed event runs on, or the "date to be
+     * confirmed" day when it has no start date. Capped so a mistyped end
+     * date cannot flood the day picker.
+     *
+     * @param  array{start_date: ?string, end_date: ?string}  $event
+     * @return list<string>
+     */
+    private function timedEventDays(array $event): array
+    {
+        if (! $event['start_date']) {
+            return [self::SCHEDULE_TBC_DAY];
+        }
+
+        $start = CarbonImmutable::parse($event['start_date']);
+        $end = $event['end_date'] ? CarbonImmutable::parse($event['end_date']) : $start;
+        $days = [];
+        for ($day = $start; $day->lte($end) && count($days) < 31; $day = $day->addDay()) {
+            $days[] = $day->toDateString();
+        }
+
+        return $days ?: [$start->toDateString()];
     }
 
     public function athletes(Request $request, PublicPortalService $service): Response
