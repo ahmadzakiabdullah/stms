@@ -459,22 +459,23 @@ function RegistrationWindow({ label, detail, start, end, status, locale, t }: {
 function PodiumCard({ row, t, locale }: { row: MedalRow; t: Translate; locale: string }) {
     const displayName = locale === 'ms' ? (row.participant_name_ms || row.participant_name) : row.participant_name;
     const isWinner = row.rank === 1;
-    const medalTone = row.rank === 1 ? 'bg-[var(--public-highlight)] text-[var(--public-dark)]' : row.rank === 2 ? 'bg-[var(--public-dark-border)] text-[var(--public-text)]' : 'bg-amber-700 text-white';
+    const medalTone = row.rank === 1 ? 'bg-[var(--public-highlight)] text-[var(--public-dark)]' : row.rank === 2 ? 'bg-slate-400 text-white' : 'bg-amber-700 text-white';
+    const medalRing = row.rank === 1 ? 'ring-[var(--public-highlight)]' : row.rank === 2 ? 'ring-slate-400' : 'ring-amber-700';
 
     return <article className={`flex min-w-0 flex-col items-center text-center ${isWinner ? 'order-2' : row.rank === 2 ? 'order-1' : 'order-3'}`}>
-        <div className={`relative flex ${isWinner ? 'size-20 sm:size-24' : 'size-16 sm:size-20'} items-center justify-center rounded-[1.5rem] ${medalTone} shadow-lg`}>
-            <ParticipantLogo participant={{ name: displayName, logo_url: row.logo_url, inverse_logo_url: row.inverse_logo_url }} size={isWinner ? 'xl' : 'lg'} alt="" className={isWinner ? 'size-16 sm:size-20' : 'size-12 sm:size-16'} />
+        <div className={`relative flex ${isWinner ? 'size-24 sm:size-28' : 'size-20 sm:size-24'} items-center justify-center rounded-[1.5rem] bg-white p-2 ring-4 ${medalRing} shadow-lg`}>
+            <ParticipantLogo participant={{ name: displayName, logo_url: row.logo_url, inverse_logo_url: row.inverse_logo_url }} size={isWinner ? 'xl' : 'lg'} alt="" className="size-full" />
             <span className={`absolute -bottom-2 flex size-7 items-center justify-center rounded-full border-4 border-white text-xs font-black ${medalTone}`}>{row.rank}</span>
         </div>
-        <h4 className={`mt-5 w-full truncate font-black ${isWinner ? 'text-base' : 'text-sm'}`}>{displayName}</h4>
-        <p className="mt-1 text-xs text-[var(--public-dark-faint)]">{row.gold} {t('Gold')} · {row.silver} {t('Silver')} · {row.bronze} {t('Bronze')}</p>
+        <h4 title={displayName} className={`mt-5 line-clamp-2 w-full font-black leading-snug ${isWinner ? 'text-base' : 'text-sm'}`}>{displayName}</h4>
+        <p className="mt-1 text-xs font-semibold text-[var(--public-text)]">{row.gold} {t('Gold')} · {row.silver} {t('Silver')} · {row.bronze} {t('Bronze')}</p>
         <b className={`mt-3 inline-flex items-center rounded-full px-3 py-1 text-sm ${isWinner ? 'bg-[var(--public-highlight-soft)] text-[var(--public-dark)]' : 'bg-[var(--public-background)] text-[var(--public-dark)]'}`}>{row.total_medals} {t('medals')}</b>
     </article>;
 }
 
 function MedalListRow({ row, t, locale }: { row: MedalRow; t: Translate; locale: string }) {
     const displayName = locale === 'ms' ? (row.participant_name_ms || row.participant_name) : row.participant_name;
-    return <div className="flex items-center gap-3 py-4 first:pt-0 last:pb-0"><span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-white/10 text-xs font-black text-[var(--public-highlight)]">{row.rank}</span><ParticipantLogo participant={{ name: displayName, logo_url: row.logo_url, inverse_logo_url: row.inverse_logo_url }} surface="dark" size="sm" alt="" /><div className="min-w-0 flex-1"><p className="truncate text-sm font-black">{displayName}</p><p className="mt-0.5 text-xs text-white/75">{row.gold}G · {row.silver}S · {row.bronze}B</p></div><b className="text-xl text-white">{row.total_medals}</b></div>;
+    return <div className="flex items-center gap-3 py-4 first:pt-0 last:pb-0"><span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-white/10 text-xs font-black text-[var(--public-highlight)]">{row.rank}</span><span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-white p-1"><ParticipantLogo participant={{ name: displayName, logo_url: row.logo_url, inverse_logo_url: row.inverse_logo_url }} size="lg" alt="" className="size-full" /></span><div className="min-w-0 flex-1"><p title={displayName} className="line-clamp-2 text-sm font-black leading-snug">{displayName}</p><p className="mt-0.5 text-xs font-semibold text-white/85">{row.gold}G · {row.silver}S · {row.bronze}B</p></div><b className="text-xl text-white">{row.total_medals}</b></div>;
 }
 
 function ProgressMetric({ value, label, icon: Icon }: { value: number; label: string; icon: ComponentType<{ className?: string }> }) { return <div className="rounded-2xl border border-[var(--public-dark-border)] bg-[var(--public-background)] p-4"><Icon className="size-4 text-[var(--public-primary)]" /><b className="public-display mt-4 block text-3xl font-extrabold text-[var(--public-text)]">{value}</b><span className="text-xs text-[var(--public-dark-faint)]">{label}</span></div>; }
