@@ -44,7 +44,7 @@ class PublicPortalService
     {
         $day = $limit === 'all' ? '' : ':'.now(self::LOCAL_TIMEZONE)->toDateString();
 
-        return 'public-portal:v23:'.$sessionId.':'.$limit.$day;
+        return 'public-portal:v24:'.$sessionId.':'.$limit.$day;
     }
 
     public function data(?int $limit = 12): array
@@ -1420,7 +1420,33 @@ class PublicPortalService
                 ->where('organization_id', $organizationId)
                 ->where('session_id', $session->id)
                 ->where('is_published', true),
-        ])->withCount(['pools', 'eventParticipants as confirmed_entries_count' => fn ($query) => $query->where('status', EventParticipant::STATUS_CONFIRMED)])->get();
+        ])->withCount(['pools', 'eventParticipants as confirmed_entries_count' => fn ($query) => $query->where('status', EventParticipant::STATUS_CONFIRMED)])
+            ->withExists(['matches as has_completed_match' => fn ($query) => $query->where('status', 'completed')])
+            ->get();
+
+        // An event is finished once it has an official gold, the same rule as the medal table.
+        $podium = app(EventPodiumService::class);
+        // Only events with a completed match or approved performances can have one, so the
+        // podium (a few queries per event) is not worked out for events that have not started.
+        $goldByEvent = $catalogEvents
+            ->filter(fn (Event $event) => $event->has_completed_match || $event->performancesApproved())
+            ->mapWithKeys(fn (Event $event) => [$event->id => $podium->medals($event)['gold']]);
+        $goldIds = $goldByEvent->flatten()->unique()->values();
+        $champions = $goldIds->isEmpty() ? collect() : Participant::query()
+            ->whereIn('id', $goldIds)
+            ->get(['id', 'name', 'name_ms', 'logo_path', 'inverse_logo_path'])
+            ->keyBy('id');
+        $championOf = function (Event $event) use ($goldByEvent, $champions): ?array {
+            $champion = $champions->get($goldByEvent->get($event->id)[0] ?? null);
+
+            return $champion ? [
+                'event' => $event->name,
+                'name' => $champion->name,
+                'name_ms' => $champion->name_ms,
+                'logo_url' => $champion->logo_url,
+                'inverse_logo_url' => $champion->inverse_logo_url,
+            ] : null;
+        };
 
         return [
             ...$homeExtras,
@@ -1448,6 +1474,9 @@ class PublicPortalService
                     // Timed events (e.g. cycling) have no draw: ready once entries are confirmed.
                     'has_entries' => $this->hasTimedEntries($events),
                     'icon' => $events->first()->sport?->icon,
+                    'events_total' => $events->count(),
+                    'events_decided' => $events->filter(fn ($event) => filled($goldByEvent->get($event->id)))->count(),
+                    'champions' => $events->sortBy('name')->map($championOf)->filter()->values()->all(),
                     'categories' => $events->map(fn ($event) => $event->sportCategory?->name)->filter()->unique()->sort()->values()->all(),
                     'events' => $events->map(fn ($event) => [
                         'name' => $event->name,

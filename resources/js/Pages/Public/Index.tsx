@@ -19,7 +19,8 @@ import { Activity, ArrowRight, BellRing, CalendarDays, CheckCircle2, Clock3, Map
 import { type ComponentType, Fragment, type ReactNode, useEffect, useState } from 'react';
 
 type Faculty = { id?: string; short_name?: string | null; name: string; name_ms?: string | null; logo_url?: string | null; inverse_logo_url?: string | null } | null;
-type SportCatalogEntry = { name: string; slug?: string | null; icon: string | null; has_groups?: boolean; has_entries?: boolean };
+type SportChampion = { event: string; name: string; name_ms?: string | null; logo_url: string | null; inverse_logo_url: string | null };
+type SportCatalogEntry = { name: string; slug?: string | null; icon: string | null; has_groups?: boolean; has_entries?: boolean; events_total?: number; events_decided?: number; champions?: SportChampion[] };
 type MedalRow = { rank: number; participant_name: string; participant_name_ms?: string | null; logo_url?: string | null; inverse_logo_url?: string | null; gold: number; silver: number; bronze: number; total_medals: number };
 const competitionPhases = [
     { id: 'phase-1', label: 'Phase 1', start_date: '2026-12-04', end_date: '2026-12-06' },
@@ -261,11 +262,16 @@ export default function PublicIndex({ app_name, competition, stats, sports_catal
         <section id="sports" className={`public-below-fold relative scroll-mt-24 border-y border-[var(--public-dark-border)] bg-[var(--public-dark-soft)] ${compactHero ? 'py-14 sm:py-16' : 'py-20 sm:py-24'}`}><div className="mx-auto max-w-7xl px-4 sm:px-6">
             <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end"><PublicSectionHeading eyebrow={t('Sports programme')} title={t('Explore the sports')} description={t('Every official sport and event in the competition.')} /><Link href={route('public.sports')} className="inline-flex min-h-11 items-center gap-2 self-start rounded-xl border border-[var(--public-dark-border)] bg-white px-4 text-sm font-black transition hover:border-[var(--public-primary-border)] hover:text-[var(--public-primary)] sm:self-auto">{t('View all sports')}<ArrowRight className="size-4" /></Link></div>
             <div className={`grid ${compactHero ? 'mt-8 grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8' : 'mt-12 grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5'}`}>
-                {sports_catalog.map(sport => (
+                {sports_catalog.map(sport => { const decided = sport.events_decided ?? 0; const total = sport.events_total ?? 0; const finished = total > 0 && decided >= total; const champions = sport.champions ?? []; return (
                     <Link key={sport.name} href={sport.slug ? route('public.sports.show', sport.slug) : route('public.schedule', { sport: sport.name })} aria-label={`${sport.name} — ${t(sport.slug ? 'View groups & standings' : 'View fixtures')}`} className={`public-card group flex min-w-0 flex-col items-center text-center transition hover:-translate-y-1 ${compactHero ? 'p-2 sm:p-3' : 'p-3 sm:p-4'}`}>
                         <span className="relative z-10 flex aspect-square w-full max-h-56 items-center justify-center overflow-hidden rounded-2xl bg-[var(--public-primary-soft)]">
                             <SafeImage src={sport.icon} alt={`${sport.name} mascot`} className="size-full object-contain p-1 drop-shadow-lg transition-transform duration-300 group-hover:scale-105" fallback={<SportIcon name={sport.name} className="text-6xl leading-none" />} />
-                            {!compactHero && (sport.has_groups || sport.has_entries) ? (
+                            {decided > 0 ? (
+                                <span className={`absolute left-2 top-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-black uppercase tracking-wide shadow-sm ${finished ? 'bg-[var(--public-dark)] text-white' : 'bg-white text-[var(--public-dark)] ring-1 ring-[var(--public-dark-border)]'}`}>
+                                    <CheckCircle2 aria-hidden="true" className={`size-3.5 ${finished ? 'text-[var(--public-highlight)]' : 'text-emerald-600'}`} />
+                                    <span className={compactHero ? 'sr-only' : undefined}>{finished ? t('Finished') : `${decided}/${total} ${t('finished')}`}</span>
+                                </span>
+                            ) : !compactHero && (sport.has_groups || sport.has_entries) ? (
                                 <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2 py-0.5 text-xs font-black uppercase tracking-wide text-white shadow-sm sm:text-xs">
                                     <span aria-hidden="true" className="size-1.5 rounded-full bg-white" />
                                     {sport.has_groups ? t('Groups ready') : t('Entries ready')}
@@ -273,8 +279,20 @@ export default function PublicIndex({ app_name, competition, stats, sports_catal
                             ) : null}
                         </span>
                         <span className={`mt-3 line-clamp-2 font-black text-[var(--public-text)] ${compactHero ? 'text-xs sm:text-sm' : 'text-sm sm:text-base'}`}>{sport.name}</span>
+                        {champions.length > 0 && (
+                            <span className="mt-2 flex max-w-full items-center justify-center gap-1.5 rounded-full bg-[var(--public-highlight-soft)] px-2 py-1">
+                                <Medal aria-hidden="true" className="size-3.5 shrink-0 text-[var(--public-highlight)]" />
+                                {champions.slice(0, 3).map(champion => { const championName = locale === 'ms' ? (champion.name_ms || champion.name) : champion.name; return (
+                                    <span key={champion.event} title={`${t('Champion')} ${champion.event}: ${championName}`} className="flex min-w-0 items-center gap-1">
+                                        <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-white p-0.5"><ParticipantLogo participant={{ name: championName, logo_url: champion.logo_url, inverse_logo_url: champion.inverse_logo_url }} size="xs" alt="" className="size-full" /></span>
+                                        {champions.length === 1 && !compactHero && <span className="truncate text-xs font-bold text-[var(--public-text)]">{championName}</span>}
+                                        <span className="sr-only">{`${t('Champion')} ${champion.event}: ${championName}`}</span>
+                                    </span>
+                                ); })}
+                            </span>
+                        )}
                     </Link>
-                ))}
+                ); })}
             </div>
         </div></section>
     );

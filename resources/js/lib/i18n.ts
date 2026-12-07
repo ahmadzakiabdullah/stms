@@ -3333,6 +3333,9 @@ const sportDesk: Record<string, string> = {
     'Enter a number': 'Masukkan nombor',
     'Use whole or half points': 'Guna mata penuh atau separuh',
     'Chess: win 1, draw 0.5, loss 0; tiebreakers total score for (board points), head-to-head, Sonneborn-Berger.': 'Catur: menang 1, seri 0.5, kalah 0; tiebreak jumlah skor (mata papan), pertemuan sesama sendiri, Sonneborn-Berger.',
+    // Finished sports on the home page
+    'finished': 'selesai',
+    'Champion': 'Juara',
 };
 Object.assign(en, Object.fromEntries(Object.keys(sportDesk).filter((key) => !(key in en)).map((key) => [key, key])));
 Object.assign(ms, sportDesk);

@@ -1070,6 +1070,30 @@ class PublicPortalTest extends TestCase
             ->where('sports_catalog.1.has_groups', false));
     }
 
+    public function test_homepage_sport_catalog_marks_finished_events_and_their_champions(): void
+    {
+        $organization = Organization::factory()->create(['is_active' => true]);
+        $session = Session::factory()->create(['organization_id' => $organization->id, 'is_active' => true]);
+        config(['app.public_org_slug' => $organization->slug, 'app.public_session_slug' => $session->slug]);
+        $tournament = Tournament::factory()->forSession($session)->create();
+        $sport = Sport::factory()->create(['organization_id' => $organization->id, 'name' => 'Badminton', 'slug' => 'badminton']);
+        $finished = Event::factory()->forTournament($tournament)->create(['sport_id' => $sport->id, 'name' => 'Badminton Campuran']);
+        Event::factory()->forTournament($tournament)->create(['sport_id' => $sport->id, 'name' => 'Badminton Lelaki']);
+        $faculty = fn (string $name) => Participant::factory()->create(['organization_id' => $organization->id, 'session_id' => $session->id, 'is_active' => true, 'name' => $name]);
+        [$alpha, $beta] = [$faculty('Fakulti A'), $faculty('Fakulti B')];
+
+        $final = Fixture::factory()->completed()->create(['organization_id' => $organization->id, 'event_id' => $finished->id, 'stage' => 'final', 'home_participant_id' => $alpha->id, 'away_participant_id' => $beta->id]);
+        Result::factory()->forOrganization($organization)->create(['match_id' => $final->id, 'score_home' => 2, 'score_away' => 1, 'winner_participant_id' => $alpha->id, 'status' => Result::STATUS_APPROVED]);
+
+        $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('Public/Index')
+            ->where('sports_catalog.0.events_total', 2)
+            ->where('sports_catalog.0.events_decided', 1)
+            ->has('sports_catalog.0.champions', 1)
+            ->where('sports_catalog.0.champions.0.event', 'Badminton Campuran')
+            ->where('sports_catalog.0.champions.0.name', 'Fakulti A'));
+    }
+
     public function test_homepage_progress_counts_every_completed_match_not_just_the_listed_ones(): void
     {
         $organization = Organization::factory()->create(['is_active' => true]);
