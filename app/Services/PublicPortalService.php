@@ -1420,13 +1420,20 @@ class PublicPortalService
                 ->where('organization_id', $organizationId)
                 ->where('session_id', $session->id)
                 ->where('is_published', true),
-        ])->withCount(['pools', 'eventParticipants as confirmed_entries_count' => fn ($query) => $query->where('status', EventParticipant::STATUS_CONFIRMED)])->get();
+        ])->withCount(['pools', 'eventParticipants as confirmed_entries_count' => fn ($query) => $query->where('status', EventParticipant::STATUS_CONFIRMED)])
+            ->withExists(['matches as has_completed_match' => fn ($query) => $query->where('status', 'completed')])
+            ->get();
 
         // An event is finished once it has an official gold, the same rule as the medal table.
         $podium = app(EventPodiumService::class);
-        $goldByEvent = $catalogEvents->mapWithKeys(fn (Event $event) => [$event->id => $podium->medals($event)['gold']]);
-        $champions = Participant::query()
-            ->whereIn('id', $goldByEvent->flatten()->unique()->values())
+        // Only events with a completed match or approved performances can have one, so the
+        // podium (a few queries per event) is not worked out for events that have not started.
+        $goldByEvent = $catalogEvents
+            ->filter(fn (Event $event) => $event->has_completed_match || $event->performancesApproved())
+            ->mapWithKeys(fn (Event $event) => [$event->id => $podium->medals($event)['gold']]);
+        $goldIds = $goldByEvent->flatten()->unique()->values();
+        $champions = $goldIds->isEmpty() ? collect() : Participant::query()
+            ->whereIn('id', $goldIds)
             ->get(['id', 'name', 'name_ms', 'logo_path', 'inverse_logo_path'])
             ->keyBy('id');
         $championOf = function (Event $event) use ($goldByEvent, $champions): ?array {
