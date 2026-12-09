@@ -61,6 +61,18 @@ class Event extends Model
      */
     public const FORMAT_PLACINGS = 'placings';
 
+    /**
+     * Entries ranked by points won in several races (e.g. kayak: TK1 races
+     * give 7-5-3 points, TK2 races 10-8-6). The top four of each race and its
+     * points are kept in race_results; one race may break a tie on points.
+     * The value is the total points times RACE_POINTS_TIEBREAK_BASE plus the
+     * tie-break score: see Event::encodeRacePoints().
+     */
+    public const FORMAT_RACE_POINTS = 'race_points';
+
+    /** The tie-break score (0-4) is the last decimal digit of the stored value. */
+    public const RACE_POINTS_TIEBREAK_BASE = 10;
+
     /** Each placing count is one base-100 digit of the stored value. */
     public const PLACINGS_BASE = 100;
 
@@ -68,7 +80,7 @@ class Event extends Model
     public const PLACINGS_PLACES = 4;
 
     /** Formats whose entries get a recorded performance (time or score). */
-    public const PERFORMANCE_FORMATS = [self::FORMAT_TIMED, self::FORMAT_SEEDED_KNOCKOUT, self::FORMAT_SCORED, self::FORMAT_PLACINGS];
+    public const PERFORMANCE_FORMATS = [self::FORMAT_TIMED, self::FORMAT_SEEDED_KNOCKOUT, self::FORMAT_SCORED, self::FORMAT_PLACINGS, self::FORMAT_RACE_POINTS];
 
     protected $casts = [
         'start_date' => 'date:Y-m-d',
@@ -133,10 +145,38 @@ class Event extends Model
         return $this->format === self::FORMAT_PLACINGS;
     }
 
-    /** Events whose final placings come straight from the recorded performances: timed, scored and placings events. */
+    /** Events ranked by points won in several races, with one race breaking a tie. */
+    public function isRacePoints(): bool
+    {
+        return $this->format === self::FORMAT_RACE_POINTS;
+    }
+
+    /** Events whose ranking is worked out from the top four of each of several races. */
+    public function usesRaceResults(): bool
+    {
+        return $this->isPlacings() || $this->isRacePoints();
+    }
+
+    /** Events whose final placings come straight from the recorded performances: timed, scored, placings and race-points events. */
     public function isRankedByPerformance(): bool
     {
-        return $this->isTimed() || $this->isScored() || $this->isPlacings();
+        return $this->isTimed() || $this->isScored() || $this->isPlacings() || $this->isRacePoints();
+    }
+
+    /**
+     * One sortable value for a race-points total: more points always rank
+     * higher, then a better place in the tie-break race (1st => 4 ... 4th => 1,
+     * none => 0). 17 points and 2nd in the tie-break race => 173.
+     */
+    public static function encodeRacePoints(int $points, int $tiebreak = 0): int
+    {
+        return $points * self::RACE_POINTS_TIEBREAK_BASE + $tiebreak;
+    }
+
+    /** The total points of a stored race-points value. */
+    public static function racePointsTotal(int $value): int
+    {
+        return intdiv($value, self::RACE_POINTS_TIEBREAK_BASE);
     }
 
     /**
@@ -178,6 +218,7 @@ class Event extends Model
     {
         return match (true) {
             $this->isPlacings() => 'placings',
+            $this->isRacePoints() => 'race_points',
             $this->isSeededKnockout() || $this->isScored() => 'points',
             default => 'time',
         };
@@ -186,7 +227,7 @@ class Event extends Model
     /** Lower value wins unless the event is configured otherwise; a score or place count is highest first. */
     public function performanceOrder(): string
     {
-        if ($this->isSeededKnockout() || $this->isScored() || $this->isPlacings()) {
+        if ($this->isSeededKnockout() || $this->isScored() || $this->isPlacings() || $this->isRacePoints()) {
             return 'desc';
         }
 

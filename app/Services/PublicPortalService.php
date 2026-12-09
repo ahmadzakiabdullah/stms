@@ -1182,7 +1182,7 @@ class PublicPortalService
                 'team' => $team($participants->get($row['participant_id'])),
                 'value' => $row['value'],
                 // A difference of encoded place counts means nothing.
-                'gap' => $row['rank'] !== null && $leader !== null && ! $event->isPlacings() ? abs($row['value'] - $leader) : null,
+                'gap' => $row['rank'] !== null && $leader !== null && ! $event->usesRaceResults() ? abs($row['value'] - $leader) : null,
                 'status' => $row['status'],
             ])->filter(fn (array $row) => $row['team'] !== null)->values()->all(),
             'races' => $this->publicRaceResults($event, $team),
@@ -1197,7 +1197,7 @@ class PublicPortalService
      */
     private function publicRaceResults(Event $event, callable $team): array
     {
-        $races = $event->isPlacings() ? array_values($event->race_results ?? []) : [];
+        $races = $event->usesRaceResults() ? array_values($event->race_results ?? []) : [];
         if ($races === []) {
             return [];
         }
@@ -1210,6 +1210,10 @@ class PublicPortalService
         return array_map(fn (array $race) => [
             'name' => (string) ($race['name'] ?? ''),
             'places' => array_map(fn ($id) => $id ? $team($participants->get($id)) : null, array_values($race['places'] ?? [])),
+            ...($event->isRacePoints() ? [
+                'points' => array_map('intval', array_values($race['points'] ?? [0, 0, 0, 0])),
+                'tiebreak' => (bool) ($race['tiebreak'] ?? false),
+            ] : []),
         ], $races);
     }
 

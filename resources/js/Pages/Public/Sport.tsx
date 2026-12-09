@@ -19,7 +19,7 @@ type StandingRow = { rank: number; team: Team; played: number; won: number; draw
 type Group = { id: string; name: string; teams: { slot: string; team: Team }[]; standings: StandingRow[]; fixtures: Match[] };
 type Quota = { mode: string | null; total: number | null; male: number | null; female: number | null; officials: number | null; min_male: number | null; min_female: number | null };
 type PerformanceRow = { rank: number | null; team: Team; value: number | null; gap: number | null; status: 'ok' | 'dnf' | 'dns' | 'dq' };
-type RaceResult = { name: string; places: (Team | null)[] };
+type RaceResult = { name: string; places: (Team | null)[]; points?: number[]; tiebreak?: boolean };
 type Performance = { official: boolean; order: 'asc' | 'desc'; kind?: PerformanceKind; seeded?: boolean; rows: PerformanceRow[]; races?: RaceResult[] };
 type SportEvent = {
     id: string;
@@ -182,7 +182,7 @@ function EventSection({ event, documents, teamName, t, locale }: { event: SportE
     const fixtures = useMemo(() => eventFixtures(event), [event]);
     // Timed (e.g. cycling), scored (e.g. tenpin bowling) and place-count (e.g. indoor rowing) events
     // have a ranking instead of groups and matches.
-    const timed = event.format === 'timed' || event.format === 'scored' || event.format === 'placings';
+    const timed = event.format === 'timed' || event.format === 'scored' || event.format === 'placings' || event.format === 'race_points';
     // A seeded knockout ranks a qualification round, then plays its bracket.
     const seeded = event.format === 'seeded_knockout';
     const hasDraw = event.groups.length > 0 || event.knockout.length > 0;
@@ -690,6 +690,7 @@ function heatLabel(name: string, t: Translate): string {
 
 /** The top four of each race of an official place-count event. */
 function RaceResultsCard({ races, t }: { races: RaceResult[]; t: Translate }) {
+    // Race-points events (e.g. kayak) show each place's points and mark the tie-break race.
     return (
         <article className={`${CARD} overflow-hidden`}>
             <header className="px-4 py-3 sm:px-5">
@@ -706,7 +707,10 @@ function RaceResultsCard({ races, t }: { races: RaceResult[]; t: Translate }) {
                     <tbody className="divide-y divide-[var(--public-dark-border)]">
                         {races.map((race, index) => (
                             <tr key={`${race.name}-${index}`}>
-                                <th scope="row" className="py-3 pl-4 pr-2 text-left font-bold text-[var(--public-text)] sm:pl-5">{race.name}</th>
+                                <th scope="row" className="py-3 pl-4 pr-2 text-left font-bold text-[var(--public-text)] sm:pl-5">
+                                    {race.name}
+                                    {race.tiebreak && <span className="ml-1.5 rounded bg-[var(--public-background)] px-1.5 py-0.5 text-[0.65rem] font-semibold uppercase tracking-wide text-[var(--public-dark-faint)]">{t('Tie-break')}</span>}
+                                </th>
                                 {RACE_PLACE_LABELS.map((label, place) => {
                                     const team = race.places[place] ?? null;
                                     return (
@@ -715,6 +719,7 @@ function RaceResultsCard({ races, t }: { races: RaceResult[]; t: Translate }) {
                                                 <span className="flex min-w-0 items-center gap-2">
                                                     <ParticipantLogo participant={team} size="sm" shape="wide" className="hidden sm:inline-flex" alt="" />
                                                     <span className="truncate font-bold text-[var(--public-text)]">{team.short_name || team.name}</span>
+                                                    {race.points && <span className="shrink-0 text-xs font-semibold tabular-nums text-[var(--public-dark-faint)]">{race.points[place] ?? 0} {t('pts')}</span>}
                                                 </span>
                                             ) : <span className="text-[var(--public-dark-faint)]">–</span>}
                                         </td>
@@ -747,6 +752,9 @@ function TimedResultsView({ performance, heats, teamName, t }: { performance: Pe
     const qualification = performance.seeded ?? kind === 'points';
     // Place counts show as four columns (1st, 2nd, 3rd, 4th) instead of one value and a gap.
     const placings = kind === 'placings';
+    // Race points (e.g. kayak) show one total; the races show where the points came from.
+    const racePoints = kind === 'race_points';
+    const tiebreakRace = (performance.races ?? []).find(race => race.tiebreak)?.name;
     const placeCounts = (row: PerformanceRow): [number, number, number, number] | null =>
         row.status === 'ok' && row.value !== null ? decodePlacings(row.value) : null;
     const races = (performance.races ?? []).filter(race => race.places.some(Boolean));
@@ -754,20 +762,26 @@ function TimedResultsView({ performance, heats, teamName, t }: { performance: Pe
     return (
         <div className="space-y-6">
         {heatsCard}
-        {placings && races.length > 0 && <RaceResultsCard races={races} t={t} />}
+        {(placings || racePoints) && races.length > 0 && <RaceResultsCard races={races} t={t} />}
         <article className={`${CARD} overflow-hidden`}>
             <header className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
                 <h2 className="public-display text-xl uppercase tracking-wide">{qualification ? t('Qualification ranking') : performance.official ? t('Official results') : t('Results')}</h2>
-                <span className="text-xs font-semibold text-[var(--public-dark-faint)]">{qualification ? t('Seeds the knockout bracket') : placings ? t('Most 1st places ranks first, then 2nd, 3rd and 4th') : performance.order === 'asc' ? t('Fastest time ranks first') : t('Highest value ranks first')}</span>
+                <span className="text-xs font-semibold text-[var(--public-dark-faint)]">{qualification ? t('Seeds the knockout bracket') : placings ? t('Most 1st places ranks first, then 2nd, 3rd and 4th') : racePoints ? t('Most points ranks first') : performance.order === 'asc' ? t('Fastest time ranks first') : t('Highest value ranks first')}</span>
             </header>
             {placings && (
                 <p className="border-t border-[var(--public-dark-border)] px-4 py-2.5 text-xs text-[var(--public-dark-faint)] sm:px-5">
                     {t('Places are counted across all the finals in this event.')}
                 </p>
             )}
+            {racePoints && (
+                <p className="border-t border-[var(--public-dark-border)] px-4 py-2.5 text-xs text-[var(--public-dark-faint)] sm:px-5">
+                    {t('Points are added up across all the finals in this event.')}
+                    {tiebreakRace && ` ${t('A tie on points is decided by the result of')} ${tiebreakRace}.`}
+                </p>
+            )}
             {!performance.official && (
                 <p className="border-t border-[var(--public-dark-border)] bg-[var(--public-background)] px-4 py-2.5 text-xs font-semibold text-[var(--public-dark-faint)] sm:px-5">
-                    {placings ? t('No results yet. Place counts and rankings will appear once they are official.') : t('No results yet. Times and rankings will appear once they are official.')}
+                    {placings ? t('No results yet. Place counts and rankings will appear once they are official.') : racePoints ? t('No results yet. Points and rankings will appear once they are official.') : t('No results yet. Times and rankings will appear once they are official.')}
                 </p>
             )}
             <table className="w-full text-sm">
@@ -781,8 +795,8 @@ function TimedResultsView({ performance, heats, teamName, t }: { performance: Pe
                             ))
                         ) : (
                             <>
-                                <th scope="col" className="px-2 py-2.5 text-right">{t(kind === 'points' ? 'Score' : 'Time')}</th>
-                                <th scope="col" className="hidden py-2.5 pl-2 pr-4 text-right sm:table-cell sm:pr-5">{t('Gap')}</th>
+                                <th scope="col" className={`px-2 py-2.5 text-right ${racePoints ? 'pr-4 sm:pr-5' : ''}`}>{t(racePoints ? 'Points' : kind === 'points' ? 'Score' : 'Time')}</th>
+                                {!racePoints && <th scope="col" className="hidden py-2.5 pl-2 pr-4 text-right sm:table-cell sm:pr-5">{t('Gap')}</th>}
                             </>
                         )}
                     </tr>
@@ -807,8 +821,8 @@ function TimedResultsView({ performance, heats, teamName, t }: { performance: Pe
                                 )
                             ) : (
                                 <>
-                                    <td className="px-2 py-3 text-right font-bold tabular-nums text-[var(--public-text)]">{row.status === 'ok' ? formatPerformance(row.value, kind) || '–' : statusLabel[row.status]}</td>
-                                    <td className="hidden py-3 pl-2 pr-4 text-right tabular-nums text-[var(--public-dark-faint)] sm:table-cell sm:pr-5">{formatPerformanceGap(row.gap, kind)}</td>
+                                    <td className={`px-2 py-3 text-right font-bold tabular-nums text-[var(--public-text)] ${racePoints ? 'pr-4 sm:pr-5' : ''}`}>{row.status === 'ok' ? formatPerformance(row.value, kind) || '–' : statusLabel[row.status]}</td>
+                                    {!racePoints && <td className="hidden py-3 pl-2 pr-4 text-right tabular-nums text-[var(--public-dark-faint)] sm:table-cell sm:pr-5">{formatPerformanceGap(row.gap, kind)}</td>}
                                 </>
                             )}
                         </tr>

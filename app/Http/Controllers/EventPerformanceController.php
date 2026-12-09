@@ -100,7 +100,7 @@ class EventPerformanceController extends Controller
                 'kind' => $event->performanceKind(),
                 'seeded' => $event->isSeededKnockout(),
                 'approved_at' => $event->performances_approved_at?->toIso8601String(),
-                'races' => $event->isPlacings() ? array_values($event->race_results ?? []) : [],
+                'races' => $event->usesRaceResults() ? array_values($event->race_results ?? []) : [],
             ],
             'rows' => $performanceService->sheet($event)->values()->all(),
             'canRecord' => $user->can('recordPerformances', $event),

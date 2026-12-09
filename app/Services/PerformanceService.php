@@ -145,20 +145,28 @@ class PerformanceService
 
     /**
      * Save the top four of each race of a place-count event (e.g. indoor
-     * rowing) and work out every confirmed participant's place counts from
-     * them. With no places filled in, the counts are left as they are, so
-     * they can still be typed in by hand.
+     * rowing) or a race-points event (e.g. kayak), and work out every
+     * confirmed participant's place counts or points from them. With no
+     * places filled in, the values are left as they are, so place counts can
+     * still be typed in by hand.
      *
-     * @param  array<int, array{name: string, places: array<int, ?string>}>  $races
+     * @param  array<int, array{name: string, places: array<int, ?string>, points?: ?array<int, ?int>, tiebreak?: ?bool}>  $races
      */
     public function saveRaceResults(Event $event, array $races): void
     {
         DB::transaction(function () use ($event, $races): void {
             $event = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
 
-            if (! $event->isPlacings()) {
+            if (! $event->usesRaceResults()) {
                 throw ValidationException::withMessages([
-                    'races' => ['Results by race are only kept for place-count events.'],
+                    'races' => ['Results by race are only kept for place-count and race-points events.'],
+                ]);
+            }
+
+            $racePoints = $event->isRacePoints();
+            if ($racePoints && collect($races)->filter(fn (array $race) => (bool) ($race['tiebreak'] ?? false))->count() > 1) {
+                throw ValidationException::withMessages([
+                    'races' => ['Only one race can break a tie.'],
                 ]);
             }
 
@@ -193,7 +201,10 @@ class PerformanceService
                     ]);
                 }
 
-                $normalised[] = ['name' => trim($race['name']), 'places' => $places];
+                $normalised[] = ['name' => trim($race['name']), 'places' => $places, ...($racePoints ? [
+                    'points' => array_map(fn ($points) => (int) ($points ?? 0), array_pad(array_values($race['points'] ?? []), Event::PLACINGS_PLACES, 0)),
+                    'tiebreak' => (bool) ($race['tiebreak'] ?? false),
+                ] : [])];
             }
 
             $event->forceFill(['race_results' => $normalised === [] ? null : $normalised])->save();
@@ -211,10 +222,26 @@ class PerformanceService
                 return;
             }
 
-            // Every confirmed participant gets a count, 0-0-0-0 included, so the ranking is complete.
+            // Race points: the points of each place won; a place in the tie-break race scores 4 (1st) to 1 (4th).
+            $totals = [];
+            $tiebreaks = [];
+            foreach ($racePoints ? $normalised : [] as $race) {
+                foreach ($race['places'] as $place => $participantId) {
+                    if ($participantId !== null) {
+                        $totals[$participantId] = ($totals[$participantId] ?? 0) + $race['points'][$place];
+                        if ($race['tiebreak']) {
+                            $tiebreaks[$participantId] = Event::PLACINGS_PLACES - $place;
+                        }
+                    }
+                }
+            }
+
+            // Every confirmed participant gets a value, 0-0-0-0 or no points included, so the ranking is complete.
             foreach ($confirmed as $participantId) {
                 $won = $counts[$participantId] ?? [];
-                $value = Event::encodePlacings($won[0] ?? 0, $won[1] ?? 0, $won[2] ?? 0, $won[3] ?? 0);
+                $value = $racePoints
+                    ? Event::encodeRacePoints($totals[$participantId] ?? 0, $tiebreaks[$participantId] ?? 0)
+                    : Event::encodePlacings($won[0] ?? 0, $won[1] ?? 0, $won[2] ?? 0, $won[3] ?? 0);
 
                 EventPerformance::query()->updateOrCreate(
                     ['event_id' => $event->id, 'participant_id' => $participantId],

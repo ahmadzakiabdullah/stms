@@ -42,8 +42,8 @@ type Props = {
     canApprove: boolean;
 };
 
-type Race = { name: string; places: (string | null)[] };
-type RaceDraft = { name: string; places: string[] };
+type Race = { name: string; places: (string | null)[]; points?: number[]; tiebreak?: boolean };
+type RaceDraft = { name: string; places: string[]; points: string[]; tiebreak: boolean };
 
 /** Places kept per race: 1st, 2nd, 3rd and 4th (the tie-break), as Event::PLACINGS_PLACES. */
 const RACE_PLACES = 4;
@@ -67,10 +67,13 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
     const kind: PerformanceKind = event.kind ?? 'time';
     const points = kind === 'points';
     const placings = kind === 'placings';
+    // Race-points events (e.g. kayak): each race's places score points; one race breaks a tie.
+    const racePoints = kind === 'race_points';
+    const usesRaces = placings || racePoints;
     const seeded = event.seeded ?? points;
     // Place-count events speak of place counts, not times.
-    const pageTitle = placings ? t('Place counts') : t('Timed Results');
-    const valueLabel = placings ? t('1st-2nd-3rd-4th places') : t(points ? 'Score' : 'Time');
+    const pageTitle = placings ? t('Place counts') : racePoints ? t('Race points') : t('Timed Results');
+    const valueLabel = placings ? t('1st-2nd-3rd-4th places') : racePoints ? t('Points') : t(points ? 'Score' : 'Time');
 
     // Rebuild the baseline only when the saved data changes, so a failed save keeps the edits.
     const rowsKey = JSON.stringify(rows);
@@ -87,17 +90,26 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
     const initialRaces = useMemo<RaceDraft[]>(() => (event.races ?? []).map((race) => ({
         name: race.name,
         places: Array.from({ length: RACE_PLACES }, (_, place) => race.places[place] ?? ''),
+        points: Array.from({ length: RACE_PLACES }, (_, place) => String(race.points?.[place] ?? 0)),
+        tiebreak: race.tiebreak ?? false,
     })), [racesKey]); // eslint-disable-line react-hooks/exhaustive-deps
     const [raceDrafts, setRaceDrafts] = useState<RaceDraft[]>(initialRaces);
     useEffect(() => setRaceDrafts(initialRaces), [initialRaces]);
     const [savingRaces, setSavingRaces] = useState(false);
     const racesDirty = JSON.stringify(raceDrafts) !== JSON.stringify(initialRaces);
-    const racesInvalid = raceDrafts.some((race) => race.name.trim() === '');
+    const badPoints = (value: string) => !/^\d{1,4}$/.test(value.trim());
+    const racesInvalid = raceDrafts.some((race) => race.name.trim() === '' || (racePoints && race.points.some(badPoints)));
     // Once any race has a placing, the counts come from the races and are not typed in.
-    const fromRaces = placings && (event.races ?? []).some((race) => race.places.some(Boolean));
+    // Race points are only ever worked out from the races.
+    const fromRaces = usesRaces && (racePoints || (event.races ?? []).some((race) => race.places.some(Boolean)));
 
     const updateRace = (index: number, patch: Partial<RaceDraft>) =>
         setRaceDrafts((current) => current.map((race, i) => (i === index ? { ...race, ...patch } : race)));
+    const setPoints = (index: number, place: number, value: string) =>
+        setRaceDrafts((current) => current.map((race, i) => (i === index ? { ...race, points: race.points.map((points, p) => (p === place ? value : points)) } : race)));
+    // Only one race breaks a tie: ticking one unticks the others.
+    const setTiebreak = (index: number, checked: boolean) =>
+        setRaceDrafts((current) => current.map((race, i) => ({ ...race, tiebreak: i === index ? checked : checked ? false : race.tiebreak })));
     const setPlace = (index: number, place: number, participantId: string) =>
         setRaceDrafts((current) => current.map((race, i) => (i === index ? { ...race, places: race.places.map((id, p) => (p === place ? participantId : id)) } : race)));
 
@@ -105,7 +117,11 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
         if (racesInvalid) return;
         setSavingRaces(true);
         router.put(route('events.performances.races', event.slug), {
-            races: raceDrafts.map((race) => ({ name: race.name.trim(), places: race.places.map((id) => id || null) })),
+            races: raceDrafts.map((race) => ({
+                name: race.name.trim(),
+                places: race.places.map((id) => id || null),
+                ...(racePoints ? { points: race.points.map((points) => Number(points.trim())), tiebreak: race.tiebreak } : {}),
+            })),
         }, { preserveScroll: true, onFinish: () => setSavingRaces(false) });
     };
 
@@ -116,7 +132,9 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
     const [unapproveOpen, setUnapproveOpen] = useState(false);
     const [reason, setReason] = useState('');
 
-    const parsed = drafts.map((draft) => ({ ...draft, value: parsePerformance(draft.time, kind) }));
+    // Values worked out from the races are kept as saved; the box only shows them.
+    const savedValues = new Map(rows.map((row) => [row.participant_id, row.value]));
+    const parsed = drafts.map((draft) => ({ ...draft, value: fromRaces ? savedValues.get(draft.participant_id) ?? null : parsePerformance(draft.time, kind) }));
     const ranks = rankPerformances(parsed, event.order);
     const invalid = parsed.filter((row) => row.status === 'ok' && Number.isNaN(row.value));
     const dirty = JSON.stringify(drafts) !== JSON.stringify(initial);
@@ -191,7 +209,7 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
                         )}
                         {canApprove && !approved && (
                             <Button size="sm" variant="outline" onClick={approve} disabled={dirty || racesDirty || rankedCount === 0}
-                                title={dirty || racesDirty ? (placings ? t('Save the place counts before approving.') : t('Save the times before approving.')) : undefined}>
+                                title={dirty || racesDirty ? (placings ? t('Save the place counts before approving.') : racePoints ? t('Save the results before approving.') : t('Save the times before approving.')) : undefined}>
                                 <BadgeCheck className="mr-1 size-4" /> {t('Approve as official')}
                             </Button>
                         )}
@@ -222,22 +240,24 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
                         </div>
                         <CardTitle className="text-xl sm:text-2xl">{event.name}</CardTitle>
                         <CardDescription className="mt-1">
-                            {seeded ? t('Qualification score: highest ranks first. The ranking seeds the knockout bracket.') : placings ? t('Most 1st places ranks first, then most 2nd, 3rd and 4th places.') : points ? t('Highest score ranks first.') : event.order === 'asc' ? t('Fastest time ranks first.') : t('Highest value ranks first.')}{' '}
+                            {seeded ? t('Qualification score: highest ranks first. The ranking seeds the knockout bracket.') : placings ? t('Most 1st places ranks first, then most 2nd, 3rd and 4th places.') : racePoints ? t('Most points ranks first; a tie on points is decided by the tie-break race.') : points ? t('Highest score ranks first.') : event.order === 'asc' ? t('Fastest time ranks first.') : t('Highest value ranks first.')}{' '}
                             {approved
-                                ? `${t('Approved')} ${formatDateTime(event.approved_at as string, locale)}. ${placings ? t('Withdraw the approval to correct a place count.') : t('Withdraw the approval to correct a time.')}`
-                                : placings ? t('Place counts stay hidden from the public and medal table until approved.') : t('Times stay hidden from the public and medal table until approved.')}
+                                ? `${t('Approved')} ${formatDateTime(event.approved_at as string, locale)}. ${placings ? t('Withdraw the approval to correct a place count.') : racePoints ? t('Withdraw the approval to correct a result.') : t('Withdraw the approval to correct a time.')}`
+                                : placings ? t('Place counts stay hidden from the public and medal table until approved.') : racePoints ? t('Results stay hidden from the public and medal table until approved.') : t('Times stay hidden from the public and medal table until approved.')}
                         </CardDescription>
                     </CardHeader>
                 </Card>
 
-                {placings && (
+                {usesRaces && (
                     <Card className="border-border shadow-sm">
                         <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 p-4 pb-2 sm:p-6 sm:pb-2">
                             <div className="min-w-0 space-y-1.5">
                                 <CardTitle className="flex items-center gap-2 text-base">
                                     <ListOrdered className="size-4" /> {t('Results by race')}
                                 </CardTitle>
-                                <CardDescription>{t('Pick the top four of each race. The place counts and the ranking are worked out from them; 4th places break a tie.')}</CardDescription>
+                                <CardDescription>{racePoints
+                                    ? t('Pick the top four of each race and set the points for 1st to 4th place. The totals and the ranking are worked out from them; the tie-break race decides a tie on points.')
+                                    : t('Pick the top four of each race. The place counts and the ranking are worked out from them; 4th places break a tie.')}</CardDescription>
                             </div>
                             {editable && (
                                 <Button size="sm" onClick={saveRaces} disabled={!racesDirty || savingRaces || racesInvalid}>
@@ -252,13 +272,15 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
                                         <TableRow>
                                             <TableHead className="min-w-40">{t('Race')}</TableHead>
                                             {PLACE_LABELS.map((label) => <TableHead key={label} className="min-w-44">{t(label)}</TableHead>)}
+                                            {racePoints && <TableHead className="min-w-56">{t('Points (1st to 4th)')}</TableHead>}
+                                            {racePoints && <TableHead className="w-24 text-center">{t('Tie-break')}</TableHead>}
                                             {editable && <TableHead className="w-12" />}
                                         </TableRow>
                                     </TableHeader>
                                     <TableBody>
                                         {raceDrafts.length === 0 && (
                                             <TableRow>
-                                                <TableCell colSpan={RACE_PLACES + 2} className="text-sm text-muted-foreground">{t('No races yet. Add one for each final, e.g. 2000m, 1000m and Relay 4x500m.')}</TableCell>
+                                                <TableCell colSpan={RACE_PLACES + (racePoints ? 4 : 2)} className="text-sm text-muted-foreground">{t('No races yet. Add one for each final, e.g. 2000m, 1000m and Relay 4x500m.')}</TableCell>
                                             </TableRow>
                                         )}
                                         {raceDrafts.map((race, index) => (
@@ -268,7 +290,7 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
                                                         aria-label={`${t('Race')} ${index + 1}`}
                                                         value={race.name}
                                                         maxLength={60}
-                                                        placeholder="2000m"
+                                                        placeholder={racePoints ? 'Men TK1' : '2000m'}
                                                         disabled={!editable}
                                                         aria-invalid={race.name.trim() === ''}
                                                         onChange={(e) => updateRace(index, { name: e.target.value })}
@@ -292,6 +314,36 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
                                                         </Select>
                                                     </TableCell>
                                                 ))}
+                                                {racePoints && (
+                                                    <TableCell>
+                                                        <div className="flex gap-1">
+                                                            {race.points.map((value, place) => (
+                                                                <Input
+                                                                    key={place}
+                                                                    aria-label={`${race.name || t('Race')} ${t('Points')} ${t(PLACE_LABELS[place])}`}
+                                                                    value={value}
+                                                                    inputMode="numeric"
+                                                                    className={`h-9 w-12 px-2 text-center ${badPoints(value) ? 'border-destructive' : ''}`}
+                                                                    disabled={!editable}
+                                                                    aria-invalid={badPoints(value)}
+                                                                    onChange={(e) => setPoints(index, place, e.target.value)}
+                                                                />
+                                                            ))}
+                                                        </div>
+                                                    </TableCell>
+                                                )}
+                                                {racePoints && (
+                                                    <TableCell className="text-center">
+                                                        <input
+                                                            type="checkbox"
+                                                            className="size-4 rounded border-input"
+                                                            aria-label={`${t('Tie-break')} ${race.name}`}
+                                                            checked={race.tiebreak}
+                                                            disabled={!editable}
+                                                            onChange={(e) => setTiebreak(index, e.target.checked)}
+                                                        />
+                                                    </TableCell>
+                                                )}
                                                 {editable && (
                                                     <TableCell>
                                                         <Button variant="ghost" size="sm" className="px-2" aria-label={`${t('Remove race')} ${race.name}`}
@@ -307,7 +359,7 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
                             </div>
                             {editable && (
                                 <div className="p-4 sm:px-6">
-                                    <Button variant="outline" size="sm" onClick={() => setRaceDrafts((current) => [...current, { name: '', places: Array(RACE_PLACES).fill('') }])}>
+                                    <Button variant="outline" size="sm" onClick={() => setRaceDrafts((current) => [...current, { name: '', places: Array(RACE_PLACES).fill(''), points: Array(RACE_PLACES).fill('0'), tiebreak: false }])}>
                                         <Plus className="mr-1 size-4" /> {t('Add race')}
                                     </Button>
                                 </div>
@@ -319,10 +371,12 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
                 <Card className="border-border shadow-sm">
                     <CardHeader className="p-4 pb-2 sm:p-6 sm:pb-2">
                         <CardTitle className="flex items-center gap-2 text-base">
-                            <Timer className="size-4" /> {placings ? t('Record place counts') : t('Record times')}
+                            <Timer className="size-4" /> {placings ? t('Record place counts') : racePoints ? t('Points by faculty') : t('Record times')}
                         </CardTitle>
                         <CardDescription>
-                            {fromRaces
+                            {racePoints
+                                ? t('Worked out from the results by race. To change the points, change the results by race.')
+                                : fromRaces
                                 ? t('Worked out from the results by race. To change a count, change the results by race.')
                                 : placings
                                 ? t('Type how many 1st, 2nd, 3rd and 4th places each faculty won across all the finals in this event, e.g. 2-0-1-0. Or fill in the results by race above and the counts are worked out for you.')
@@ -359,7 +413,7 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
                                                             aria-label={`${valueLabel} ${row.name}`}
                                                             value={row.time}
                                                             inputMode={points ? 'numeric' : placings ? 'text' : 'decimal'}
-                                                            placeholder={placings ? '0-0-0-0' : points ? '0' : '0:00.000'}
+                                                            placeholder={placings ? '0-0-0-0' : points || racePoints ? '0' : '0:00.000'}
                                                             disabled={!editable || row.status !== 'ok' || fromRaces}
                                                             aria-invalid={bad}
                                                             className={bad ? 'border-destructive' : undefined}
