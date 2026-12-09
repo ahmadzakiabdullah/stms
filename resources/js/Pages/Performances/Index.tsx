@@ -32,6 +32,7 @@ type Props = {
         category: string | null;
         order: 'asc' | 'desc';
         kind?: PerformanceKind;
+        seeded?: boolean;
         approved_at: string | null;
     };
     rows: Row[];
@@ -52,9 +53,10 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
     const { t, locale } = useI18n();
     const approved = event.approved_at !== null;
     const editable = canRecord && !approved;
-    // Qualification rounds (seeded knockout) record whole points; timed events record times.
+    // Qualification rounds (seeded knockout) and scored events record whole points; timed events record times.
     const kind: PerformanceKind = event.kind ?? 'time';
     const points = kind === 'points';
+    const seeded = event.seeded ?? points;
 
     // Rebuild the baseline only when the saved data changes, so a failed save keeps the edits.
     const rowsKey = JSON.stringify(rows);
@@ -166,7 +168,7 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
                         </div>
                         <CardTitle className="text-xl sm:text-2xl">{event.name}</CardTitle>
                         <CardDescription className="mt-1">
-                            {points ? t('Qualification score: highest ranks first. The ranking seeds the knockout bracket.') : event.order === 'asc' ? t('Fastest time ranks first.') : t('Highest value ranks first.')}{' '}
+                            {seeded ? t('Qualification score: highest ranks first. The ranking seeds the knockout bracket.') : points ? t('Highest score ranks first.') : event.order === 'asc' ? t('Fastest time ranks first.') : t('Highest value ranks first.')}{' '}
                             {approved
                                 ? `${t('Approved')} ${formatDateTime(event.approved_at as string, locale)}. ${t('Withdraw the approval to correct a time.')}`
                                 : t('Times stay hidden from the public and medal table until approved.')}

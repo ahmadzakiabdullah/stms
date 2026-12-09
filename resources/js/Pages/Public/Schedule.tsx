@@ -603,8 +603,8 @@ export default function SchedulePage({ app_name, competition, upcoming = [], com
                                     <Timer className="size-5" />
                                 </div>
                                 <div>
-                                    <h2 id="timed-events-title" className="text-lg font-black tracking-[-.02em] text-[var(--public-text)]">{t('Timed events')}</h2>
-                                    <p className="text-xs font-semibold text-[var(--public-dark-faint)]">{t('Ranked by recorded time, with no head-to-head matches.')}</p>
+                                    <h2 id="timed-events-title" className="text-lg font-black tracking-[-.02em] text-[var(--public-text)]">{t('Timed and scored events')}</h2>
+                                    <p className="text-xs font-semibold text-[var(--public-dark-faint)]">{t('Ranked by recorded time or score, with no head-to-head matches.')}</p>
                                 </div>
                             </div>
                             <div className="grid gap-3 md:grid-cols-2">

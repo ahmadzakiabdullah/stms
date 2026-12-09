@@ -24,9 +24,9 @@ class DrawController extends Controller
     {
         Gate::authorize('update', $event);
 
-        if ($event->isTimed()) {
+        if ($event->isRankedByPerformance()) {
             return redirect()->route('events.performances', $event)
-                ->with('error', 'Timed events have no draw. Record the times instead.');
+                ->with('error', 'Timed and scored events have no draw. Record the times or scores instead.');
         }
 
         if ($event->isSeededKnockout()) {

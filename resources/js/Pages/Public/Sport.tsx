@@ -19,7 +19,7 @@ type StandingRow = { rank: number; team: Team; played: number; won: number; draw
 type Group = { id: string; name: string; teams: { slot: string; team: Team }[]; standings: StandingRow[]; fixtures: Match[] };
 type Quota = { mode: string | null; total: number | null; male: number | null; female: number | null; officials: number | null; min_male: number | null; min_female: number | null };
 type PerformanceRow = { rank: number | null; team: Team; value: number | null; gap: number | null; status: 'ok' | 'dnf' | 'dns' | 'dq' };
-type Performance = { official: boolean; order: 'asc' | 'desc'; kind?: PerformanceKind; rows: PerformanceRow[] };
+type Performance = { official: boolean; order: 'asc' | 'desc'; kind?: PerformanceKind; seeded?: boolean; rows: PerformanceRow[] };
 type SportEvent = {
     id: string;
     name: string;
@@ -179,8 +179,8 @@ export default function PublicSport({ app_name, competition, sport, events, docu
 
 function EventSection({ event, documents, teamName, t, locale }: { event: SportEvent; documents: SportDocument[]; teamName: (team: Team) => string; t: Translate; locale: string }) {
     const fixtures = useMemo(() => eventFixtures(event), [event]);
-    // Timed events (e.g. cycling) have ranked times instead of groups and matches.
-    const timed = event.format === 'timed';
+    // Timed (e.g. cycling) and scored (e.g. tenpin bowling) events have a ranking instead of groups and matches.
+    const timed = event.format === 'timed' || event.format === 'scored';
     // A seeded knockout ranks a qualification round, then plays its bracket.
     const seeded = event.format === 'seeded_knockout';
     const hasDraw = event.groups.length > 0 || event.knockout.length > 0;
@@ -637,9 +637,9 @@ function TimedResultsView({ performance, teamName, t }: { performance: Performan
     }
 
     const statusLabel: Record<PerformanceRow['status'], string> = { ok: '', dnf: 'DNF', dns: 'DNS', dq: 'DQ' };
-    // Qualification points (seeded knockout) or times (timed event).
+    // Points (seeded knockout qualification or scored event) or times (timed event).
     const kind: PerformanceKind = performance.kind ?? 'time';
-    const qualification = kind === 'points';
+    const qualification = performance.seeded ?? kind === 'points';
 
     return (
         <article className={`${CARD} overflow-hidden`}>

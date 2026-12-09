@@ -421,4 +421,62 @@ class TimedEventResultsTest extends TestCase
             $podium->medals($league),
         );
     }
+
+    public function test_scored_events_rank_the_highest_score_first_and_award_medals(): void
+    {
+        // Tenpin bowling: total pinfall over three games, highest wins.
+        $this->event->update(['format' => Event::FORMAT_SCORED, 'performance_order' => 'asc']);
+        $admin = $this->createOrgAdmin($this->org);
+
+        $this->actingAs($admin)
+            ->put(route('events.performances.update', $this->event), ['rows' => $this->rows([
+                'FTKE' => 1580,
+                'FTKEK' => 1702,
+                'FTKM' => 'dns',
+                'FTMK' => 1655,
+            ])])
+            ->assertSessionHasNoErrors();
+
+        $this->actingAs($admin)
+            ->get(route('events.performances', $this->event))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('event.kind', 'points')
+                ->where('event.order', 'desc')
+                ->where('event.seeded', false)
+                ->where('rows.0.participant.name', 'FTKEK')->where('rows.0.rank', 1)
+                ->where('rows.1.participant.name', 'FTMK')->where('rows.1.rank', 2)
+                ->where('rows.2.participant.name', 'FTKE')->where('rows.2.rank', 3));
+
+        $this->actingAs($admin)->post(route('events.performances.approve', $this->event))->assertSessionHas('success');
+
+        $this->assertSame(
+            ['gold' => [$this->faculties['FTKEK']->id], 'silver' => [$this->faculties['FTMK']->id], 'bronze' => [$this->faculties['FTKE']->id]],
+            app(EventPodiumService::class)->medals($this->event->fresh()),
+        );
+
+        auth()->logout();
+        $this->get(route('public.sports.show', 'berbasikal'))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('events.0.format', 'scored')
+                ->where('events.0.performance.kind', 'points')
+                ->where('events.0.performance.seeded', false)
+                ->where('events.0.performance.rows.0.value', 1702)
+                ->where('events.0.performance.rows.1.gap', 47)
+                ->where('events.0.performance.rows.3.status', 'dns'));
+    }
+
+    public function test_scored_events_have_no_draw(): void
+    {
+        $this->event->update(['format' => Event::FORMAT_SCORED]);
+        $admin = $this->createOrgAdmin($this->org);
+
+        $this->actingAs($admin)->get(route('events.draw-result', $this->event))
+            ->assertRedirect(route('events.performances', $this->event));
+
+        $this->actingAs($admin)->post(route('events.draw', $this->event), ['format' => 'group_knockout'])
+            ->assertRedirect(route('events.performances', $this->event));
+
+        $this->assertSame(0, Pool::query()->where('event_id', $this->event->id)->count());
+    }
 }
