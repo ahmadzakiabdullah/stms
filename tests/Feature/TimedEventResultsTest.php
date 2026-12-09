@@ -518,18 +518,19 @@ class TimedEventResultsTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->where('events.0.format', 'placings')
                 ->where('events.0.performance.kind', 'placings')
-                ->where('events.0.performance.rows.0.value', 20000)
+                ->where('events.0.performance.rows.0.value', Event::encodePlacings(2, 0, 0))
                 ->where('events.0.performance.rows.1.gap', null));
     }
 
     public function test_placings_values_must_encode_counts_below_one_hundred(): void
     {
-        $this->assertSame(20001, Event::encodePlacings(2, 0, 1));
-        $this->assertSame([2, 0, 1], Event::decodePlacings(20001));
+        $this->assertSame(2000100, Event::encodePlacings(2, 0, 1));
+        $this->assertSame(2000101, Event::encodePlacings(2, 0, 1, 1));
+        $this->assertSame([2, 0, 1, 1], Event::decodePlacings(2000101));
 
         $this->event->update(['format' => Event::FORMAT_PLACINGS]);
         $this->actingAs($this->createOrgAdmin($this->org))
-            ->put(route('events.performances.update', $this->event), ['rows' => $this->rows(['FTKE' => 1_000_000])])
+            ->put(route('events.performances.update', $this->event), ['rows' => $this->rows(['FTKE' => 100_000_000])])
             ->assertSessionHasErrors('rows.0.value');
 
         // Timed events keep their own upper bound.
@@ -537,5 +538,114 @@ class TimedEventResultsTest extends TestCase
         $this->actingAs($this->createOrgAdmin($this->org))
             ->put(route('events.performances.update', $this->event), ['rows' => $this->rows(['FTKE' => 3_725_400])])
             ->assertSessionHasNoErrors();
+    }
+
+    /** @param  array<string, array<int, ?string>>  $races  race name => faculty codes in places 1 to 4 */
+    private function races(array $races): array
+    {
+        return collect($races)->map(fn (array $places, string $name) => [
+            'name' => $name,
+            'places' => array_map(fn (?string $code) => $code ? $this->faculties[$code]->id : null, $places),
+        ])->values()->all();
+    }
+
+    public function test_placings_counts_come_from_the_top_four_of_each_race_with_4th_places_breaking_ties(): void
+    {
+        // Indoor rowing: the top four of each final; the counts follow from them.
+        $this->event->update(['format' => Event::FORMAT_PLACINGS]);
+        $admin = $this->createOrgAdmin($this->org);
+
+        // FTKE and FTKEK both have 1-1-0; FTKEK's extra 4th place breaks the tie.
+        $this->actingAs($admin)
+            ->put(route('events.performances.races', $this->event), ['races' => $this->races([
+                '2000m' => ['FTKE', 'FTKEK', 'FTMK', 'FTKM'],
+                '1000m' => ['FTKEK', 'FTKE', 'FTKM', null],
+                'Relay 4x500m' => ['FTMK', 'FTKM', null, 'FTKEK'],
+            ])])
+            ->assertSessionHasNoErrors();
+
+        $value = fn (string $code) => EventPerformance::query()->where('event_id', $this->event->id)->where('participant_id', $this->faculties[$code]->id)->value('value');
+        $this->assertSame(Event::encodePlacings(1, 1, 0, 0), $value('FTKE'));
+        $this->assertSame(Event::encodePlacings(1, 1, 0, 1), $value('FTKEK'));
+        $this->assertSame(Event::encodePlacings(1, 0, 1, 0), $value('FTMK'));
+        $this->assertSame(Event::encodePlacings(0, 1, 1, 1), $value('FTKM'));
+        $this->assertNull($value('OUT'));
+
+        $this->actingAs($admin)
+            ->get(route('events.performances', $this->event))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('event.races.0.name', '2000m')
+                ->where('event.races.1.places.3', null)
+                ->where('rows.0.participant.name', 'FTKEK')->where('rows.0.rank', 1)
+                ->where('rows.1.participant.name', 'FTKE')->where('rows.1.rank', 2)
+                ->where('rows.2.participant.name', 'FTMK')->where('rows.2.rank', 3)
+                ->where('rows.3.participant.name', 'FTKM')->where('rows.3.rank', 4));
+
+        // Heats are shown from the event's groups.
+        $heat = Pool::query()->create(['organization_id' => $this->org->id, 'event_id' => $this->event->id, 'name' => 'Group A', 'sort_order' => 0]);
+        EventParticipant::query()->where('event_id', $this->event->id)->where('participant_id', $this->faculties['FTKM']->id)->update(['pool_id' => $heat->id, 'seed_number' => 1]);
+
+        // Not official yet: no race results or counts in public.
+        $this->get(route('public.sports.show', 'berbasikal'))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('events.0.groups.0.teams.0.slot', 'A1')
+                ->where('events.0.performance.official', false)
+                ->missing('events.0.performance.races'));
+
+        $this->actingAs($admin)->post(route('events.performances.approve', $this->event))->assertSessionHas('success');
+        $this->assertSame(
+            ['gold' => [$this->faculties['FTKEK']->id], 'silver' => [$this->faculties['FTKE']->id], 'bronze' => [$this->faculties['FTMK']->id]],
+            app(EventPodiumService::class)->medals($this->event->fresh()),
+        );
+
+        auth()->logout();
+        $this->get(route('public.sports.show', 'berbasikal'))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('events.0.performance.races.0.name', '2000m')
+                ->where('events.0.performance.races.0.places.0.name', 'FTKE')
+                ->where('events.0.performance.races.1.places.3', null)
+                ->where('events.0.performance.rows.0.team.name', 'FTKEK'));
+    }
+
+    public function test_race_results_reject_repeated_unconfirmed_and_official_entries(): void
+    {
+        $admin = $this->createOrgAdmin($this->org);
+
+        // Only place-count events keep results by race.
+        $this->actingAs($admin)
+            ->put(route('events.performances.races', $this->event), ['races' => $this->races(['2000m' => ['FTKE', null, null, null]])])
+            ->assertSessionHasErrors('races');
+
+        $this->event->update(['format' => Event::FORMAT_PLACINGS]);
+
+        $this->actingAs($admin)
+            ->put(route('events.performances.races', $this->event), ['races' => $this->races(['2000m' => ['FTKE', 'FTKE', null, null]])])
+            ->assertSessionHasErrors('races.0.places');
+
+        $this->actingAs($admin)
+            ->put(route('events.performances.races', $this->event), ['races' => $this->races(['2000m' => ['OUT', null, null, null]])])
+            ->assertSessionHasErrors('races.0.places');
+
+        $this->actingAs($admin)
+            ->put(route('events.performances.races', $this->event), ['races' => [['name' => '2000m', 'places' => [null, null]]]])
+            ->assertSessionHasErrors('races.0.places');
+
+        // Race names only: saved, and no counts are made up.
+        $this->actingAs($admin)
+            ->put(route('events.performances.races', $this->event), ['races' => $this->races(['2000m' => [null, null, null, null]])])
+            ->assertSessionHasNoErrors();
+        $this->assertSame([['name' => '2000m', 'places' => [null, null, null, null]]], $this->event->fresh()->race_results);
+        $this->assertSame(0, EventPerformance::query()->where('event_id', $this->event->id)->count());
+
+        $this->actingAs($admin)
+            ->put(route('events.performances.races', $this->event), ['races' => $this->races(['2000m' => ['FTKE', null, null, null]])])
+            ->assertSessionHasNoErrors();
+        $this->actingAs($admin)->post(route('events.performances.approve', $this->event))->assertSessionHas('success');
+
+        $this->actingAs($admin)
+            ->put(route('events.performances.races', $this->event), ['races' => $this->races(['2000m' => ['FTKM', null, null, null]])])
+            ->assertSessionHasErrors('races');
+        $this->assertSame($this->faculties['FTKE']->id, $this->event->fresh()->race_results[0]['places'][0]);
     }
 }

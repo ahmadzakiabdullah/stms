@@ -18,9 +18,9 @@ class SavePerformancesRequest extends FormRequest
     {
         $event = $this->route('event');
         // Milliseconds; 24 hours is a generous upper bound for a race. Place
-        // counts are encoded as three base-100 digits (at most 99-99-99).
+        // counts are encoded as four base-100 digits (at most 99-99-99-99).
         $max = $event instanceof Event && $event->isPlacings()
-            ? Event::encodePlacings(99, 99, 99)
+            ? Event::encodePlacings(99, 99, 99, 99)
             : 86400000;
 
         return [

@@ -1185,7 +1185,32 @@ class PublicPortalService
                 'gap' => $row['rank'] !== null && $leader !== null && ! $event->isPlacings() ? abs($row['value'] - $leader) : null,
                 'status' => $row['status'],
             ])->filter(fn (array $row) => $row['team'] !== null)->values()->all(),
+            'races' => $this->publicRaceResults($event, $team),
         ];
+    }
+
+    /**
+     * The top four of each race of an official place-count event (e.g. indoor
+     * rowing 2000m, 1000m, relay), in the order they were recorded.
+     *
+     * @return list<array{name: string, places: list<?array>}>
+     */
+    private function publicRaceResults(Event $event, callable $team): array
+    {
+        $races = $event->isPlacings() ? array_values($event->race_results ?? []) : [];
+        if ($races === []) {
+            return [];
+        }
+
+        $participants = Participant::query()
+            ->whereIn('id', collect($races)->pluck('places')->flatten()->filter()->unique()->values())
+            ->get(['id', 'name', 'name_ms', 'slug', 'logo_path', 'inverse_logo_path'])
+            ->keyBy('id');
+
+        return array_map(fn (array $race) => [
+            'name' => (string) ($race['name'] ?? ''),
+            'places' => array_map(fn ($id) => $id ? $team($participants->get($id)) : null, array_values($race['places'] ?? [])),
+        ], $races);
     }
 
     private function buildSportPage(Session $session, string $sportSlug): ?array

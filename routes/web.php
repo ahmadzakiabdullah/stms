@@ -242,6 +242,7 @@ Route::middleware(config('app.email_verification_required') ? ['auth', 'verified
     Route::get('/events/{event}/performances', [EventPerformanceController::class, 'show'])->name('events.performances');
     Route::middleware('throttle:30,1,results')->group(function () {
         Route::put('/events/{event}/performances', [EventPerformanceController::class, 'update'])->name('events.performances.update');
+        Route::put('/events/{event}/performances/races', [EventPerformanceController::class, 'updateRaces'])->name('events.performances.races');
         Route::post('/events/{event}/performances/approve', [EventPerformanceController::class, 'approve'])->name('events.performances.approve');
         Route::post('/events/{event}/performances/unapprove', [EventPerformanceController::class, 'unapprove'])->name('events.performances.unapprove');
     });

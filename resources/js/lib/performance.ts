@@ -40,26 +40,36 @@ export function formatTime(ms: number | null | undefined): string {
     return fraction ? `${clock}.${fraction}` : clock;
 }
 
-/** What a recorded value is: milliseconds of a timed event, points, or encoded counts of 1st-2nd-3rd places. */
+/** What a recorded value is: milliseconds of a timed event, points, or encoded counts of 1st-2nd-3rd-4th places. */
 export type PerformanceKind = 'time' | 'points' | 'placings';
 
 /** Each place count is one base-100 digit of the stored value, as Event::encodePlacings(). */
 const PLACINGS_BASE = 100;
 
-/** Parse counts of 1st, 2nd and 3rd places typed as "2-0-1" (or "2 0 1", "2,0,1", "2/0/1"). */
+/** Counts of 1st, 2nd, 3rd and 4th places as one sortable value, as Event::encodePlacings(). */
+export function encodePlacings(first: number, second: number, third: number, fourth = 0): number {
+    return ((first * PLACINGS_BASE + second) * PLACINGS_BASE + third) * PLACINGS_BASE + fourth;
+}
+
+/**
+ * Parse counts of 1st, 2nd, 3rd and 4th places typed as "2-0-1-1" (or with
+ * spaces, commas or slashes). The 4th-place count may be left out: "2-0-1".
+ */
 export function parsePlacings(input: string): number | null {
     const text = input.trim();
     if (text === '') return null;
-    const match = /^(\d{1,2})\s*[-\s,/]\s*(\d{1,2})\s*[-\s,/]\s*(\d{1,2})$/.exec(text);
+    const match = /^(\d{1,2})\s*[-\s,/]\s*(\d{1,2})\s*[-\s,/]\s*(\d{1,2})(?:\s*[-\s,/]\s*(\d{1,2}))?$/.exec(text);
     if (!match) return Number.NaN;
-    const [first, second, third] = match.slice(1).map(Number);
+    const [first, second, third, fourth] = match.slice(1).map((count) => Number(count ?? 0));
 
-    return (first * PLACINGS_BASE + second) * PLACINGS_BASE + third;
+    return encodePlacings(first, second, third, fourth);
 }
 
-/** Counts of 1st, 2nd and 3rd places from a stored value. */
-export function decodePlacings(value: number): [number, number, number] {
-    return [Math.floor(value / (PLACINGS_BASE * PLACINGS_BASE)), Math.floor(value / PLACINGS_BASE) % PLACINGS_BASE, value % PLACINGS_BASE];
+/** Counts of 1st, 2nd, 3rd and 4th places from a stored value. */
+export function decodePlacings(value: number): [number, number, number, number] {
+    const base = PLACINGS_BASE;
+
+    return [Math.floor(value / base ** 3), Math.floor(value / base ** 2) % base, Math.floor(value / base) % base, value % base];
 }
 
 /** Parse typed text for the event's kind: a time, whole points (e.g. "492") or place counts (e.g. "2-0-1"). */
