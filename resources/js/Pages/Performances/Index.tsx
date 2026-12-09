@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatDateTime, useI18n } from '@/lib/i18n';
-import { PERFORMANCE_STATUSES, formatPerformance, parsePerformance, rankPerformances, type PerformanceKind, type PerformanceStatus } from '@/lib/performance';
+import { PERFORMANCE_STATUSES, decodePlacings, formatPerformance, parsePerformance, rankPerformances, type PerformanceKind, type PerformanceStatus } from '@/lib/performance';
 import { Head, Link, router } from '@inertiajs/react';
 import { ArrowLeft, BadgeCheck, Save, Timer, Undo2 } from 'lucide-react';
 import { useEffect, useMemo, useState, type ClipboardEvent } from 'react';
@@ -82,6 +82,15 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
     const invalid = parsed.filter((row) => row.status === 'ok' && Number.isNaN(row.value));
     const dirty = JSON.stringify(drafts) !== JSON.stringify(initial);
     const rankedCount = parsed.filter((row) => ranks.get(row) !== null).length;
+    // Every final awards one 1st, one 2nd and one 3rd place, so the three column totals should match.
+    const placeTotals = placings
+        ? parsed.reduce<[number, number, number]>((totals, row) => {
+            if (row.status !== 'ok' || row.value === null || Number.isNaN(row.value)) return totals;
+            const [first, second, third] = decodePlacings(row.value);
+            return [totals[0] + first, totals[1] + second, totals[2] + third];
+        }, [0, 0, 0])
+        : null;
+    const totalsMismatch = placeTotals !== null && (placeTotals[0] !== placeTotals[1] || placeTotals[1] !== placeTotals[2]);
 
     const update = (index: number, patch: Partial<Draft>) =>
         setDrafts((current) => current.map((draft, i) => (i === index ? { ...draft, ...patch } : draft)));
@@ -108,7 +117,11 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
         }, { preserveScroll: true, onFinish: () => setSaving(false) });
     };
 
-    const approve = () => router.post(route('events.performances.approve', event.slug), {}, { preserveScroll: true });
+    const approve = () => {
+        if (totalsMismatch && !window.confirm(t('The 1st, 2nd and 3rd place totals do not match. Approve anyway?'))) return;
+        post();
+    };
+    const post = () => router.post(route('events.performances.approve', event.slug), {}, { preserveScroll: true });
 
     const unapprove = () => router.post(route('events.performances.unapprove', event.slug), { reason }, {
         preserveScroll: true,
@@ -185,7 +198,7 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
                         </CardTitle>
                         <CardDescription>
                             {placings
-                                ? t('Type how many 1st, 2nd and 3rd places each faculty won, e.g. 2-0-1. Use the notes for the race results.')
+                                ? t('Count the 1st, 2nd and 3rd places each faculty won across all the finals in this event (e.g. 1000m, 2000m and relay) and type them as 1st-2nd-3rd, e.g. 2-0-1. Use the notes for the race results.')
                                 : t('Type a time as h:mm:ss.000, m:ss.000 or seconds. You can paste a column of times from Excel into the first time box.')}
                         </CardDescription>
                     </CardHeader>
@@ -254,6 +267,13 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
                                         })}
                                     </TableBody>
                                 </Table>
+                            </div>
+                        )}
+                        {placeTotals !== null && drafts.length > 0 && (
+                            <div className={`mx-4 mb-4 rounded-md border px-3 py-2 text-sm sm:mx-6 ${totalsMismatch ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-border bg-muted/40 text-muted-foreground'}`} role={totalsMismatch ? 'alert' : undefined}>
+                                <span className="font-semibold">{t('Totals')}:</span>{' '}
+                                <span className="tabular-nums">{t('1st')} {placeTotals[0]} · {t('2nd')} {placeTotals[1]} · {t('3rd')} {placeTotals[2]}</span>
+                                {totalsMismatch && <span className="block pt-1">{t('Each final awards one 1st, one 2nd and one 3rd place, so the three totals should be equal to the number of finals.')}</span>}
                             </div>
                         )}
                         {invalid.length > 0 && (
