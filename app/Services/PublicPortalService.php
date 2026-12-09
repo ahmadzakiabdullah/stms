@@ -1157,6 +1157,7 @@ class PublicPortalService
                 'order' => $event->performanceOrder(),
                 'kind' => $event->performanceKind(),
                 'seeded' => $event->isSeededKnockout(),
+                'lanes' => $this->publicRaceLanes($event, $team),
                 'rows' => $participants->map(fn (Participant $participant) => [
                     'rank' => null,
                     'team' => $team($participant),
@@ -1186,7 +1187,34 @@ class PublicPortalService
                 'status' => $row['status'],
             ])->filter(fn (array $row) => $row['team'] !== null)->values()->all(),
             'races' => $this->publicRaceResults($event, $team),
+            'lanes' => $this->publicRaceLanes($event, $team),
         ];
+    }
+
+    /**
+     * The lane draw of each race of a place-count or race-points event (e.g.
+     * kayak heats), shown before the races are run.
+     *
+     * @return list<array{name: string, lanes: list<?array>}>
+     */
+    private function publicRaceLanes(Event $event, callable $team): array
+    {
+        $races = collect($event->usesRaceResults() ? array_values($event->race_results ?? []) : [])
+            ->filter(fn (array $race) => collect($race['lanes'] ?? [])->filter()->isNotEmpty())
+            ->values();
+        if ($races->isEmpty()) {
+            return [];
+        }
+
+        $participants = Participant::query()
+            ->whereIn('id', $races->pluck('lanes')->flatten()->filter()->unique()->values())
+            ->get(['id', 'name', 'name_ms', 'slug', 'logo_path', 'inverse_logo_path'])
+            ->keyBy('id');
+
+        return $races->map(fn (array $race) => [
+            'name' => (string) ($race['name'] ?? ''),
+            'lanes' => array_map(fn ($id) => $id ? $team($participants->get($id)) : null, array_values($race['lanes'])),
+        ])->all();
     }
 
     /**

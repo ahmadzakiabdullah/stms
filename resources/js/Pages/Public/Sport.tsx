@@ -20,7 +20,8 @@ type Group = { id: string; name: string; teams: { slot: string; team: Team }[]; 
 type Quota = { mode: string | null; total: number | null; male: number | null; female: number | null; officials: number | null; min_male: number | null; min_female: number | null };
 type PerformanceRow = { rank: number | null; team: Team; value: number | null; gap: number | null; status: 'ok' | 'dnf' | 'dns' | 'dq' };
 type RaceResult = { name: string; places: (Team | null)[]; points?: number[]; tiebreak?: boolean };
-type Performance = { official: boolean; order: 'asc' | 'desc'; kind?: PerformanceKind; seeded?: boolean; rows: PerformanceRow[]; races?: RaceResult[] };
+type RaceLanes = { name: string; lanes: (Team | null)[] };
+type Performance = { official: boolean; order: 'asc' | 'desc'; kind?: PerformanceKind; seeded?: boolean; rows: PerformanceRow[]; races?: RaceResult[]; lanes?: RaceLanes[] };
 type SportEvent = {
     id: string;
     name: string;
@@ -231,7 +232,7 @@ function EventSection({ event, documents, teamName, t, locale }: { event: SportE
                 {view === 'overview' && <OverviewView event={event} fixtures={fixtures} teamName={teamName} t={t} locale={locale} onOpenSchedule={() => setView('schedule')} />}
                 {view === 'schedule' && <ScheduleView event={event} fixtures={fixtures} t={t} locale={locale} />}
                 {view === 'knockout' && <Bracket matches={event.knockout} t={t} locale={locale} />}
-                {view === 'results' && <TimedResultsView performance={event.performance ?? null} heats={event.format === 'placings' ? event.groups : []} teamName={teamName} t={t} />}
+                {view === 'results' && <TimedResultsView performance={event.performance ?? null} heats={event.format === 'placings' || event.format === 'race_points' ? event.groups : []} teamName={teamName} t={t} />}
                 {view === 'info' && <InfoView event={event} documents={documents} t={t} />}
             </div>
         </section>
@@ -688,6 +689,47 @@ function heatLabel(name: string, t: Translate): string {
     return letter ? `${t('Heat')} ${letter.toUpperCase()}` : name;
 }
 
+/** Lanes per heat of a race: lanes 1-4 race heat A, 5-8 heat B (four lanes on the water). */
+const LANES_PER_HEAT = 4;
+
+/** The lane draw of each race (e.g. kayak TK1 and TK2 heats), shown before the races. */
+function LanesCard({ races, t }: { races: RaceLanes[]; t: Translate }) {
+    return (
+        <article className={`${CARD} overflow-hidden`}>
+            <header className="px-4 py-3 sm:px-5">
+                <h2 className="public-display text-xl uppercase tracking-wide">{t('Lane draw')}</h2>
+            </header>
+            <div className="grid gap-px border-t border-[var(--public-dark-border)] bg-[var(--public-dark-border)] lg:grid-cols-2">
+                {races.map((race, index) => (
+                    <section key={`${race.name}-${index}`} aria-label={race.name} className="bg-white">
+                        <h3 className="bg-[var(--public-background)] px-4 py-2 text-xs font-bold uppercase tracking-wide text-[var(--public-text)] sm:px-5">{race.name}</h3>
+                        <div className="grid grid-cols-2 divide-x divide-[var(--public-dark-border)]">
+                            {[0, 1].map(heat => (
+                                <div key={heat}>
+                                    <p className="px-3 pt-2 text-[0.7rem] font-semibold uppercase tracking-wide text-[var(--public-dark-faint)] sm:px-4">{t('Heat')} {String.fromCharCode(65 + heat)}</p>
+                                    <ol>
+                                        {race.lanes.slice(heat * LANES_PER_HEAT, (heat + 1) * LANES_PER_HEAT).map((team, offset) => (
+                                            <li key={offset} className="flex items-center gap-2 px-3 py-1.5 text-sm sm:px-4">
+                                                <span className="w-12 shrink-0 text-xs font-semibold tabular-nums text-[var(--public-dark-faint)]">{t('Lane')} {heat * LANES_PER_HEAT + offset + 1}</span>
+                                                {team ? (
+                                                    <>
+                                                        <ParticipantLogo participant={team} size="sm" shape="wide" className="hidden sm:inline-flex" alt="" />
+                                                        <span className="truncate font-bold text-[var(--public-text)]">{team.short_name || team.name}</span>
+                                                    </>
+                                                ) : <span className="text-[var(--public-dark-faint)]">–</span>}
+                                            </li>
+                                        ))}
+                                    </ol>
+                                </div>
+                            ))}
+                        </div>
+                    </section>
+                ))}
+            </div>
+        </article>
+    );
+}
+
 /** The top four of each race of an official place-count event. */
 function RaceResultsCard({ races, t }: { races: RaceResult[]; t: Translate }) {
     // Race-points events (e.g. kayak) show each place's points and mark the tie-break race.
@@ -735,7 +777,13 @@ function RaceResultsCard({ races, t }: { races: RaceResult[]; t: Translate }) {
 }
 
 function TimedResultsView({ performance, heats, teamName, t }: { performance: Performance | null; heats: Group[]; teamName: (team: Team) => string; t: Translate }) {
-    const heatsCard = heats.some(heat => heat.teams.length > 0) ? <HeatsCard heats={heats.filter(heat => heat.teams.length > 0)} t={t} /> : null;
+    const lanes = performance?.lanes ?? [];
+    const heatsCard = (
+        <>
+            {heats.some(heat => heat.teams.length > 0) && <HeatsCard heats={heats.filter(heat => heat.teams.length > 0)} t={t} />}
+            {lanes.length > 0 && <LanesCard races={lanes} t={t} />}
+        </>
+    );
 
     if (!performance || performance.rows.length === 0) {
         return (

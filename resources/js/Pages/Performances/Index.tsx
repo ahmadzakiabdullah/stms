@@ -11,7 +11,7 @@ import { formatDateTime, useI18n } from '@/lib/i18n';
 import { PERFORMANCE_STATUSES, decodePlacings, formatPerformance, parsePerformance, rankPerformances, type PerformanceKind, type PerformanceStatus } from '@/lib/performance';
 import { Head, Link, router } from '@inertiajs/react';
 import { ArrowLeft, BadgeCheck, ListOrdered, Plus, Save, Timer, Trash2, Undo2 } from 'lucide-react';
-import { useEffect, useMemo, useState, type ClipboardEvent } from 'react';
+import { Fragment, useEffect, useMemo, useState, type ClipboardEvent } from 'react';
 
 type Row = {
     participant_id: string;
@@ -42,11 +42,13 @@ type Props = {
     canApprove: boolean;
 };
 
-type Race = { name: string; places: (string | null)[]; points?: number[]; tiebreak?: boolean };
-type RaceDraft = { name: string; places: string[]; points: string[]; tiebreak: boolean };
+type Race = { name: string; places: (string | null)[]; points?: number[]; tiebreak?: boolean; lanes?: (string | null)[] };
+type RaceDraft = { name: string; places: string[]; points: string[]; tiebreak: boolean; lanes: string[] };
 
 /** Places kept per race: 1st, 2nd, 3rd and 4th (the tie-break), as Event::PLACINGS_PLACES. */
 const RACE_PLACES = 4;
+/** Lanes drawn per race, as Event::RACE_LANES: lanes 1-4 race heat A, 5-8 heat B. */
+const RACE_LANES = 8;
 const PLACE_LABELS = ['1st place', '2nd place', '3rd place', '4th place'];
 const NO_PLACE = '__none';
 
@@ -92,6 +94,7 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
         places: Array.from({ length: RACE_PLACES }, (_, place) => race.places[place] ?? ''),
         points: Array.from({ length: RACE_PLACES }, (_, place) => String(race.points?.[place] ?? 0)),
         tiebreak: race.tiebreak ?? false,
+        lanes: Array.from({ length: RACE_LANES }, (_, lane) => race.lanes?.[lane] ?? ''),
     })), [racesKey]); // eslint-disable-line react-hooks/exhaustive-deps
     const [raceDrafts, setRaceDrafts] = useState<RaceDraft[]>(initialRaces);
     useEffect(() => setRaceDrafts(initialRaces), [initialRaces]);
@@ -110,6 +113,8 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
     // Only one race breaks a tie: ticking one unticks the others.
     const setTiebreak = (index: number, checked: boolean) =>
         setRaceDrafts((current) => current.map((race, i) => ({ ...race, tiebreak: i === index ? checked : checked ? false : race.tiebreak })));
+    const setLane = (index: number, lane: number, participantId: string) =>
+        setRaceDrafts((current) => current.map((race, i) => (i === index ? { ...race, lanes: race.lanes.map((id, l) => (l === lane ? participantId : id)) } : race)));
     const setPlace = (index: number, place: number, participantId: string) =>
         setRaceDrafts((current) => current.map((race, i) => (i === index ? { ...race, places: race.places.map((id, p) => (p === place ? participantId : id)) } : race)));
 
@@ -120,6 +125,7 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
             races: raceDrafts.map((race) => ({
                 name: race.name.trim(),
                 places: race.places.map((id) => id || null),
+                lanes: race.lanes.map((id) => id || null),
                 ...(racePoints ? { points: race.points.map((points) => Number(points.trim())), tiebreak: race.tiebreak } : {}),
             })),
         }, { preserveScroll: true, onFinish: () => setSavingRaces(false) });
@@ -284,7 +290,8 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
                                             </TableRow>
                                         )}
                                         {raceDrafts.map((race, index) => (
-                                            <TableRow key={index}>
+                                            <Fragment key={index}>
+                                            <TableRow className="border-b-0">
                                                 <TableCell>
                                                     <Input
                                                         aria-label={`${t('Race')} ${index + 1}`}
@@ -353,13 +360,45 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
                                                     </TableCell>
                                                 )}
                                             </TableRow>
+                                            <TableRow>
+                                                <TableCell colSpan={RACE_PLACES + (racePoints ? 4 : 2)} className="pt-0">
+                                                    <details open={race.lanes.some(Boolean)} className="text-sm">
+                                                        <summary className="cursor-pointer text-xs font-semibold text-muted-foreground">
+                                                            {t('Lane draw')} · {race.name || t('Race')} ({race.lanes.filter(Boolean).length}/{RACE_LANES})
+                                                        </summary>
+                                                        <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                                                            {race.lanes.map((participantId, lane) => (
+                                                                <div key={lane} className="flex items-center gap-2">
+                                                                    <span className="w-14 shrink-0 text-xs font-semibold text-muted-foreground">{t('Lane')} {lane + 1}</span>
+                                                                    <Select value={participantId || NO_PLACE} disabled={!editable} onValueChange={(value) => setLane(index, lane, value === NO_PLACE ? '' : value)}>
+                                                                        <SelectTrigger aria-label={`${race.name || t('Race')} ${t('Lane')} ${lane + 1}`} className="h-9 w-full">
+                                                                            <SelectValue />
+                                                                        </SelectTrigger>
+                                                                        <SelectContent>
+                                                                            <SelectItem value={NO_PLACE}>–</SelectItem>
+                                                                            {initial.map((entry) => (
+                                                                                <SelectItem key={entry.participant_id} value={entry.participant_id}
+                                                                                    disabled={entry.participant_id !== participantId && race.lanes.includes(entry.participant_id)}>
+                                                                                    {entry.name}
+                                                                                </SelectItem>
+                                                                            ))}
+                                                                        </SelectContent>
+                                                                    </Select>
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                        <p className="mt-2 text-xs text-muted-foreground">{t('Lanes 1-4 race heat A and lanes 5-8 heat B. The draw is shown on the public page before the races.')}</p>
+                                                    </details>
+                                                </TableCell>
+                                            </TableRow>
+                                            </Fragment>
                                         ))}
                                     </TableBody>
                                 </Table>
                             </div>
                             {editable && (
                                 <div className="p-4 sm:px-6">
-                                    <Button variant="outline" size="sm" onClick={() => setRaceDrafts((current) => [...current, { name: '', places: Array(RACE_PLACES).fill(''), points: Array(RACE_PLACES).fill('0'), tiebreak: false }])}>
+                                    <Button variant="outline" size="sm" onClick={() => setRaceDrafts((current) => [...current, { name: '', places: Array(RACE_PLACES).fill(''), points: Array(RACE_PLACES).fill('0'), tiebreak: false, lanes: Array(RACE_LANES).fill('') }])}>
                                         <Plus className="mr-1 size-4" /> {t('Add race')}
                                     </Button>
                                 </div>
