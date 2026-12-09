@@ -514,21 +514,39 @@ function teamForm(fixtures: Match[]): Map<string, ('W' | 'D' | 'L')[]> {
 /** Bracket rounds left to right; the third-place match sits under the final. */
 const BRACKET_COLUMNS: string[][] = [['quarter_final'], ['upper_r1', 'lower_r1'], ['semi_final', 'upper_final', 'lower_final'], ['final', 'bronze']];
 
+/** The Plate (teams that miss the Cup) has its own bracket. */
+const PLATE_COLUMNS: string[][] = [['plate_semi_final'], ['plate_final', 'plate_bronze']];
+
+const isPlateStage = (stage: string | null | undefined) => (stage ?? '').startsWith('plate_');
+
 function Bracket({ matches, t, locale }: { matches: Match[]; t: Translate; locale: string }) {
-    const columns = useMemo(() => {
-        const known = new Set(BRACKET_COLUMNS.flat());
-        const fixed = BRACKET_COLUMNS.map(stages => stages.flatMap(stage => matches.filter(match => match.stage === stage).sort(byTime)));
-        const other = matches.filter(match => !known.has(match.stage ?? '')).sort(byTime);
-        return [...(other.length > 0 ? [other] : []), ...fixed].filter(column => column.length > 0);
-    }, [matches]);
-    const pending = matches.some(match => !match.home || !match.away);
+    const plate = useMemo(() => matches.filter(match => isPlateStage(match.stage)), [matches]);
+    const main = useMemo(() => matches.filter(match => !isPlateStage(match.stage)), [matches]);
 
     if (matches.length === 0) return <PublicEmptyState text={t('No fixtures published yet.')} />;
+    if (plate.length === 0) return <BracketSection matches={main} layout={BRACKET_COLUMNS} title={t('Knockout stage')} t={t} locale={locale} />;
 
     return (
-        <section aria-label={t('Knockout stage')} className={`${CARD} p-4 sm:p-5`}>
+        <div className="space-y-6">
+            {main.length > 0 && <BracketSection matches={main} layout={BRACKET_COLUMNS} title={t('Cup')} t={t} locale={locale} />}
+            <BracketSection matches={plate} layout={PLATE_COLUMNS} title={t('Plate')} t={t} locale={locale} />
+        </div>
+    );
+}
+
+function BracketSection({ matches, layout, title, t, locale }: { matches: Match[]; layout: string[][]; title: string; t: Translate; locale: string }) {
+    const columns = useMemo(() => {
+        const known = new Set(layout.flat());
+        const fixed = layout.map(stages => stages.flatMap(stage => matches.filter(match => match.stage === stage).sort(byTime)));
+        const other = matches.filter(match => !known.has(match.stage ?? '')).sort(byTime);
+        return [...(other.length > 0 ? [other] : []), ...fixed].filter(column => column.length > 0);
+    }, [matches, layout]);
+    const pending = matches.some(match => !match.home || !match.away);
+
+    return (
+        <section aria-label={title} className={`${CARD} p-4 sm:p-5`}>
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <h2 className="public-display text-xl uppercase tracking-wide">{t('Knockout stage')}</h2>
+                <h2 className="public-display text-xl uppercase tracking-wide">{title}</h2>
                 {pending && <p className="text-xs text-[var(--public-dark-faint)]">{t('Teams are confirmed after the group stage.')}</p>}
             </div>
             <div className="-mx-4 mt-4 overflow-x-auto px-4 pb-1 sm:-mx-5 sm:px-5">

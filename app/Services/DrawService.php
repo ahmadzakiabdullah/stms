@@ -254,6 +254,7 @@ class DrawService
             'group' => 1, 'semi_final' => 2, 'bronze' => 3,
             'upper_r1' => 2, 'lower_r1' => 3, 'upper_final' => 3, 'lower_final' => 4,
             'final' => 5,
+            'plate_semi_final' => 2, 'plate_bronze' => 3, 'plate_final' => 4,
         ];
         Fixture::parkTrashed($event->id);
 

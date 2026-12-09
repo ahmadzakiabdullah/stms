@@ -8,11 +8,15 @@ use App\Models\Fixture;
 use App\Models\Organization;
 use App\Models\Participant;
 use App\Models\Pool;
+use App\Models\Result;
 use App\Models\Session;
 use App\Models\Tournament;
 use App\Services\DrawService;
+use App\Services\EventPodiumService;
 use App\Services\KnockoutStageService;
+use App\Services\PlateBracketService;
 use App\Services\PublicPortalService;
+use App\Services\ResultService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -168,5 +172,143 @@ class KnockoutScheduleTest extends TestCase
         $groupNumbers = Fixture::query()->where('event_id', $this->event->id)->where('stage', 'group')->pluck('match_number');
         $knockoutNumbers = Fixture::query()->where('event_id', $this->event->id)->whereIn('stage', KnockoutStageService::KNOCKOUT_STAGES)->pluck('match_number');
         $this->assertLessThan($knockoutNumbers->min(), $groupNumbers->max(), 'Knockout fixtures stay numbered after the group fixtures.');
+    }
+
+    /** Four teams per group: the 3rd and 4th of each group play the Plate (e.g. rugby). */
+    private function withFourTeamsPerGroup(): void
+    {
+        $session = $this->event->tournament->session_id;
+        foreach (['a4' => 'Group A', 'b4' => 'Group B'] as $slug => $pool) {
+            $team = Participant::factory()->create(['organization_id' => $this->org->id, 'session_id' => $session, 'slug' => $slug, 'name' => strtoupper($slug), 'is_active' => true]);
+            $this->entries[$slug] = EventParticipant::query()->create([
+                'organization_id' => $this->org->id,
+                'event_id' => $this->event->id,
+                'participant_id' => $team->id,
+                'pool_id' => Pool::query()->where('event_id', $this->event->id)->where('name', $pool)->value('id'),
+                'registration_date' => now(),
+                'status' => 'confirmed',
+            ]);
+        }
+        $this->event->update(['pool_size' => 4]);
+        Fixture::query()->where('event_id', $this->event->id)->forceDelete();
+        app(DrawService::class)->generateFixtures($this->event);
+    }
+
+    /** @return array<string, Fixture> plate fixtures keyed by their code */
+    private function schedulePlate(): array
+    {
+        $fixtures = [];
+        foreach (['RB13' => ['plate_semi_final', 1], 'RB14' => ['plate_semi_final', 2], 'RB18' => ['plate_bronze', 3], 'RB19' => ['plate_final', 4]] as $code => [$stage, $round]) {
+            $fixtures[$code] = Fixture::query()->create([
+                'organization_id' => $this->org->id, 'event_id' => $this->event->id, 'stage' => $stage, 'round' => $round,
+                'match_number' => 100 + $round, 'match_code' => $code, 'status' => 'scheduled',
+            ]);
+        }
+
+        return $fixtures;
+    }
+
+    private function team(string $slug): string
+    {
+        return $this->entries[$slug]->participant_id;
+    }
+
+    private function play(Fixture $fixture, string $winner): void
+    {
+        $fixture->refresh();
+        $homeWins = $fixture->home_participant_id === $this->team($winner);
+        app(ResultService::class)->create($this->org, [
+            'match_id' => $fixture->id,
+            'score_home' => $homeWins ? 14 : 7,
+            'score_away' => $homeWins ? 7 : 14,
+            'winner_participant_id' => $this->team($winner),
+        ]);
+    }
+
+    /** Group tables: a1 > a2 > a3 > a4 and b1 > b2 > b3 > b4. */
+    private function finishGroups(): void
+    {
+        $slugs = collect($this->entries)->mapWithKeys(fn (EventParticipant $entry, string $slug) => [$entry->participant_id => $slug]);
+        Fixture::query()->where('event_id', $this->event->id)->where('stage', 'group')->get()->each(function (Fixture $fixture) use ($slugs) {
+            $home = $slugs[$fixture->home_participant_id];
+            $away = $slugs[$fixture->away_participant_id];
+            $this->play($fixture, $home[1] < $away[1] ? $home : $away);
+        });
+    }
+
+    /** @return array{0: ?string, 1: ?string} */
+    private function sides(Fixture $fixture): array
+    {
+        $fixture->refresh();
+
+        return [$fixture->home_participant_id, $fixture->away_participant_id];
+    }
+
+    public function test_the_plate_is_played_by_the_teams_that_miss_the_cup(): void
+    {
+        $this->withFourTeamsPerGroup();
+        $this->actingAs($this->createOrgAdmin($this->org));
+        $knockout = app(KnockoutStageService::class);
+        $knockout->scheduleBracket($this->event);
+        $plate = $this->schedulePlate();
+
+        $this->assertSame(['name' => 'Group A 3rd', 'name_ms' => 'Ketiga Kumpulan A'], $knockout->placeholders($plate['RB13'])['home']);
+        $this->assertSame(['name' => 'Group B 4th', 'name_ms' => 'Keempat Kumpulan B'], $knockout->placeholders($plate['RB13'])['away']);
+        $this->assertSame(['name' => 'Group B 3rd', 'name_ms' => 'Ketiga Kumpulan B'], $knockout->placeholders($plate['RB14'])['home']);
+        $this->assertSame(['name' => 'Loser RB13', 'name_ms' => 'Kalah RB13'], $knockout->placeholders($plate['RB18'])['home']);
+        $this->assertSame(['name' => 'Winner RB14', 'name_ms' => 'Pemenang RB14'], $knockout->placeholders($plate['RB19'])['away']);
+
+        $this->finishGroups();
+
+        $cup = Fixture::query()->where('event_id', $this->event->id)->where('stage', 'semi_final')->orderBy('round')->get();
+        $this->assertSame([$this->team('a1'), $this->team('b2')], $this->sides($cup[0]), 'Cup: Group A winner vs Group B runner-up');
+        $this->assertSame([$this->team('b1'), $this->team('a2')], $this->sides($cup[1]));
+        $this->assertSame([$this->team('a3'), $this->team('b4')], $this->sides($plate['RB13']), 'Plate: Group A 3rd vs Group B 4th');
+        $this->assertSame([$this->team('b3'), $this->team('a4')], $this->sides($plate['RB14']));
+
+        $this->play($plate['RB13'], 'a3');
+        $this->play($plate['RB14'], 'a4'); // upset
+        $this->assertSame([$this->team('a3'), $this->team('a4')], $this->sides($plate['RB19']), 'Plate final: semi-final winners');
+        $this->assertSame([$this->team('b4'), $this->team('b3')], $this->sides($plate['RB18']), 'Plate 3rd place: semi-final losers');
+        $this->play($plate['RB19'], 'a4');
+
+        // The Cup alone decides the medals.
+        $this->play($cup[0], 'a1');
+        $this->play($cup[1], 'b1');
+        $this->play(Fixture::query()->where('event_id', $this->event->id)->where('stage', 'bronze')->firstOrFail(), 'a2');
+        $this->play(Fixture::query()->where('event_id', $this->event->id)->where('stage', 'final')->firstOrFail(), 'b1');
+        Result::query()->update(['status' => Result::STATUS_APPROVED]);
+
+        $this->assertSame(
+            ['gold' => [$this->team('b1')], 'silver' => [$this->team('a1')], 'bronze' => [$this->team('a2')]],
+            app(EventPodiumService::class)->medals($this->event),
+        );
+    }
+
+    public function test_events_without_plate_fixtures_keep_the_standard_knockout(): void
+    {
+        $this->withFourTeamsPerGroup();
+        $this->actingAs($this->createOrgAdmin($this->org));
+        $knockout = app(KnockoutStageService::class);
+
+        $this->finishGroups();
+
+        $this->assertFalse(app(PlateBracketService::class)->exists($this->event));
+        $this->assertSame(['semi_final', 'semi_final', 'bronze', 'final'], $knockout->fixtures($this->event)->pluck('stage')->all());
+    }
+
+    public function test_plate_fixtures_alone_do_not_count_as_the_knockout_stage(): void
+    {
+        $this->withFourTeamsPerGroup();
+        $knockout = app(KnockoutStageService::class);
+        $this->schedulePlate();
+
+        $this->assertFalse($knockout->hasKnockoutStage($this->event));
+        $this->assertSame(4, $knockout->scheduleBracket($this->event));
+        $this->assertSame(
+            ['semi_final', 'semi_final', 'bronze', 'final', 'plate_semi_final', 'plate_semi_final', 'plate_bronze', 'plate_final'],
+            $knockout->fixtures($this->event)->pluck('stage')->all(),
+            'The Plate is listed after the Cup.',
+        );
     }
 }

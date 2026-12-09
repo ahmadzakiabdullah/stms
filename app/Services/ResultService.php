@@ -237,6 +237,16 @@ class ResultService
                 // League size may not support a knockout stage (e.g. single group).
             }
         }
+
+        // A Plate added after the Cup semi-finals were filled still gets its teams.
+        $plate = app(PlateBracketService::class);
+        if ($knockout->leagueComplete($event) && $plate->exists($event)) {
+            try {
+                $plate->seed($event);
+            } catch (\InvalidArgumentException) {
+                // Fewer than 2 groups: organisers fill the Plate by hand.
+            }
+        }
     }
 
     public function delete(Organization $organization, string $id): void
