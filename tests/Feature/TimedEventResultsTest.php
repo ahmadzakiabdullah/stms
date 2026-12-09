@@ -479,4 +479,63 @@ class TimedEventResultsTest extends TestCase
 
         $this->assertSame(0, Pool::query()->where('event_id', $this->event->id)->count());
     }
+
+    public function test_placings_events_rank_by_first_then_second_then_third_places(): void
+    {
+        // Indoor rowing: counts of 1st, 2nd and 3rd places over three race finals.
+        $this->event->update(['format' => Event::FORMAT_PLACINGS]);
+        $admin = $this->createOrgAdmin($this->org);
+
+        $this->actingAs($admin)
+            ->put(route('events.performances.update', $this->event), ['rows' => $this->rows([
+                'FTKE' => Event::encodePlacings(1, 2, 0),
+                'FTKEK' => Event::encodePlacings(1, 1, 1),
+                'FTKM' => Event::encodePlacings(0, 0, 2),
+                'FTMK' => Event::encodePlacings(2, 0, 0),
+            ])])
+            ->assertSessionHasNoErrors();
+
+        $this->actingAs($admin)
+            ->get(route('events.performances', $this->event))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('event.kind', 'placings')
+                ->where('event.order', 'desc')
+                ->where('rows.0.participant.name', 'FTMK')->where('rows.0.rank', 1)
+                ->where('rows.1.participant.name', 'FTKE')->where('rows.1.rank', 2)
+                ->where('rows.2.participant.name', 'FTKEK')->where('rows.2.rank', 3)
+                ->where('rows.3.participant.name', 'FTKM')->where('rows.3.rank', 4));
+
+        $this->actingAs($admin)->post(route('events.performances.approve', $this->event))->assertSessionHas('success');
+
+        $this->assertSame(
+            ['gold' => [$this->faculties['FTMK']->id], 'silver' => [$this->faculties['FTKE']->id], 'bronze' => [$this->faculties['FTKEK']->id]],
+            app(EventPodiumService::class)->medals($this->event->fresh()),
+        );
+
+        auth()->logout();
+        $this->get(route('public.sports.show', 'berbasikal'))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('events.0.format', 'placings')
+                ->where('events.0.performance.kind', 'placings')
+                ->where('events.0.performance.rows.0.value', 20000)
+                ->where('events.0.performance.rows.1.gap', null));
+    }
+
+    public function test_placings_values_must_encode_counts_below_one_hundred(): void
+    {
+        $this->assertSame(20001, Event::encodePlacings(2, 0, 1));
+        $this->assertSame([2, 0, 1], Event::decodePlacings(20001));
+
+        $this->event->update(['format' => Event::FORMAT_PLACINGS]);
+        $this->actingAs($this->createOrgAdmin($this->org))
+            ->put(route('events.performances.update', $this->event), ['rows' => $this->rows(['FTKE' => 1_000_000])])
+            ->assertSessionHasErrors('rows.0.value');
+
+        // Timed events keep their own upper bound.
+        $this->event->update(['format' => Event::FORMAT_TIMED]);
+        $this->actingAs($this->createOrgAdmin($this->org))
+            ->put(route('events.performances.update', $this->event), ['rows' => $this->rows(['FTKE' => 3_725_400])])
+            ->assertSessionHasNoErrors();
+    }
 }

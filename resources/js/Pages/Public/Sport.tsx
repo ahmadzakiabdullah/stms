@@ -663,7 +663,7 @@ function TimedResultsView({ performance, teamName, t }: { performance: Performan
         <article className={`${CARD} overflow-hidden`}>
             <header className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
                 <h2 className="public-display text-xl uppercase tracking-wide">{qualification ? t('Qualification ranking') : performance.official ? t('Official results') : t('Results')}</h2>
-                <span className="text-xs font-semibold text-[var(--public-dark-faint)]">{qualification ? t('Seeds the knockout bracket') : performance.order === 'asc' ? t('Fastest time ranks first') : t('Highest value ranks first')}</span>
+                <span className="text-xs font-semibold text-[var(--public-dark-faint)]">{qualification ? t('Seeds the knockout bracket') : kind === 'placings' ? t('Most 1st places ranks first, then 2nd, then 3rd') : performance.order === 'asc' ? t('Fastest time ranks first') : t('Highest value ranks first')}</span>
             </header>
             {!performance.official && (
                 <p className="border-t border-[var(--public-dark-border)] bg-[var(--public-background)] px-4 py-2.5 text-xs font-semibold text-[var(--public-dark-faint)] sm:px-5">
@@ -675,7 +675,7 @@ function TimedResultsView({ performance, teamName, t }: { performance: Performan
                     <tr className="text-xs font-semibold text-[var(--public-dark-faint)]">
                         <th scope="col" className="w-12 py-2.5 pl-4 text-left sm:pl-5">#</th>
                         <th scope="col" className="py-2.5 pr-2 text-left">{t('Faculty')}</th>
-                        <th scope="col" className="px-2 py-2.5 text-right">{t(kind === 'points' ? 'Score' : 'Time')}</th>
+                        <th scope="col" className="px-2 py-2.5 text-right">{kind === 'placings' ? t('1st-2nd-3rd places') : t(kind === 'points' ? 'Score' : 'Time')}</th>
                         <th scope="col" className="hidden py-2.5 pl-2 pr-4 text-right sm:table-cell sm:pr-5">{t('Gap')}</th>
                     </tr>
                 </thead>
