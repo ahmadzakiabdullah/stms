@@ -46,8 +46,14 @@ class Event extends Model
      */
     public const FORMAT_SEEDED_KNOCKOUT = 'seeded_knockout';
 
+    /**
+     * Entries ranked by a whole-number score, highest first, with no matches
+     * (e.g. tenpin bowling: total pinfall over three games).
+     */
+    public const FORMAT_SCORED = 'scored';
+
     /** Formats whose entries get a recorded performance (time or score). */
-    public const PERFORMANCE_FORMATS = [self::FORMAT_TIMED, self::FORMAT_SEEDED_KNOCKOUT];
+    public const PERFORMANCE_FORMATS = [self::FORMAT_TIMED, self::FORMAT_SEEDED_KNOCKOUT, self::FORMAT_SCORED];
 
     protected $casts = [
         'start_date' => 'date:Y-m-d',
@@ -99,6 +105,18 @@ class Event extends Model
         return $this->format === self::FORMAT_TIMED;
     }
 
+    /** Events ranked by a recorded score, highest first, instead of matches. */
+    public function isScored(): bool
+    {
+        return $this->format === self::FORMAT_SCORED;
+    }
+
+    /** Events whose final placings come straight from the recorded performances: timed and scored events. */
+    public function isRankedByPerformance(): bool
+    {
+        return $this->isTimed() || $this->isScored();
+    }
+
     /** Events whose entries get a recorded performance: timed events and seeded-knockout qualification. */
     public function recordsPerformances(): bool
     {
@@ -110,16 +128,16 @@ class Event extends Model
         return $this->format === self::FORMAT_SEEDED_KNOCKOUT;
     }
 
-    /** A qualification score is a plain number of points; a timed event records milliseconds. */
+    /** A score (qualification or scored event) is a plain number of points; a timed event records milliseconds. */
     public function performanceKind(): string
     {
-        return $this->isSeededKnockout() ? 'points' : 'time';
+        return $this->isSeededKnockout() || $this->isScored() ? 'points' : 'time';
     }
 
-    /** Lower value wins unless the event is configured otherwise; a qualification score is highest first. */
+    /** Lower value wins unless the event is configured otherwise; a score is highest first. */
     public function performanceOrder(): string
     {
-        if ($this->isSeededKnockout()) {
+        if ($this->isSeededKnockout() || $this->isScored()) {
             return 'desc';
         }
 

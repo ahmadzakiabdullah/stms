@@ -97,6 +97,7 @@ class EventPerformanceController extends Controller
                 'category' => $event->sportCategory?->name,
                 'order' => $event->performanceOrder(),
                 'kind' => $event->performanceKind(),
+                'seeded' => $event->isSeededKnockout(),
                 'approved_at' => $event->performances_approved_at?->toIso8601String(),
             ],
             'rows' => $performanceService->sheet($event)->values()->all(),

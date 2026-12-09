@@ -385,7 +385,7 @@ class PublicPortalService
      */
     private function timedScheduleEvents(Collection $events): array
     {
-        return $events->filter(fn (Event $event) => $event->isTimed())
+        return $events->filter(fn (Event $event) => $event->isRankedByPerformance())
             ->sortBy(fn (Event $event) => [$event->start_date?->toDateString() ?? '9999-12-31', $event->name])
             ->map(fn (Event $event) => [
                 'id' => $event->id,
@@ -1156,6 +1156,7 @@ class PublicPortalService
                 'official' => false,
                 'order' => $event->performanceOrder(),
                 'kind' => $event->performanceKind(),
+                'seeded' => $event->isSeededKnockout(),
                 'rows' => $participants->map(fn (Participant $participant) => [
                     'rank' => null,
                     'team' => $team($participant),
@@ -1175,6 +1176,7 @@ class PublicPortalService
             'official' => true,
             'order' => $event->performanceOrder(),
             'kind' => $event->performanceKind(),
+            'seeded' => $event->isSeededKnockout(),
             'rows' => $rows->map(fn (array $row) => [
                 'rank' => $row['rank'],
                 'team' => $team($participants->get($row['participant_id'])),

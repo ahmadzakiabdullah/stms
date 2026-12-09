@@ -32,7 +32,7 @@ class EventPodiumService
     public function placings(Event $event): Collection
     {
         $placings = match (true) {
-            $event->isTimed() => $this->timedPlacings($event),
+            $event->isRankedByPerformance() => $this->timedPlacings($event),
             $event->format === 'league' => $this->leaguePlacings($event),
             default => $this->knockoutPlacings($event),
         };
