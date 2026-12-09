@@ -179,8 +179,9 @@ export default function PublicSport({ app_name, competition, sport, events, docu
 
 function EventSection({ event, documents, teamName, t, locale }: { event: SportEvent; documents: SportDocument[]; teamName: (team: Team) => string; t: Translate; locale: string }) {
     const fixtures = useMemo(() => eventFixtures(event), [event]);
-    // Timed (e.g. cycling) and scored (e.g. tenpin bowling) events have a ranking instead of groups and matches.
-    const timed = event.format === 'timed' || event.format === 'scored';
+    // Timed (e.g. cycling), scored (e.g. tenpin bowling) and place-count (e.g. indoor rowing) events
+    // have a ranking instead of groups and matches.
+    const timed = event.format === 'timed' || event.format === 'scored' || event.format === 'placings';
     // A seeded knockout ranks a qualification round, then plays its bracket.
     const seeded = event.format === 'seeded_knockout';
     const hasDraw = event.groups.length > 0 || event.knockout.length > 0;
