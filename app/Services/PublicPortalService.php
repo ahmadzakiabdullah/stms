@@ -1181,7 +1181,8 @@ class PublicPortalService
                 'rank' => $row['rank'],
                 'team' => $team($participants->get($row['participant_id'])),
                 'value' => $row['value'],
-                'gap' => $row['rank'] !== null && $leader !== null ? abs($row['value'] - $leader) : null,
+                // A difference of encoded place counts means nothing.
+                'gap' => $row['rank'] !== null && $leader !== null && ! $event->isPlacings() ? abs($row['value'] - $leader) : null,
                 'status' => $row['status'],
             ])->filter(fn (array $row) => $row['team'] !== null)->values()->all(),
         ];

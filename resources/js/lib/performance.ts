@@ -40,12 +40,32 @@ export function formatTime(ms: number | null | undefined): string {
     return fraction ? `${clock}.${fraction}` : clock;
 }
 
-/** What a recorded value is: milliseconds of a timed event, or qualification points. */
-export type PerformanceKind = 'time' | 'points';
+/** What a recorded value is: milliseconds of a timed event, points, or encoded counts of 1st-2nd-3rd places. */
+export type PerformanceKind = 'time' | 'points' | 'placings';
 
-/** Parse typed text for the event's kind: a time, or whole points (e.g. "492"). */
+/** Each place count is one base-100 digit of the stored value, as Event::encodePlacings(). */
+const PLACINGS_BASE = 100;
+
+/** Parse counts of 1st, 2nd and 3rd places typed as "2-0-1" (or "2 0 1", "2,0,1", "2/0/1"). */
+export function parsePlacings(input: string): number | null {
+    const text = input.trim();
+    if (text === '') return null;
+    const match = /^(\d{1,2})\s*[-\s,/]\s*(\d{1,2})\s*[-\s,/]\s*(\d{1,2})$/.exec(text);
+    if (!match) return Number.NaN;
+    const [first, second, third] = match.slice(1).map(Number);
+
+    return (first * PLACINGS_BASE + second) * PLACINGS_BASE + third;
+}
+
+/** Counts of 1st, 2nd and 3rd places from a stored value. */
+export function decodePlacings(value: number): [number, number, number] {
+    return [Math.floor(value / (PLACINGS_BASE * PLACINGS_BASE)), Math.floor(value / PLACINGS_BASE) % PLACINGS_BASE, value % PLACINGS_BASE];
+}
+
+/** Parse typed text for the event's kind: a time, whole points (e.g. "492") or place counts (e.g. "2-0-1"). */
 export function parsePerformance(input: string, kind: PerformanceKind = 'time'): number | null {
     if (kind === 'time') return parseTime(input);
+    if (kind === 'placings') return parsePlacings(input);
     const text = input.trim();
     if (text === '') return null;
 
@@ -54,13 +74,16 @@ export function parsePerformance(input: string, kind: PerformanceKind = 'time'):
 
 export function formatPerformance(value: number | null | undefined, kind: PerformanceKind = 'time'): string {
     if (kind === 'time') return formatTime(value);
+    if (value === null || value === undefined || Number.isNaN(value)) return '';
+    if (kind === 'placings') return decodePlacings(value).join('-');
 
-    return value === null || value === undefined || Number.isNaN(value) ? '' : String(value);
+    return String(value);
 }
 
-/** Format a gap to the leader, e.g. "+0:12.3" (time) or "-22" (points). */
+/** Format a gap to the leader, e.g. "+0:12.3" (time) or "-22" (points); none for place counts. */
 export function formatPerformanceGap(value: number | null | undefined, kind: PerformanceKind = 'time'): string {
     if (kind === 'time') return formatGap(value);
+    if (kind === 'placings') return '';
 
     return value ? `-${value}` : '';
 }

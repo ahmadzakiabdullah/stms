@@ -56,7 +56,9 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
     // Qualification rounds (seeded knockout) and scored events record whole points; timed events record times.
     const kind: PerformanceKind = event.kind ?? 'time';
     const points = kind === 'points';
+    const placings = kind === 'placings';
     const seeded = event.seeded ?? points;
+    const valueLabel = placings ? t('1st-2nd-3rd places') : t(points ? 'Score' : 'Time');
 
     // Rebuild the baseline only when the saved data changes, so a failed save keeps the edits.
     const rowsKey = JSON.stringify(rows);
@@ -168,7 +170,7 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
                         </div>
                         <CardTitle className="text-xl sm:text-2xl">{event.name}</CardTitle>
                         <CardDescription className="mt-1">
-                            {seeded ? t('Qualification score: highest ranks first. The ranking seeds the knockout bracket.') : points ? t('Highest score ranks first.') : event.order === 'asc' ? t('Fastest time ranks first.') : t('Highest value ranks first.')}{' '}
+                            {seeded ? t('Qualification score: highest ranks first. The ranking seeds the knockout bracket.') : placings ? t('Most 1st places ranks first, then most 2nd places, then most 3rd places.') : points ? t('Highest score ranks first.') : event.order === 'asc' ? t('Fastest time ranks first.') : t('Highest value ranks first.')}{' '}
                             {approved
                                 ? `${t('Approved')} ${formatDateTime(event.approved_at as string, locale)}. ${t('Withdraw the approval to correct a time.')}`
                                 : t('Times stay hidden from the public and medal table until approved.')}
@@ -182,7 +184,9 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
                             <Timer className="size-4" /> {t('Record times')}
                         </CardTitle>
                         <CardDescription>
-                            {t('Type a time as h:mm:ss.000, m:ss.000 or seconds. You can paste a column of times from Excel into the first time box.')}
+                            {placings
+                                ? t('Type how many 1st, 2nd and 3rd places each faculty won, e.g. 2-0-1. Use the notes for the race results.')
+                                : t('Type a time as h:mm:ss.000, m:ss.000 or seconds. You can paste a column of times from Excel into the first time box.')}
                         </CardDescription>
                     </CardHeader>
                     <CardContent className="p-0 sm:p-0">
@@ -195,7 +199,7 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
                                         <TableRow>
                                             <TableHead className="w-12">{t('No.')}</TableHead>
                                             <TableHead>{t('Faculty')}</TableHead>
-                                            <TableHead className="w-40">{t(points ? 'Score' : 'Time')}</TableHead>
+                                            <TableHead className="w-40">{valueLabel}</TableHead>
                                             <TableHead className="w-52">{t('Status')}</TableHead>
                                             <TableHead>{t('Notes')}</TableHead>
                                             <TableHead className="w-20 text-center">{t('Rank')}</TableHead>
@@ -212,10 +216,10 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
                                                     <TableCell className="font-medium">{row.name}</TableCell>
                                                     <TableCell>
                                                         <Input
-                                                            aria-label={`${t(points ? 'Score' : 'Time')} ${row.name}`}
+                                                            aria-label={`${valueLabel} ${row.name}`}
                                                             value={row.time}
-                                                            inputMode={points ? 'numeric' : 'decimal'}
-                                                            placeholder={points ? '0' : '0:00.000'}
+                                                            inputMode={points ? 'numeric' : placings ? 'text' : 'decimal'}
+                                                            placeholder={placings ? '0-0-0' : points ? '0' : '0:00.000'}
                                                             disabled={!editable || row.status !== 'ok'}
                                                             aria-invalid={bad}
                                                             className={bad ? 'border-destructive' : undefined}
@@ -253,7 +257,7 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
                             </div>
                         )}
                         {invalid.length > 0 && (
-                            <p className="px-4 pb-4 text-sm text-destructive sm:px-6">{t('Some times are not valid. Use h:mm:ss.000, m:ss.000 or seconds.')}</p>
+                            <p className="px-4 pb-4 text-sm text-destructive sm:px-6">{placings ? t('Some place counts are not valid. Use 1st-2nd-3rd, e.g. 2-0-1.') : t('Some times are not valid. Use h:mm:ss.000, m:ss.000 or seconds.')}</p>
                         )}
                     </CardContent>
                 </Card>

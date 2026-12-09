@@ -52,8 +52,18 @@ class Event extends Model
      */
     public const FORMAT_SCORED = 'scored';
 
+    /**
+     * Entries ranked by how many 1st, then 2nd, then 3rd places they won in
+     * several races (e.g. indoor rowing: 1000m, 2000m and relay finals).
+     * The three counts are stored in one value: see Event::encodePlacings().
+     */
+    public const FORMAT_PLACINGS = 'placings';
+
+    /** Each placing count is one base-100 digit of the stored value. */
+    public const PLACINGS_BASE = 100;
+
     /** Formats whose entries get a recorded performance (time or score). */
-    public const PERFORMANCE_FORMATS = [self::FORMAT_TIMED, self::FORMAT_SEEDED_KNOCKOUT, self::FORMAT_SCORED];
+    public const PERFORMANCE_FORMATS = [self::FORMAT_TIMED, self::FORMAT_SEEDED_KNOCKOUT, self::FORMAT_SCORED, self::FORMAT_PLACINGS];
 
     protected $casts = [
         'start_date' => 'date:Y-m-d',
@@ -111,10 +121,33 @@ class Event extends Model
         return $this->format === self::FORMAT_SCORED;
     }
 
-    /** Events whose final placings come straight from the recorded performances: timed and scored events. */
+    /** Events ranked by counts of 1st, 2nd and 3rd places won in several races. */
+    public function isPlacings(): bool
+    {
+        return $this->format === self::FORMAT_PLACINGS;
+    }
+
+    /** Events whose final placings come straight from the recorded performances: timed, scored and placings events. */
     public function isRankedByPerformance(): bool
     {
-        return $this->isTimed() || $this->isScored();
+        return $this->isTimed() || $this->isScored() || $this->isPlacings();
+    }
+
+    /**
+     * One sortable value for counts of 1st, 2nd and 3rd places: more 1sts
+     * always rank higher, then more 2nds, then more 3rds (2-0-1 => 20001).
+     */
+    public static function encodePlacings(int $first, int $second, int $third): int
+    {
+        return ($first * self::PLACINGS_BASE + $second) * self::PLACINGS_BASE + $third;
+    }
+
+    /** @return array{0: int, 1: int, 2: int} counts of 1st, 2nd and 3rd places */
+    public static function decodePlacings(int $value): array
+    {
+        $base = self::PLACINGS_BASE;
+
+        return [intdiv($value, $base * $base), intdiv($value, $base) % $base, $value % $base];
     }
 
     /** Events whose entries get a recorded performance: timed events and seeded-knockout qualification. */
@@ -128,16 +161,23 @@ class Event extends Model
         return $this->format === self::FORMAT_SEEDED_KNOCKOUT;
     }
 
-    /** A score (qualification or scored event) is a plain number of points; a timed event records milliseconds. */
+    /**
+     * A score (qualification or scored event) is a plain number of points, a
+     * placings event stores encoded place counts, a timed event records milliseconds.
+     */
     public function performanceKind(): string
     {
-        return $this->isSeededKnockout() || $this->isScored() ? 'points' : 'time';
+        return match (true) {
+            $this->isPlacings() => 'placings',
+            $this->isSeededKnockout() || $this->isScored() => 'points',
+            default => 'time',
+        };
     }
 
-    /** Lower value wins unless the event is configured otherwise; a score is highest first. */
+    /** Lower value wins unless the event is configured otherwise; a score or place count is highest first. */
     public function performanceOrder(): string
     {
-        if ($this->isSeededKnockout() || $this->isScored()) {
+        if ($this->isSeededKnockout() || $this->isScored() || $this->isPlacings()) {
             return 'desc';
         }
 
