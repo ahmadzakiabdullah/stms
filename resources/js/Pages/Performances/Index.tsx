@@ -58,6 +58,8 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
     const points = kind === 'points';
     const placings = kind === 'placings';
     const seeded = event.seeded ?? points;
+    // Place-count events speak of place counts, not times.
+    const pageTitle = placings ? t('Place counts') : t('Timed Results');
     const valueLabel = placings ? t('1st-2nd-3rd places') : t(points ? 'Score' : 'Time');
 
     // Rebuild the baseline only when the saved data changes, so a failed save keeps the edits.
@@ -143,7 +145,7 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
                             {t('Back')}
                         </Button>
                     </Link>
-                    <h2 className="min-w-0 flex-1 truncate text-lg font-semibold leading-tight sm:text-xl">{t('Timed Results')}</h2>
+                    <h2 className="min-w-0 flex-1 truncate text-lg font-semibold leading-tight sm:text-xl">{pageTitle}</h2>
                     <div className="order-3 flex w-full items-center justify-end gap-2 sm:order-none sm:ml-auto sm:w-auto">
                         {editable && (
                             <Button size="sm" onClick={save} disabled={!dirty || saving || invalid.length > 0}>
@@ -152,7 +154,7 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
                         )}
                         {canApprove && !approved && (
                             <Button size="sm" variant="outline" onClick={approve} disabled={dirty || rankedCount === 0}
-                                title={dirty ? t('Save the times before approving.') : undefined}>
+                                title={dirty ? (placings ? t('Save the place counts before approving.') : t('Save the times before approving.')) : undefined}>
                                 <BadgeCheck className="mr-1 size-4" /> {t('Approve as official')}
                             </Button>
                         )}
@@ -165,7 +167,7 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
                 </div>
             }
         >
-            <Head title={`${t('Timed Results')} · ${event.name}`} />
+            <Head title={`${pageTitle} · ${event.name}`} />
 
             <div className="space-y-5 sm:space-y-6">
                 <Card className="overflow-hidden border-border shadow-sm">
@@ -185,8 +187,8 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
                         <CardDescription className="mt-1">
                             {seeded ? t('Qualification score: highest ranks first. The ranking seeds the knockout bracket.') : placings ? t('Most 1st places ranks first, then most 2nd places, then most 3rd places.') : points ? t('Highest score ranks first.') : event.order === 'asc' ? t('Fastest time ranks first.') : t('Highest value ranks first.')}{' '}
                             {approved
-                                ? `${t('Approved')} ${formatDateTime(event.approved_at as string, locale)}. ${t('Withdraw the approval to correct a time.')}`
-                                : t('Times stay hidden from the public and medal table until approved.')}
+                                ? `${t('Approved')} ${formatDateTime(event.approved_at as string, locale)}. ${placings ? t('Withdraw the approval to correct a place count.') : t('Withdraw the approval to correct a time.')}`
+                                : placings ? t('Place counts stay hidden from the public and medal table until approved.') : t('Times stay hidden from the public and medal table until approved.')}
                         </CardDescription>
                     </CardHeader>
                 </Card>
@@ -194,7 +196,7 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
                 <Card className="border-border shadow-sm">
                     <CardHeader className="p-4 pb-2 sm:p-6 sm:pb-2">
                         <CardTitle className="flex items-center gap-2 text-base">
-                            <Timer className="size-4" /> {t('Record times')}
+                            <Timer className="size-4" /> {placings ? t('Record place counts') : t('Record times')}
                         </CardTitle>
                         <CardDescription>
                             {placings

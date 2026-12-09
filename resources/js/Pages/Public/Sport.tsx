@@ -677,7 +677,7 @@ function TimedResultsView({ performance, teamName, t }: { performance: Performan
             )}
             {!performance.official && (
                 <p className="border-t border-[var(--public-dark-border)] bg-[var(--public-background)] px-4 py-2.5 text-xs font-semibold text-[var(--public-dark-faint)] sm:px-5">
-                    {t('No results yet. Times and rankings will appear once they are official.')}
+                    {placings ? t('No results yet. Place counts and rankings will appear once they are official.') : t('No results yet. Times and rankings will appear once they are official.')}
                 </p>
             )}
             <table className="w-full text-sm">
