@@ -53,14 +53,19 @@ class Event extends Model
     public const FORMAT_SCORED = 'scored';
 
     /**
-     * Entries ranked by how many 1st, then 2nd, then 3rd places they won in
-     * several races (e.g. indoor rowing: 1000m, 2000m and relay finals).
-     * The three counts are stored in one value: see Event::encodePlacings().
+     * Entries ranked by how many 1st, then 2nd, then 3rd, then 4th places
+     * they won in several races (e.g. indoor rowing: 1000m, 2000m and relay
+     * finals). The four counts are stored in one value: see Event::encodePlacings().
+     * The top four of each race may be kept in race_results, and the counts
+     * are then worked out from them.
      */
     public const FORMAT_PLACINGS = 'placings';
 
     /** Each placing count is one base-100 digit of the stored value. */
     public const PLACINGS_BASE = 100;
+
+    /** Places recorded per race and counted: 1st, 2nd, 3rd and 4th (the tie-break). */
+    public const PLACINGS_PLACES = 4;
 
     /** Formats whose entries get a recorded performance (time or score). */
     public const PERFORMANCE_FORMATS = [self::FORMAT_TIMED, self::FORMAT_SEEDED_KNOCKOUT, self::FORMAT_SCORED, self::FORMAT_PLACINGS];
@@ -76,6 +81,7 @@ class Event extends Model
         'venue_units' => 'array',
         'match_duration_minutes' => 'integer',
         'performances_approved_at' => 'datetime',
+        'race_results' => 'array',
     ];
 
     public function organization()
@@ -121,7 +127,7 @@ class Event extends Model
         return $this->format === self::FORMAT_SCORED;
     }
 
-    /** Events ranked by counts of 1st, 2nd and 3rd places won in several races. */
+    /** Events ranked by counts of 1st, 2nd, 3rd and 4th places won in several races. */
     public function isPlacings(): bool
     {
         return $this->format === self::FORMAT_PLACINGS;
@@ -134,20 +140,23 @@ class Event extends Model
     }
 
     /**
-     * One sortable value for counts of 1st, 2nd and 3rd places: more 1sts
-     * always rank higher, then more 2nds, then more 3rds (2-0-1 => 20001).
+     * One sortable value for counts of 1st, 2nd, 3rd and 4th places: more 1sts
+     * always rank higher, then more 2nds, then more 3rds, then more 4ths
+     * (2-0-1-1 => 2000101).
      */
-    public static function encodePlacings(int $first, int $second, int $third): int
+    public static function encodePlacings(int $first, int $second, int $third, int $fourth = 0): int
     {
-        return ($first * self::PLACINGS_BASE + $second) * self::PLACINGS_BASE + $third;
+        $base = self::PLACINGS_BASE;
+
+        return (($first * $base + $second) * $base + $third) * $base + $fourth;
     }
 
-    /** @return array{0: int, 1: int, 2: int} counts of 1st, 2nd and 3rd places */
+    /** @return array{0: int, 1: int, 2: int, 3: int} counts of 1st, 2nd, 3rd and 4th places */
     public static function decodePlacings(int $value): array
     {
         $base = self::PLACINGS_BASE;
 
-        return [intdiv($value, $base * $base), intdiv($value, $base) % $base, $value % $base];
+        return [intdiv($value, $base ** 3), intdiv($value, $base ** 2) % $base, intdiv($value, $base) % $base, $value % $base];
     }
 
     /** Events whose entries get a recorded performance: timed events and seeded-knockout qualification. */

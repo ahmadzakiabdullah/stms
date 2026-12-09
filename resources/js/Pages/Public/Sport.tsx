@@ -19,7 +19,8 @@ type StandingRow = { rank: number; team: Team; played: number; won: number; draw
 type Group = { id: string; name: string; teams: { slot: string; team: Team }[]; standings: StandingRow[]; fixtures: Match[] };
 type Quota = { mode: string | null; total: number | null; male: number | null; female: number | null; officials: number | null; min_male: number | null; min_female: number | null };
 type PerformanceRow = { rank: number | null; team: Team; value: number | null; gap: number | null; status: 'ok' | 'dnf' | 'dns' | 'dq' };
-type Performance = { official: boolean; order: 'asc' | 'desc'; kind?: PerformanceKind; seeded?: boolean; rows: PerformanceRow[] };
+type RaceResult = { name: string; places: (Team | null)[] };
+type Performance = { official: boolean; order: 'asc' | 'desc'; kind?: PerformanceKind; seeded?: boolean; rows: PerformanceRow[]; races?: RaceResult[] };
 type SportEvent = {
     id: string;
     name: string;
@@ -230,7 +231,7 @@ function EventSection({ event, documents, teamName, t, locale }: { event: SportE
                 {view === 'overview' && <OverviewView event={event} fixtures={fixtures} teamName={teamName} t={t} locale={locale} onOpenSchedule={() => setView('schedule')} />}
                 {view === 'schedule' && <ScheduleView event={event} fixtures={fixtures} t={t} locale={locale} />}
                 {view === 'knockout' && <Bracket matches={event.knockout} t={t} locale={locale} />}
-                {view === 'results' && <TimedResultsView performance={event.performance ?? null} teamName={teamName} t={t} />}
+                {view === 'results' && <TimedResultsView performance={event.performance ?? null} heats={event.format === 'placings' ? event.groups : []} teamName={teamName} t={t} />}
                 {view === 'info' && <InfoView event={event} documents={documents} t={t} />}
             </div>
         </section>
@@ -650,25 +651,114 @@ function InfoView({ event, documents, t }: { event: SportEvent; documents: Sport
     );
 }
 
-function TimedResultsView({ performance, teamName, t }: { performance: Performance | null; teamName: (team: Team) => string; t: Translate }) {
+/** Places kept per race of a place-count event: 1st, 2nd, 3rd and 4th (the tie-break). */
+const RACE_PLACE_LABELS = ['1st place', '2nd place', '3rd place', '4th place'];
+
+/** The heats of a place-count event (e.g. indoor rowing), from its groups: A1-A4 and B1-B4. */
+function HeatsCard({ heats, t }: { heats: Group[]; t: Translate }) {
+    return (
+        <article className={`${CARD} overflow-hidden`}>
+            <header className="px-4 py-3 sm:px-5">
+                <h2 className="public-display text-xl uppercase tracking-wide">{t('Heats')}</h2>
+            </header>
+            <div className="grid gap-px border-t border-[var(--public-dark-border)] bg-[var(--public-dark-border)] sm:grid-cols-2">
+                {heats.map(heat => (
+                    <section key={heat.id} aria-label={heatLabel(heat.name, t)} className="bg-white">
+                        <h3 className="bg-[var(--public-background)] px-4 py-2 text-xs font-bold uppercase tracking-wide text-[var(--public-dark-faint)] sm:px-5">{heatLabel(heat.name, t)}</h3>
+                        <ol className="divide-y divide-[var(--public-dark-border)]">
+                            {heat.teams.map(({ slot, team }) => (
+                                <li key={slot} className="flex items-center gap-3 px-4 py-2.5 sm:px-5">
+                                    <span className="w-8 shrink-0 text-sm font-bold tabular-nums text-[var(--public-dark-faint)]">{slot}</span>
+                                    <ParticipantLogo participant={team} size="sm" shape="wide" alt="" />
+                                    <ParticipantName participant={team} className="min-w-0 flex-1 truncate text-sm font-bold text-[var(--public-text)]" />
+                                </li>
+                            ))}
+                        </ol>
+                    </section>
+                ))}
+            </div>
+        </article>
+    );
+}
+
+/** "Group A" is shown as "Heat A". */
+function heatLabel(name: string, t: Translate): string {
+    const letter = /(?:^|\s)([A-Za-z])$/.exec(name.trim())?.[1];
+
+    return letter ? `${t('Heat')} ${letter.toUpperCase()}` : name;
+}
+
+/** The top four of each race of an official place-count event. */
+function RaceResultsCard({ races, t }: { races: RaceResult[]; t: Translate }) {
+    return (
+        <article className={`${CARD} overflow-hidden`}>
+            <header className="px-4 py-3 sm:px-5">
+                <h2 className="public-display text-xl uppercase tracking-wide">{t('Results by race')}</h2>
+            </header>
+            <div className="overflow-x-auto">
+                <table className="w-full min-w-[36rem] text-sm">
+                    <thead className="border-y border-[var(--public-dark-border)] bg-[var(--public-background)]">
+                        <tr className="text-xs font-semibold text-[var(--public-dark-faint)]">
+                            <th scope="col" className="py-2.5 pl-4 pr-2 text-left sm:pl-5">{t('Race')}</th>
+                            {RACE_PLACE_LABELS.map(label => <th key={label} scope="col" className="px-2 py-2.5 text-left last:pr-4 sm:last:pr-5">{t(label)}</th>)}
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--public-dark-border)]">
+                        {races.map((race, index) => (
+                            <tr key={`${race.name}-${index}`}>
+                                <th scope="row" className="py-3 pl-4 pr-2 text-left font-bold text-[var(--public-text)] sm:pl-5">{race.name}</th>
+                                {RACE_PLACE_LABELS.map((label, place) => {
+                                    const team = race.places[place] ?? null;
+                                    return (
+                                        <td key={label} className="px-2 py-3 last:pr-4 sm:last:pr-5">
+                                            {team ? (
+                                                <span className="flex min-w-0 items-center gap-2">
+                                                    <ParticipantLogo participant={team} size="sm" shape="wide" className="hidden sm:inline-flex" alt="" />
+                                                    <span className="truncate font-bold text-[var(--public-text)]">{team.short_name || team.name}</span>
+                                                </span>
+                                            ) : <span className="text-[var(--public-dark-faint)]">–</span>}
+                                        </td>
+                                    );
+                                })}
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        </article>
+    );
+}
+
+function TimedResultsView({ performance, heats, teamName, t }: { performance: Performance | null; heats: Group[]; teamName: (team: Team) => string; t: Translate }) {
+    const heatsCard = heats.some(heat => heat.teams.length > 0) ? <HeatsCard heats={heats.filter(heat => heat.teams.length > 0)} t={t} /> : null;
+
     if (!performance || performance.rows.length === 0) {
-        return <PublicEmptyState text={t('Results will appear here once they are official.')} />;
+        return (
+            <div className="space-y-6">
+                {heatsCard}
+                <PublicEmptyState text={t('Results will appear here once they are official.')} />
+            </div>
+        );
     }
 
     const statusLabel: Record<PerformanceRow['status'], string> = { ok: '', dnf: 'DNF', dns: 'DNS', dq: 'DQ' };
     // Points (seeded knockout qualification or scored event) or times (timed event).
     const kind: PerformanceKind = performance.kind ?? 'time';
     const qualification = performance.seeded ?? kind === 'points';
-    // Place counts show as three columns (1st, 2nd, 3rd) instead of one value and a gap.
+    // Place counts show as four columns (1st, 2nd, 3rd, 4th) instead of one value and a gap.
     const placings = kind === 'placings';
-    const placeCounts = (row: PerformanceRow): [number, number, number] | null =>
+    const placeCounts = (row: PerformanceRow): [number, number, number, number] | null =>
         row.status === 'ok' && row.value !== null ? decodePlacings(row.value) : null;
+    const races = (performance.races ?? []).filter(race => race.places.some(Boolean));
 
     return (
+        <div className="space-y-6">
+        {heatsCard}
+        {placings && races.length > 0 && <RaceResultsCard races={races} t={t} />}
         <article className={`${CARD} overflow-hidden`}>
             <header className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
                 <h2 className="public-display text-xl uppercase tracking-wide">{qualification ? t('Qualification ranking') : performance.official ? t('Official results') : t('Results')}</h2>
-                <span className="text-xs font-semibold text-[var(--public-dark-faint)]">{qualification ? t('Seeds the knockout bracket') : kind === 'placings' ? t('Most 1st places ranks first, then 2nd, then 3rd') : performance.order === 'asc' ? t('Fastest time ranks first') : t('Highest value ranks first')}</span>
+                <span className="text-xs font-semibold text-[var(--public-dark-faint)]">{qualification ? t('Seeds the knockout bracket') : placings ? t('Most 1st places ranks first, then 2nd, 3rd and 4th') : performance.order === 'asc' ? t('Fastest time ranks first') : t('Highest value ranks first')}</span>
             </header>
             {placings && (
                 <p className="border-t border-[var(--public-dark-border)] px-4 py-2.5 text-xs text-[var(--public-dark-faint)] sm:px-5">
@@ -686,11 +776,9 @@ function TimedResultsView({ performance, teamName, t }: { performance: Performan
                         <th scope="col" className="w-12 py-2.5 pl-4 text-left sm:pl-5">#</th>
                         <th scope="col" className="py-2.5 pr-2 text-left">{t('Faculty')}</th>
                         {placings ? (
-                            <>
-                                <th scope="col" className="w-14 px-1 py-2.5 text-center sm:w-20">{t('1st')}</th>
-                                <th scope="col" className="w-14 px-1 py-2.5 text-center sm:w-20">{t('2nd')}</th>
-                                <th scope="col" className="w-14 px-1 py-2.5 pr-4 text-center sm:w-20 sm:pr-5">{t('3rd')}</th>
-                            </>
+                            ['1st', '2nd', '3rd', '4th'].map((label, place) => (
+                                <th key={label} scope="col" className={`w-11 px-1 py-2.5 text-center sm:w-16 ${place === 3 ? 'pr-4 sm:pr-5' : ''}`}>{t(label)}</th>
+                            ))
                         ) : (
                             <>
                                 <th scope="col" className="px-2 py-2.5 text-right">{t(kind === 'points' ? 'Score' : 'Time')}</th>
@@ -711,11 +799,11 @@ function TimedResultsView({ performance, teamName, t }: { performance: Performan
                             </td>
                             {placings ? (
                                 row.status === 'ok' ? (
-                                    [0, 1, 2].map(place => (
-                                        <td key={place} className={`px-1 py-3 text-center font-bold tabular-nums text-[var(--public-text)] ${place === 2 ? 'pr-4 sm:pr-5' : ''}`}>{placeCounts(row)?.[place] ?? '–'}</td>
+                                    [0, 1, 2, 3].map(place => (
+                                        <td key={place} className={`px-1 py-3 text-center font-bold tabular-nums text-[var(--public-text)] ${place === 3 ? 'pr-4 sm:pr-5' : ''}`}>{placeCounts(row)?.[place] ?? '–'}</td>
                                     ))
                                 ) : (
-                                    <td colSpan={3} className="px-1 py-3 pr-4 text-center font-bold text-[var(--public-text)] sm:pr-5">{statusLabel[row.status]}</td>
+                                    <td colSpan={4} className="px-1 py-3 pr-4 text-center font-bold text-[var(--public-text)] sm:pr-5">{statusLabel[row.status]}</td>
                                 )
                             ) : (
                                 <>
@@ -728,6 +816,7 @@ function TimedResultsView({ performance, teamName, t }: { performance: Performan
                 </tbody>
             </table>
         </article>
+        </div>
     );
 }
 

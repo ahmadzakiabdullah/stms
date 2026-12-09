@@ -144,6 +144,89 @@ class PerformanceService
     }
 
     /**
+     * Save the top four of each race of a place-count event (e.g. indoor
+     * rowing) and work out every confirmed participant's place counts from
+     * them. With no places filled in, the counts are left as they are, so
+     * they can still be typed in by hand.
+     *
+     * @param  array<int, array{name: string, places: array<int, ?string>}>  $races
+     */
+    public function saveRaceResults(Event $event, array $races): void
+    {
+        DB::transaction(function () use ($event, $races): void {
+            $event = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
+
+            if (! $event->isPlacings()) {
+                throw ValidationException::withMessages([
+                    'races' => ['Results by race are only kept for place-count events.'],
+                ]);
+            }
+
+            if ($event->performancesApproved()) {
+                throw ValidationException::withMessages([
+                    'races' => ['These results are official. Withdraw the approval before changing them.'],
+                ]);
+            }
+
+            $confirmed = EventParticipant::query()
+                ->where('event_id', $event->id)
+                ->where('status', EventParticipant::STATUS_CONFIRMED)
+                ->pluck('participant_id')
+                ->all();
+
+            $normalised = [];
+            foreach (array_values($races) as $index => $race) {
+                $places = array_map(fn ($id) => filled($id) ? $id : null, array_values($race['places']));
+                $filled = array_values(array_filter($places));
+
+                foreach ($filled as $participantId) {
+                    if (! in_array($participantId, $confirmed, true)) {
+                        throw ValidationException::withMessages([
+                            "races.$index.places" => ['This participant is not confirmed for the event.'],
+                        ]);
+                    }
+                }
+
+                if (count($filled) !== count(array_unique($filled))) {
+                    throw ValidationException::withMessages([
+                        "races.$index.places" => ['A participant can only take one place in a race.'],
+                    ]);
+                }
+
+                $normalised[] = ['name' => trim($race['name']), 'places' => $places];
+            }
+
+            $event->forceFill(['race_results' => $normalised === [] ? null : $normalised])->save();
+
+            $counts = [];
+            foreach ($normalised as $race) {
+                foreach ($race['places'] as $place => $participantId) {
+                    if ($participantId !== null) {
+                        $counts[$participantId][$place] = ($counts[$participantId][$place] ?? 0) + 1;
+                    }
+                }
+            }
+
+            if ($counts === []) {
+                return;
+            }
+
+            // Every confirmed participant gets a count, 0-0-0-0 included, so the ranking is complete.
+            foreach ($confirmed as $participantId) {
+                $won = $counts[$participantId] ?? [];
+                $value = Event::encodePlacings($won[0] ?? 0, $won[1] ?? 0, $won[2] ?? 0, $won[3] ?? 0);
+
+                EventPerformance::query()->updateOrCreate(
+                    ['event_id' => $event->id, 'participant_id' => $participantId],
+                    ['organization_id' => $event->organization_id, 'value' => $value, 'status' => EventPerformance::STATUS_OK],
+                );
+            }
+        });
+
+        $this->forgetPublicCache($event);
+    }
+
+    /**
      * Make the results official: they appear on public pages and award medals.
      */
     public function approve(Event $event, User $actor): void

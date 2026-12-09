@@ -150,7 +150,7 @@ export default function EventsIndex({ events: eventsProp, tournaments: tournamen
             knockout: t('Knockout'),
             timed: t('Timed (fastest wins)'),
             scored: t('Scored (highest wins)'),
-            placings: t('Place count (1st-2nd-3rd)'),
+            placings: t('Place count (1st to 4th)'),
         };
         return format ? map[format] || format : t('Not set');
     };
@@ -179,7 +179,7 @@ export default function EventsIndex({ events: eventsProp, tournaments: tournamen
         }
 
         if (format === 'placings') {
-            return t('Most 1st places ranks first, then 2nd, then 3rd');
+            return t('Most 1st places ranks first, then 2nd, 3rd and 4th');
         }
 
         if (format === 'seeded_knockout') {
@@ -568,7 +568,7 @@ const formatForDateInput = (dateStr: string | null | undefined) => {
                                                             <SelectItem value="knockout">{t('Knockout')}</SelectItem>
                                                             <SelectItem value="timed">{t('Timed (fastest wins)')}</SelectItem>
                                                             <SelectItem value="scored">{t('Scored (highest wins)')}</SelectItem>
-                                                            <SelectItem value="placings">{t('Place count (1st-2nd-3rd)')}</SelectItem>
+                                                            <SelectItem value="placings">{t('Place count (1st to 4th)')}</SelectItem>
                                                             <SelectItem value="seeded_knockout">{t('Qualification + seeded knockout')}</SelectItem>
                                                         </SelectContent>
                                                     </Select>
@@ -604,7 +604,7 @@ const formatForDateInput = (dateStr: string | null | undefined) => {
                                         )}
                                         {selectedFormat === 'placings' && (
                                             <p className="text-xs text-muted-foreground sm:col-span-3">
-                                                {t('For an event decided over several races (e.g. indoor rowing): record how many 1st, 2nd and 3rd places each entry won, e.g. 2-0-1, under Place counts. Most 1st places ranks first, then 2nd, then 3rd; once approved the top three get the medals.')}
+                                                {t("For an event decided over several races (e.g. indoor rowing): under Place counts, pick the top four of each race (or type each entry's counts, e.g. 2-0-1-0). Most 1st places ranks first, then 2nd, 3rd and 4th; once approved the top three get the medals.")}
                                             </p>
                                         )}
                                         {selectedFormat === 'timed' && (

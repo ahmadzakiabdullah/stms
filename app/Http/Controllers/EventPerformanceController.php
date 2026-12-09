@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Actions\EventPerformances\SaveEventPerformances;
 use App\Actions\EventPerformances\TransitionEventPerformances;
 use App\Http\Requests\EventPerformance\SavePerformancesRequest;
+use App\Http\Requests\EventPerformance\SaveRaceResultsRequest;
 use App\Http\Requests\EventPerformance\UnapprovePerformancesRequest;
 use App\Models\Event;
 use App\Models\User;
@@ -99,6 +100,7 @@ class EventPerformanceController extends Controller
                 'kind' => $event->performanceKind(),
                 'seeded' => $event->isSeededKnockout(),
                 'approved_at' => $event->performances_approved_at?->toIso8601String(),
+                'races' => $event->isPlacings() ? array_values($event->race_results ?? []) : [],
             ],
             'rows' => $performanceService->sheet($event)->values()->all(),
             'canRecord' => $user->can('recordPerformances', $event),
@@ -112,6 +114,15 @@ class EventPerformanceController extends Controller
         $this->staffNotifier->performancesAwaitingApproval($event->fresh(), $request->user());
 
         return redirect()->route('events.performances', $event)->with('success', 'Times saved.');
+    }
+
+    /** The top four of each race of a place-count event; the place counts follow from them. */
+    public function updateRaces(SaveRaceResultsRequest $request, Event $event, PerformanceService $performanceService): RedirectResponse
+    {
+        $performanceService->saveRaceResults($event, $request->validated('races'));
+        $this->staffNotifier->performancesAwaitingApproval($event->fresh(), $request->user());
+
+        return redirect()->route('events.performances', $event)->with('success', 'Results by race saved.');
     }
 
     public function approve(Event $event, TransitionEventPerformances $action): RedirectResponse
