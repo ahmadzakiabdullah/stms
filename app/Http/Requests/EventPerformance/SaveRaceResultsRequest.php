@@ -28,6 +28,9 @@ class SaveRaceResultsRequest extends FormRequest
             'races.*.points' => ['nullable', 'array', 'size:'.Event::PLACINGS_PLACES],
             'races.*.points.*' => ['nullable', 'integer', 'min:0', 'max:1000'],
             'races.*.tiebreak' => ['nullable', 'boolean'],
+            // The lane draw of the heats: one faculty per lane, lanes 1 to 8.
+            'races.*.lanes' => ['nullable', 'array', 'max:'.Event::RACE_LANES],
+            'races.*.lanes.*' => ['nullable', 'uuid'],
         ];
     }
 }

@@ -722,4 +722,49 @@ class TimedEventResultsTest extends TestCase
 
         $this->assertNull($this->event->fresh()->race_results);
     }
+
+    public function test_race_lanes_are_kept_per_race_and_shown_before_the_results_are_official(): void
+    {
+        // Kayak: each race has its own lane draw (lanes 1-4 heat A, 5-8 heat B).
+        $this->event->update(['format' => Event::FORMAT_RACE_POINTS]);
+        $admin = $this->createOrgAdmin($this->org);
+        $ids = fn (array $codes) => array_map(fn (?string $code) => $code ? $this->faculties[$code]->id : null, $codes);
+
+        $this->actingAs($admin)
+            ->put(route('events.performances.races', $this->event), ['races' => [
+                ['name' => 'Men TK1', 'places' => [null, null, null, null], 'points' => [7, 5, 3, 0], 'tiebreak' => true, 'lanes' => $ids(['FTKM', 'FTKE', null, null, 'FTMK', 'FTKEK', null, null])],
+                ['name' => 'Women TK1', 'places' => [null, null, null, null], 'points' => [7, 5, 3, 0]],
+            ]])
+            ->assertSessionHasNoErrors();
+
+        $races = $this->event->fresh()->race_results;
+        $this->assertSame($ids(['FTKM', 'FTKE', null, null, 'FTMK', 'FTKEK', null, null]), $races[0]['lanes']);
+        $this->assertArrayNotHasKey('lanes', $races[1]);
+
+        $this->actingAs($admin)
+            ->get(route('events.performances', $this->event))
+            ->assertInertia(fn (Assert $page) => $page->where('event.races.0.lanes.4', $this->faculties['FTMK']->id));
+
+        auth()->logout();
+        $this->get(route('public.sports.show', 'berbasikal'))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('events.0.performance.official', false)
+                ->has('events.0.performance.lanes', 1)
+                ->where('events.0.performance.lanes.0.name', 'Men TK1')
+                ->where('events.0.performance.lanes.0.lanes.0.name', 'FTKM')
+                ->where('events.0.performance.lanes.0.lanes.2', null)
+                ->where('events.0.performance.lanes.0.lanes.5.name', 'FTKEK'));
+
+        // A faculty draws one lane per race, and only confirmed faculties draw lanes.
+        $this->actingAs($admin)
+            ->put(route('events.performances.races', $this->event), ['races' => [
+                ['name' => 'Men TK1', 'places' => [null, null, null, null], 'lanes' => $ids(['FTKM', 'FTKM'])],
+            ]])
+            ->assertSessionHasErrors('races.0.lanes');
+        $this->actingAs($admin)
+            ->put(route('events.performances.races', $this->event), ['races' => [
+                ['name' => 'Men TK1', 'places' => [null, null, null, null], 'lanes' => $ids(['OUT'])],
+            ]])
+            ->assertSessionHasErrors('races.0.lanes');
+    }
 }

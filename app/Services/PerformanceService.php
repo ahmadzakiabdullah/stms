@@ -201,7 +201,21 @@ class PerformanceService
                     ]);
                 }
 
-                $normalised[] = ['name' => trim($race['name']), 'places' => $places, ...($racePoints ? [
+                // The lane draw of the heats, kept as drawn (empty lanes included).
+                $lanes = array_map(fn ($id) => filled($id) ? $id : null, array_pad(array_values($race['lanes'] ?? []), Event::RACE_LANES, null));
+                $drawn = array_values(array_filter($lanes));
+                if (array_diff($drawn, $confirmed) !== []) {
+                    throw ValidationException::withMessages([
+                        "races.$index.lanes" => ['This participant is not confirmed for the event.'],
+                    ]);
+                }
+                if (count($drawn) !== count(array_unique($drawn))) {
+                    throw ValidationException::withMessages([
+                        "races.$index.lanes" => ['A participant can only have one lane in a race.'],
+                    ]);
+                }
+
+                $normalised[] = ['name' => trim($race['name']), 'places' => $places, ...($drawn !== [] ? ['lanes' => $lanes] : []), ...($racePoints ? [
                     'points' => array_map(fn ($points) => (int) ($points ?? 0), array_pad(array_values($race['points'] ?? []), Event::PLACINGS_PLACES, 0)),
                     'tiebreak' => (bool) ($race['tiebreak'] ?? false),
                 ] : [])];

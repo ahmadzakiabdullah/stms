@@ -79,6 +79,9 @@ class Event extends Model
     /** Places recorded per race and counted: 1st, 2nd, 3rd and 4th (the tie-break). */
     public const PLACINGS_PLACES = 4;
 
+    /** Lanes drawn per race (e.g. kayak: lanes 1-4 race heat A, lanes 5-8 heat B). */
+    public const RACE_LANES = 8;
+
     /** Formats whose entries get a recorded performance (time or score). */
     public const PERFORMANCE_FORMATS = [self::FORMAT_TIMED, self::FORMAT_SEEDED_KNOCKOUT, self::FORMAT_SCORED, self::FORMAT_PLACINGS, self::FORMAT_RACE_POINTS];
 
