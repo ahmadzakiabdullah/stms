@@ -44,6 +44,9 @@ class KnockoutStageService
         DoubleEliminationService::STAGE_LOWER_R1,
         DoubleEliminationService::STAGE_UPPER_FINAL,
         DoubleEliminationService::STAGE_LOWER_FINAL,
+        PlateBracketService::STAGE_SEMI_FINAL,
+        PlateBracketService::STAGE_BRONZE,
+        PlateBracketService::STAGE_FINAL,
     ];
 
     public function __construct(
@@ -171,11 +174,12 @@ class KnockoutStageService
         return $groupFixtureCount === $completedCount;
     }
 
+    /** Whether the main (Cup) bracket exists; a Plate alone does not count. */
     public function hasKnockoutStage(Event $event): bool
     {
         return Fixture::query()
             ->where('event_id', $event->id)
-            ->whereIn('stage', self::KNOCKOUT_STAGES)
+            ->whereIn('stage', array_values(array_diff(self::KNOCKOUT_STAGES, PlateBracketService::STAGES)))
             ->exists();
     }
 
@@ -303,6 +307,8 @@ class KnockoutStageService
             return 2;
         });
 
+        $count += app(PlateBracketService::class)->seed($event);
+
         $this->forgetPublicCache($event);
 
         return $count;
@@ -321,6 +327,10 @@ class KnockoutStageService
         if (! in_array($fixture->stage, self::KNOCKOUT_STAGES, true)
             || ($fixture->home_participant_id && $fixture->away_participant_id)) {
             return $none;
+        }
+
+        if (PlateBracketService::isBracketStage($fixture->stage)) {
+            return app(PlateBracketService::class)->placeholders($fixture);
         }
 
         $doubleElimination = app(DoubleEliminationService::class);
@@ -496,6 +506,11 @@ class KnockoutStageService
      */
     public function syncBracket(Event $event): void
     {
+        $plate = app(PlateBracketService::class);
+        if ($plate->exists($event)) {
+            $plate->sync($event);
+        }
+
         $doubleElimination = app(DoubleEliminationService::class);
         if ($doubleElimination->exists($event)) {
             $doubleElimination->sync($event);
@@ -578,14 +593,15 @@ class KnockoutStageService
     }
 
     /**
-     * Knockout fixtures in display order (quarter-finals, semi-finals, bronze, final).
+     * Knockout fixtures in display order (quarter-finals, semi-finals, bronze,
+     * final), then the Plate in the same order.
      */
     public function fixtures(Event $event): Collection
     {
         return $event->matches()
             ->with(['homeParticipant', 'awayParticipant', 'result'])
             ->whereIn('stage', self::KNOCKOUT_STAGES)
-            ->orderByRaw("CASE WHEN stage = 'quarter_final' THEN 0 ELSE 1 END")
+            ->orderByRaw("CASE WHEN stage = 'quarter_final' THEN 0 WHEN stage LIKE 'plate%' THEN 2 ELSE 1 END")
             ->orderBy('round')
             ->orderBy('match_number')
             ->get();

@@ -240,7 +240,7 @@ export interface Fixture {
     organization_id: string;
     event_id: string;
     pool_id: string | null;
-    stage: 'semi_final' | 'bronze' | 'final' | 'upper_r1' | 'lower_r1' | 'upper_final' | 'lower_final' | null;
+    stage: 'semi_final' | 'bronze' | 'final' | 'upper_r1' | 'lower_r1' | 'upper_final' | 'lower_final' | 'plate_semi_final' | 'plate_bronze' | 'plate_final' | null;
     round: number | null;
     match_number: number;
     match_code?: string | null;

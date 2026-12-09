@@ -27,6 +27,12 @@ export const knockoutStageLabel = (
             return t('Upper bracket semi-final');
         case 'lower_final':
             return t('Lower bracket round 2 (3rd/4th)');
+        case 'plate_semi_final':
+            return [t('Plate semi-final'), round === 1 || round === 2 || round === '1' || round === '2' ? String(round) : null].filter(Boolean).join(' ');
+        case 'plate_bronze':
+            return t('Plate 3rd place');
+        case 'plate_final':
+            return t('Plate final');
         default:
             return null;
     }

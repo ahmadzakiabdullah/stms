@@ -953,6 +953,11 @@ const en: Translations = {
     'Semi-final': 'Semi-final',
     '3rd place': '3rd place',
     'Grand Final': 'Final',
+    'Cup': 'Cup',
+    'Plate': 'Plate',
+    'Plate semi-final': 'Plate semi-final',
+    'Plate 3rd place': 'Plate 3rd place',
+    'Plate final': 'Plate final',
     // Timed events
     'Timed Results': 'Timed Results',
     'Save the times before approving.': 'Save the times before approving.',
@@ -2790,6 +2795,11 @@ Object.assign(ms, {
     'Semi-final': 'Separuh Akhir',
     '3rd place': 'Tempat Ke-3',
     'Grand Final': 'Akhir',
+    'Cup': 'Cup',
+    'Plate': 'Plate',
+    'Plate semi-final': 'Separuh Akhir Plate',
+    'Plate 3rd place': 'Tempat Ke-3 Plate',
+    'Plate final': 'Akhir Plate',
     // Timed events
     'Timed Results': 'Keputusan Catatan Masa',
     'Save the times before approving.': 'Simpan masa dahulu sebelum meluluskan.',
