@@ -151,6 +151,7 @@ export default function EventsIndex({ events: eventsProp, tournaments: tournamen
             timed: t('Timed (fastest wins)'),
             scored: t('Scored (highest wins)'),
             placings: t('Place count (1st to 4th)'),
+            race_points: t('Race points (most points wins)'),
         };
         return format ? map[format] || format : t('Not set');
     };
@@ -180,6 +181,10 @@ export default function EventsIndex({ events: eventsProp, tournaments: tournamen
 
         if (format === 'placings') {
             return t('Most 1st places ranks first, then 2nd, 3rd and 4th');
+        }
+
+        if (format === 'race_points') {
+            return t('Most points ranks first');
         }
 
         if (format === 'seeded_knockout') {
@@ -569,6 +574,7 @@ const formatForDateInput = (dateStr: string | null | undefined) => {
                                                             <SelectItem value="timed">{t('Timed (fastest wins)')}</SelectItem>
                                                             <SelectItem value="scored">{t('Scored (highest wins)')}</SelectItem>
                                                             <SelectItem value="placings">{t('Place count (1st to 4th)')}</SelectItem>
+                                                            <SelectItem value="race_points">{t('Race points (most points wins)')}</SelectItem>
                                                             <SelectItem value="seeded_knockout">{t('Qualification + seeded knockout')}</SelectItem>
                                                         </SelectContent>
                                                     </Select>
@@ -577,7 +583,7 @@ const formatForDateInput = (dateStr: string | null | undefined) => {
                                         </div>
                                         <div className="grid gap-2">
                                             <Label htmlFor="pool_size">{t('Pool Size')}</Label>
-                                            <Input id="pool_size" type="number" min={2} max={32} disabled={selectedFormat === 'timed' || selectedFormat === 'scored' || selectedFormat === 'placings' || selectedFormat === 'seeded_knockout'} {...register('pool_size', { valueAsNumber: true })} />
+                                            <Input id="pool_size" type="number" min={2} max={32} disabled={selectedFormat === 'timed' || selectedFormat === 'scored' || selectedFormat === 'placings' || selectedFormat === 'race_points' || selectedFormat === 'seeded_knockout'} {...register('pool_size', { valueAsNumber: true })} />
                                             {errors.pool_size && <p className="text-sm text-destructive">{errors.pool_size.message}</p>}
                                         </div>
                                         <div className="grid gap-2">
@@ -605,6 +611,11 @@ const formatForDateInput = (dateStr: string | null | undefined) => {
                                         {selectedFormat === 'placings' && (
                                             <p className="text-xs text-muted-foreground sm:col-span-3">
                                                 {t("For an event decided over several races (e.g. indoor rowing): under Place counts, pick the top four of each race (or type each entry's counts, e.g. 2-0-1-0). Most 1st places ranks first, then 2nd, 3rd and 4th; once approved the top three get the medals.")}
+                                            </p>
+                                        )}
+                                        {selectedFormat === 'race_points' && (
+                                            <p className="text-xs text-muted-foreground sm:col-span-3">
+                                                {t('For an event decided over several races with points per place (e.g. kayak): under Race points, set each race\'s points for 1st to 4th place, tick the race that breaks a tie, and pick the top four of each race. Most points ranks first; once approved the top three get the medals.')}
                                             </p>
                                         )}
                                         {selectedFormat === 'timed' && (
@@ -784,6 +795,12 @@ const formatForDateInput = (dateStr: string | null | undefined) => {
                                             <Link href={route('events.performances', event.slug)}>
                                                 <Button variant="secondary" size="sm" title={t('Record and approve place counts')}>
                                                     <Timer className="mr-1 size-3" /> {t('Place counts')}
+                                                </Button>
+                                            </Link>
+                                        ) : (event as any).format === 'race_points' ? (
+                                            <Link href={route('events.performances', event.slug)}>
+                                                <Button variant="secondary" size="sm" title={t('Record and approve the results by race')}>
+                                                    <Timer className="mr-1 size-3" /> {t('Race points')}
                                                 </Button>
                                             </Link>
                                         ) : (event as any).format === 'scored' ? (

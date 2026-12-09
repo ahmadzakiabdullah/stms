@@ -81,7 +81,7 @@ class UpdateEventRequest extends FormRequest
             'start_date' => ['required', 'date'],
             'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
             'is_active' => ['boolean'],
-            'format' => ['nullable', 'string', 'in:league,group_knockout,knockout,timed,seeded_knockout,scored,placings'],
+            'format' => ['nullable', 'string', 'in:league,group_knockout,knockout,timed,seeded_knockout,scored,placings,race_points'],
             'performance_order' => ['nullable', 'string', 'in:asc,desc'],
             'pool_size' => ['nullable', 'integer', 'min:2', 'max:32'],
             'qualifiers_per_pool' => ['nullable', 'integer', 'min:1', 'max:16', 'lte:pool_size'],

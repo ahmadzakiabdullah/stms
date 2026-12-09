@@ -648,4 +648,78 @@ class TimedEventResultsTest extends TestCase
             ->assertSessionHasErrors('races');
         $this->assertSame($this->faculties['FTKE']->id, $this->event->fresh()->race_results[0]['places'][0]);
     }
+
+    public function test_race_points_events_total_the_points_of_each_race_and_break_a_tie_on_the_tie_break_race(): void
+    {
+        // Kayak: TK1 races give 7-5-3 points, TK2 races 10-8-6; Men TK1 breaks a tie on points.
+        $this->event->update(['format' => Event::FORMAT_RACE_POINTS]);
+        $admin = $this->createOrgAdmin($this->org);
+        $race = fn (string $name, array $codes, array $points, bool $tiebreak = false) => [
+            'name' => $name,
+            'places' => array_map(fn (?string $code) => $code ? $this->faculties[$code]->id : null, $codes),
+            'points' => $points,
+            'tiebreak' => $tiebreak,
+        ];
+
+        $this->actingAs($admin)
+            ->put(route('events.performances.races', $this->event), ['races' => [
+                $race('Men TK1', ['FTKE', 'FTMK', 'FTKM', 'FTKEK'], [7, 5, 3, 0], true),
+                $race('Women TK1', ['FTKEK', 'FTMK', null, null], [7, 5, 3, 0]),
+                $race('Men TK2', ['FTKM', 'FTKEK', null, null], [10, 8, 6, 0]),
+                $race('Women TK2', ['FTMK', null, 'FTKE', null], [10, 8, 6, 0]),
+            ]])
+            ->assertSessionHasNoErrors();
+
+        // FTKE and FTKM both have 13 points; FTKE won Men TK1, FTKM was 3rd.
+        $value = fn (string $code) => EventPerformance::query()->where('event_id', $this->event->id)->where('participant_id', $this->faculties[$code]->id)->value('value');
+        $this->assertSame(Event::encodeRacePoints(20, 3), $value('FTMK'));
+        $this->assertSame(Event::encodeRacePoints(15, 1), $value('FTKEK'));
+        $this->assertSame(Event::encodeRacePoints(13, 4), $value('FTKE'));
+        $this->assertSame(Event::encodeRacePoints(13, 2), $value('FTKM'));
+        $this->assertSame(13, Event::racePointsTotal(134));
+
+        $this->actingAs($admin)
+            ->get(route('events.performances', $this->event))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('event.kind', 'race_points')
+                ->where('event.order', 'desc')
+                ->where('event.races.0.points', [7, 5, 3, 0])
+                ->where('event.races.0.tiebreak', true)
+                ->where('rows.0.participant.name', 'FTMK')
+                ->where('rows.1.participant.name', 'FTKEK')
+                ->where('rows.2.participant.name', 'FTKE')->where('rows.2.rank', 3)
+                ->where('rows.3.participant.name', 'FTKM')->where('rows.3.rank', 4));
+
+        $this->actingAs($admin)->post(route('events.performances.approve', $this->event))->assertSessionHas('success');
+        $this->assertSame(
+            ['gold' => [$this->faculties['FTMK']->id], 'silver' => [$this->faculties['FTKEK']->id], 'bronze' => [$this->faculties['FTKE']->id]],
+            app(EventPodiumService::class)->medals($this->event->fresh()),
+        );
+
+        auth()->logout();
+        $this->get(route('public.sports.show', 'berbasikal'))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('events.0.format', 'race_points')
+                ->where('events.0.performance.kind', 'race_points')
+                ->where('events.0.performance.rows.0.value', 203)
+                ->where('events.0.performance.rows.1.gap', null)
+                ->where('events.0.performance.races.3.points', [10, 8, 6, 0])
+                ->where('events.0.performance.races.0.tiebreak', true)
+                ->where('events.0.performance.races.0.places.0.name', 'FTKE'));
+    }
+
+    public function test_race_points_events_allow_only_one_tie_break_race(): void
+    {
+        $this->event->update(['format' => Event::FORMAT_RACE_POINTS]);
+
+        $this->actingAs($this->createOrgAdmin($this->org))
+            ->put(route('events.performances.races', $this->event), ['races' => [
+                ['name' => 'Men TK1', 'places' => [null, null, null, null], 'points' => [7, 5, 3, 0], 'tiebreak' => true],
+                ['name' => 'Women TK1', 'places' => [null, null, null, null], 'points' => [7, 5, 3, 0], 'tiebreak' => true],
+            ]])
+            ->assertSessionHasErrors('races');
+
+        $this->assertNull($this->event->fresh()->race_results);
+    }
 }

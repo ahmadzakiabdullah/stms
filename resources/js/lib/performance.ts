@@ -40,8 +40,11 @@ export function formatTime(ms: number | null | undefined): string {
     return fraction ? `${clock}.${fraction}` : clock;
 }
 
-/** What a recorded value is: milliseconds of a timed event, points, or encoded counts of 1st-2nd-3rd-4th places. */
-export type PerformanceKind = 'time' | 'points' | 'placings';
+/** What a recorded value is: milliseconds of a timed event, points, encoded counts of 1st-2nd-3rd-4th places, or encoded race points. */
+export type PerformanceKind = 'time' | 'points' | 'placings' | 'race_points';
+
+/** A race-points value is the total points times 10 plus the tie-break score, as Event::encodeRacePoints(). */
+const RACE_POINTS_TIEBREAK_BASE = 10;
 
 /** Each place count is one base-100 digit of the stored value, as Event::encodePlacings(). */
 const PLACINGS_BASE = 100;
@@ -76,6 +79,13 @@ export function decodePlacings(value: number): [number, number, number, number] 
 export function parsePerformance(input: string, kind: PerformanceKind = 'time'): number | null {
     if (kind === 'time') return parseTime(input);
     if (kind === 'placings') return parsePlacings(input);
+    // Race points are worked out from the races, never typed; a typed total has no tie-break score.
+    if (kind === 'race_points') {
+        const text = input.trim();
+        if (text === '') return null;
+
+        return /^\d{1,6}$/.test(text) ? Number(text) * RACE_POINTS_TIEBREAK_BASE : Number.NaN;
+    }
     const text = input.trim();
     if (text === '') return null;
 
@@ -86,6 +96,7 @@ export function formatPerformance(value: number | null | undefined, kind: Perfor
     if (kind === 'time') return formatTime(value);
     if (value === null || value === undefined || Number.isNaN(value)) return '';
     if (kind === 'placings') return decodePlacings(value).join('-');
+    if (kind === 'race_points') return String(Math.floor(value / RACE_POINTS_TIEBREAK_BASE));
 
     return String(value);
 }
@@ -93,7 +104,7 @@ export function formatPerformance(value: number | null | undefined, kind: Perfor
 /** Format a gap to the leader, e.g. "+0:12.3" (time) or "-22" (points); none for place counts. */
 export function formatPerformanceGap(value: number | null | undefined, kind: PerformanceKind = 'time'): string {
     if (kind === 'time') return formatGap(value);
-    if (kind === 'placings') return '';
+    if (kind === 'placings' || kind === 'race_points') return '';
 
     return value ? `-${value}` : '';
 }
