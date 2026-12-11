@@ -24,7 +24,8 @@
     .signature img { max-height: 18mm; max-width: 70mm; }
     .signature .line { border-top: 0.4mm solid #1f2937; margin-top: 2mm; padding-top: 1.5mm; }
     .signature .placeholder { height: 18mm; }
-    .verify { position: absolute; right: 30mm; bottom: 24mm; width: 100mm; text-align: right; font-size: 8.5pt; color: #4b5563; line-height: 1.5; }
+    .verify { position: absolute; right: 57mm; bottom: 24mm; width: 100mm; text-align: right; font-size: 8.5pt; color: #4b5563; line-height: 1.5; }
+    .qr { position: absolute; right: 30mm; bottom: 22mm; width: 24mm; height: 24mm; }
     .revoked { position: absolute; top: 85mm; left: 0; width: 297mm; text-align: center; font-size: 60pt; font-weight: bold; color: #dc2626; opacity: 0.35; }
 </style>
 </head>
@@ -78,6 +79,7 @@
             Kod pengesahan: <span class="strong">{{ $page['code'] }}</span><br>
             {{ $page['verify_url'] }}
         </div>
+        <img class="qr" src="{{ $page['qr'] }}" alt="">
 
         @if ($page['revoked'])
             <div class="revoked">DIBATALKAN</div>

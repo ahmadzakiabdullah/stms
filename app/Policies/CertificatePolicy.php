@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Models\Certificate;
 use App\Models\Event;
+use App\Models\Participant;
 use App\Models\User;
 
 class CertificatePolicy
@@ -65,6 +66,27 @@ class CertificatePolicy
         }
 
         return $certificate->event !== null && $this->issue($user, $certificate->event);
+    }
+
+    /**
+     * Every certificate of one faculty in a session, across sports: the
+     * template managers for any faculty, a faculty representative for its own.
+     */
+    public function downloadFaculty(User $user, Participant $faculty): bool
+    {
+        if ($user->hasRole('super-admin')) {
+            return true;
+        }
+
+        if ($user->organization_id === null || $user->organization_id !== $faculty->organization_id) {
+            return false;
+        }
+
+        if ($this->manageTemplate($user)) {
+            return true;
+        }
+
+        return $user->hasRole('faculty-representative') && $user->participant_id === $faculty->id;
     }
 
     public function revoke(User $user, Certificate $certificate): bool
