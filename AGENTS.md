@@ -30,36 +30,11 @@ Documentation takes precedence over assumptions. Docs marked as historical/super
 - Do **not** work on future phases (Accreditation, Live Scoring, Mobile App, AI, etc.) unless explicitly instructed.
 - MVP milestones M0–M6 are complete (see `ROADMAP.md`); current work is release hardening.
 
-### 2. Architecture Compliance
-- Follow the core hierarchy: `Organization → Session → Tournament → Sport → Event → Match → Result`.
-- Every tenant-aware model **must** have `organization_id`.
-- Use **Service Layer + Action Classes** pattern. Avoid fat controllers.
-- Use **UUID** as primary keys.
-- Apply soft deletes where appropriate.
-
-> **Status pelaksanaan semasa (12 November 2026):** UUID digunakan pada model domain, tetapi `Setting` dan `DashboardMetricSnapshot` masih menggunakan auto-increment `id()`. Repository Pattern belum dilaksanakan (tiada `app/Repositories`); kod menggunakan Services + Actions. Tarikh Fasa 1/2 SAF kini di-hardcode dalam `resources/js/Pages/Public/Index.tsx` — penyimpangan diketahui, akan dipindahkan ke data Session selepas SAF.
-
-### 3. Technology Constraints
-- **Frontend**: React + Inertia.js + TypeScript + shadcn/ui only.
-- **No FilamentPHP**.
-- **No** other UI frameworks (Material UI, Ant Design, Chakra, etc.).
-- Do **not** hardcode sport names, rules, or ranking formulas.
-
-### 4. Multi-Tenancy
-- Always scope queries by `organization_id`.
-- Use Global Scopes or traits to enforce tenant isolation.
-- Never allow cross-organization data leakage.
-
-### 5. Code Quality
-- Follow PSR-12 and Laravel best practices.
-- Write Feature Tests and Unit Tests for every feature.
-- Use Form Requests for validation.
-- Use Policies for authorization.
-
-### 6. Documentation
-- When architecture changes, update `docs/adr/` and `docs/architecture/`.
-- When functionality changes, update `TODOS.md` and `CHANGELOG.md`.
-- Never leave documentation outdated.
+### 2. Technical Rules
+All architecture, domain, backend, UI, testing and deploy rules live in `CLAUDE.md`, which is the single source of truth. Do not copy them here. Remember in particular:
+- The production server folder is the live site: work in a separate clone, never on the server (`CLAUDE.md` §1).
+- Services + Actions, tenant scoping on `organization_id`, no hardcoded sport logic, shadcn/ui only.
+- Update `TODOS.md`/`CHANGELOG.md` when behaviour changes, and `docs/adr/` when the architecture changes.
 
 ## Prohibited Actions
 
@@ -71,12 +46,8 @@ Documentation takes precedence over assumptions. Docs marked as historical/super
 
 ## Preferred Patterns
 
-- Service Classes for business logic
-- Action Classes for single-responsibility operations
-- Repository Pattern (when needed)
-- Laravel Policies + Gates for authorization
 - React Hook Form + Zod for forms
-- TanStack Table for data tables
+- Other patterns (Services, Actions, Policies, TanStack Table): see `CLAUDE.md`
 
 ## Communication
 
@@ -88,4 +59,4 @@ Refer to `TODOS.md` → **P0 — Release blockers production** section for the l
 
 ---
 
-**Note**: This file should be read together with `CLAUDE.md`.
+**Note**: This file covers the workflow; the technical rules are in `CLAUDE.md`.
