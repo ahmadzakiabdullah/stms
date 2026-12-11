@@ -1,345 +1,76 @@
 # CLAUDE.md
 
-# Sports Tournament Management System (STMS)
+STMS (Sports Tournament Management System) is a Laravel + Inertia/React app. It currently runs the SAF 2026 games in production at <https://saf.utem.edu.my/>. This file holds the technical rules for working in the code. [`AGENTS.md`](AGENTS.md) holds the workflow: reading order, milestone focus and prohibited actions. [`CURRENT_STATE.md`](CURRENT_STATE.md) records what is actually built.
 
-## Project Vision
+## 1. Production warning
 
-STMS is an open-source, enterprise-grade Sports Tournament Management System designed to support:
+- The server folder `E:\others\saf` (also reached over a network share) **is the live production site**. The IIS docroot is the project root. A PHP edit there goes live at once, and other people edit that folder too.
+- Never develop in the production folder. Work in a separate clone, open a PR, and after the merge deploy with `git pull --ff-only` on the server. Leave alone any uncommitted files you did not touch.
+- Do not run `composer install`, `npm install`/`npm run build` or `migrate` on the server. Follow [Deploy](#3-deploy).
+- Before any destructive action on production (deleting files, overwriting them, changing data), confirm with the maintainer.
 
-* Olympic Games
-* Asian Games
-* Commonwealth Games
-* SUKMA
-* SUKIPT
-* MASUM
-* MSSM
-* Universities
-* Schools
-* Sports Associations
-* Private Tournament Organizers
+## 2. Commands (in a local clone)
 
-The platform must support:
+| Task | Command |
+|---|---|
+| PHP tests | `php artisan test` (see the SQLite note below) |
+| PHP style | `vendor/bin/pint --test` |
+| TypeScript | `npm run typecheck` |
+| Build | `npm run build`, then `npm run build:budget` |
+| Tenant check | `npm run check:tenant-bypasses` |
+| Inventory | `npm run check:inventory` (fails when the counts of routes, migrations, controllers or tests change: update `CURRENT_STATE.md`, `README.md` and `docs/architecture/system-overview.md`) |
+| E2E | `npm run test:e2e` (Playwright) |
 
-* Multi-Organization
-* Multi-Session
-* Multi-Tournament
-* Multi-Sport
-* Multi-Tenant
-* Multi-Language
+- `phpunit.xml` points at a MySQL test database. Without a local MySQL, PHPUnit **hangs without any error**. Run on SQLite: `DB_CONNECTION=sqlite DB_DATABASE=:memory: CACHE_STORE=array QUEUE_CONNECTION=sync SESSION_DRIVER=array`. Details: [`docs/testing/README.md`](docs/testing/README.md).
+- A fresh clone needs `cp .env.example .env && php artisan key:generate`.
+- On Windows, `npm run build:budget` can fail on `app.css` even on an unchanged `master`; CI on Linux is the reference.
+- Write files with LF line endings; Pint rejects CRLF.
 
-The same codebase must be capable of running a school sports day, university tournament, national games, or international sporting event.
+## 3. Deploy
 
----
+Full runbooks: [`docs/deployment/operations-runbook.md`](docs/deployment/operations-runbook.md) and [`docs/deployment/release-runbook.md`](docs/deployment/release-runbook.md). Points that are easy to miss:
 
-# Core Architecture
+- `composer` fails on a UNC path. Build `vendor/` with `--no-dev` in a local folder, `robocopy /MIR` it to the server, then run `php artisan package:discover`.
+- `public/build` is not in git. Build locally with `APP_NAME=SAF` in `.env` (otherwise page titles end in "- Laravel"), copy the assets first and `manifest.json` last. Do not build on the server: its `node_modules` is stale.
+- Production uses a route cache: run `php artisan route:cache` after every route change. Config is not cached.
+- The production database cannot be reached from a development PC. A migration is applied by the maintainer through phpMyAdmin: give one simple SQL statement per run with literal values (no `INSERT … SELECT`, no `UNION`), plus an `INSERT` into `migrations`.
+- Production has no queue worker or scheduler. Do not count on a queued job running by itself.
 
-## Hierarchy
+## 4. Domain rules
 
-Organization
-→ Session
-→ Tournament
-→ Sport
-→ Event
-→ Match
-→ Result
+- Hierarchy: `Organization → Session → Tournament → Sport → Event → Match → Result`. Every record belongs to a Session. Never assume a tournament happens every year.
+- Do not hardcode sport names, medal systems, ranking formulas, tournament formats or point calculations. They are data or configuration.
+  - Known exception: the SAF Phase 1/2 dates in `resources/js/Pages/Public/Index.tsx`. They move to Session data after SAF.
+- Multi-tenant: every tenant-aware model has `organization_id`, and every query is scoped to it (global scope or trait). Never leak data between organizations.
+- **Production SAF has exactly one organization.** Every non-super-admin user (including admin-sport) **must** have an `organization_id`. A user with NULL organization sees data but fails every save ("The selected … id is invalid"). Organization-less global users are not supported.
 
-Examples:
+## 5. Backend (applies now)
 
-Organization:
+- Laravel 13, PHP 8.4, PSR-12 (Pint).
+- Business logic lives in **Services** and **Actions**. Controllers stay thin: no business logic and no direct DB queries.
+- Validation through **Form Requests**, authorization through **Policies** (Spatie Permission for roles).
+- **UUID** primary keys on domain models (exceptions: `Setting` and `DashboardMetricSnapshot` use auto-increment), foreign key constraints, soft deletes where appropriate, audit through Spatie Activity Log.
+- Naming: plural snake_case tables, PascalCase models.
 
-* Olympics
-* SUKMA
-* SUKIPT
+## 6. Frontend and UI
 
-Session:
+- React 18 + Inertia 2 + TypeScript + Tailwind 3. New pages are `.tsx`.
+- Design system: shadcn/ui. Allowed: shadcn/ui, Radix UI, Tailwind, Lucide React, class-variance-authority, TanStack Table.
+- Forbidden without approval: Material UI, Ant Design, Chakra UI, Mantine, Flowbite, DaisyUI, PrimeReact, Bootstrap, FilamentPHP. Icons: Lucide only (no FontAwesome, HeroIcons or Bootstrap Icons).
+- Before creating a component: check `resources/js/components/ui/`, reuse it or extend it, and create a new one only when necessary.
+- Dialogs use Dialog / Sheet / Alert Dialog. Never use `alert()`.
+- Styling: Tailwind utilities, CVA variants, CSS variables. Avoid inline styles, large custom CSS files and `!important`.
 
-* Paris 2024
-* Los Angeles 2028
-* SUKMA XXI
+## 7. Tests and documentation
 
-Tournament:
+- New features need Feature and/or Unit tests; bug fixes need a regression test.
+- CI enforces at least 74.5% coverage (target 80%).
+- When behaviour changes, update `CHANGELOG.md` and `TODOS.md`. When the architecture changes, add or update an ADR in `docs/adr/`.
 
-* Football
-* Athletics
-* Swimming
+## 8. Not built yet (do not build without instructions)
 
----
+These are long-term targets, not current requirements:
 
-# Critical Rules
-
-## Session-Based Design
-
-Never assume tournaments occur yearly.
-
-Examples:
-
-* Olympics = every 4 years
-* SUKMA = every 2 years
-* MSSM = yearly
-
-All records must belong to a Session.
-
----
-
-## Configurable Business Rules
-
-Never hardcode:
-
-* Sport names
-* Medal systems
-* Ranking formulas
-* Tournament formats
-* Point calculations
-
-All business rules must be configurable.
-
----
-
-## Multi-Tenant Design
-
-The system must support:
-
-* Multiple organizations
-* Multiple sessions
-* Multiple tournaments
-
-Data isolation must be maintained.
-
----
-
-# Backend Standards
-
-Framework:
-
-* Laravel 13 (minimum 12+)
-
-Requirements:
-
-* Service Layer Pattern
-* Repository Pattern
-* Action Classes
-* Form Requests
-* API Resources
-* Policies
-
-Avoid:
-
-* Fat Controllers
-* Business Logic in Controllers
-* Direct DB Queries in Controllers
-
-> **Status pelaksanaan semasa (12 November 2026):** REST API `/api/v1`, Repository Pattern dan API Resources **belum dilaksanakan**. Aplikasi ialah web/Inertia sahaja (tiada `routes/api.php`, `app/Repositories` atau `app/Http/Resources`); Services + Actions digunakan sebagai ganti. UUID digunakan pada model domain, kecuali `Setting` dan `DashboardMetricSnapshot` (auto-increment). Tarikh Fasa 1/2 SAF kini di-hardcode dalam `resources/js/Pages/Public/Index.tsx` — penyimpangan diketahui daripada peraturan "Never hardcode", akan dipindahkan ke data Session selepas SAF.
-
----
-
-# Database Standards
-
-Requirements:
-
-* UUID Primary Keys
-* Foreign Key Constraints
-* Soft Deletes
-* Audit Logging
-
-Naming:
-
-Tables:
-snake_case plural
-
-Examples:
-
-organizations
-sessions
-sports
-events
-
-Models:
-PascalCase
-
-Examples:
-
-Organization
-Session
-Sport
-
----
-
-# API Standards
-
-Versioning:
-
-/api/v1
-
-Requirements:
-
-* RESTful
-* API Resources
-* Consistent Responses
-* OpenAPI Ready
-
----
-
-# Frontend Standards
-
-Stack:
-
-* React
-* Inertia.js
-* Tailwind CSS
-* TypeScript
-
----
-
-# UI/UX Standards
-
-## Design System
-
-The entire application must follow shadcn/ui.
-
-Reference:
-
-https://ui.shadcn.com
-
----
-
-## Approved UI Technologies
-
-Allowed:
-
-* shadcn/ui
-* Radix UI
-* Tailwind CSS
-* Lucide React
-* class-variance-authority
-* TanStack Table
-
----
-
-## Forbidden UI Libraries
-
-Do NOT use:
-
-* Material UI
-* Ant Design
-* Chakra UI
-* Mantine
-* Flowbite
-* DaisyUI
-* PrimeReact
-* Bootstrap Components
-
-unless explicitly approved.
-
----
-
-## Component Policy
-
-Before creating a component:
-
-1. Check components/ui/
-2. Reuse shadcn component
-3. Extend existing component
-4. Create new component only if necessary
-
-Avoid duplicate components.
-
----
-
-## Forms
-
-Use shadcn patterns:
-
-* Form
-* Input
-* Select
-* Combobox
-* Checkbox
-* Radio Group
-* Date Picker
-* Textarea
-
----
-
-## Tables
-
-Use:
-
-* shadcn/ui Table
-* TanStack Table
-
----
-
-## Dialogs
-
-Use:
-
-* Dialog
-* Sheet
-* Alert Dialog
-
-Never use browser alert().
-
----
-
-## Icons
-
-Use Lucide React only.
-
-No FontAwesome.
-No HeroIcons.
-No Bootstrap Icons.
-
----
-
-## Styling Rules
-
-Prefer:
-
-* Tailwind utilities
-* CVA variants
-* CSS Variables
-
-Avoid:
-
-* Inline styles
-* Large custom CSS files
-* !important
-
----
-
-# Testing Standards
-
-Every feature must include:
-
-* Feature Tests
-* Unit Tests
-
-Bug fixes should include:
-
-* Regression Tests
-
-Target:
-
-80%+ coverage
-
----
-
-# Documentation
-
-Always keep updated:
-
-* ROADMAP.md
-* TODOS.md
-* CHANGELOG.md
-
-Architecture changes require ADR updates.
-
-Location:
-
-docs/adr/
-
----
-
-# Long-Term Goal
-
-Become the leading open-source sports tournament management platform for educational institutions, sports councils, and international sporting organizations.
+- REST API `/api/v1` with API Resources and OpenAPI. The app is web/Inertia only: there is no `routes/api.php` and no `app/Http/Resources`.
+- Repository Pattern: there is no `app/Repositories`. Use Services and Actions.
+- Multi-language beyond BM/English, and support for many organizations at once in production.
