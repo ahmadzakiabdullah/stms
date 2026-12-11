@@ -410,6 +410,10 @@ export interface PageProps extends InertiaPageProps {
         name: string;
     };
     isSuperAdmin?: boolean;
+    portalStatus?: {
+        mode: 'normal' | 'public_closed' | 'system_closed';
+        reopen_at: string | null;
+    };
     isFacultyRep?: boolean;
     isDean?: boolean;
     notification_count?: number;

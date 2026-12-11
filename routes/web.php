@@ -341,6 +341,7 @@ Route::middleware(config('app.email_verification_required') ? ['auth', 'verified
     // Settings
     Route::get('/settings', [SettingController::class, 'index'])->name('settings.index');
     Route::post('/settings', [SettingController::class, 'update'])->name('settings.update');
+    Route::put('/settings/portal-status', [SettingController::class, 'updatePortalStatus'])->name('settings.portal-status.update');
 
     // Activity Log
     Route::get('/activity-logs', [ActivityLogController::class, 'index'])->name('activity-logs.index');

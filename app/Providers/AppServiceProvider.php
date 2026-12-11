@@ -29,6 +29,7 @@ use App\Policies\SettingPolicy;
 use App\Policies\SportCategoryPolicy;
 use App\Policies\SportPolicy;
 use App\Policies\TournamentPolicy;
+use App\Services\PortalStatusService;
 use App\Services\TenantContext;
 use App\Support\ProductionConfiguration;
 use Illuminate\Support\Facades\Gate;
@@ -46,6 +47,8 @@ class AppServiceProvider extends ServiceProvider
         // A fresh instance is created for every request/job lifecycle, including
         // long-running Octane and queue workers.
         $this->app->scoped(TenantContext::class);
+        // Scoped so the portal status is read once per request, never across requests.
+        $this->app->scoped(PortalStatusService::class);
     }
 
     /**

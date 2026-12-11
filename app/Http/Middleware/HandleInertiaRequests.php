@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\Organization;
 use App\Models\Setting;
+use App\Services\PortalStatusService;
 use App\Services\PublicPortalService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -148,6 +149,22 @@ class HandleInertiaRequests extends Middleware
                 $shared['isDean'] = false;
                 $this->logShareFallback($request, 'dean_role', $e);
             }
+
+            // Signed-in pages show a banner while the portal is closed for maintenance.
+            $shared['portalStatus'] = function () use ($request, $user): array {
+                try {
+                    $portalStatus = app(PortalStatusService::class);
+                    $status = $portalStatus->forOrganization(
+                        $user->organization_id ?? $portalStatus->publicOrganizationId()
+                    );
+
+                    return ['mode' => $status['mode'], 'reopen_at' => $status['reopen_at']];
+                } catch (\Throwable $e) {
+                    $this->logShareFallback($request, 'portal_status', $e);
+
+                    return ['mode' => PortalStatusService::MODE_NORMAL, 'reopen_at' => null];
+                }
+            };
 
             // For super admins, provide all active organizations for switching/context
             if ($isSuperAdmin) {
