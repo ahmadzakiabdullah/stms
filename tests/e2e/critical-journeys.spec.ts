@@ -159,7 +159,7 @@ test('public pages avoid horizontal overflow and support locale switching', asyn
 
 test('desktop and mobile public navigation stay in sync', async ({ page }) => {
     const primaryLinks = ['Home', 'Schedule & Results', 'Medals', 'Contact'];
-    const competitionLinks = ['Sports', 'Faculties', 'Venues', 'Athletes & Teams'];
+    const competitionLinks = ['Sports', 'Faculties', 'Venues', 'Athletes & Teams', 'Certificates'];
     const informationLinks = ['General Information', 'Main Committee', 'Student Executive Committee', 'Game Chairpersons', 'Important Dates'];
 
     await page.setViewportSize({ width: 1440, height: 900 });
