@@ -22,5 +22,10 @@
     "Actions": "Tindakan",
     "Portal is open.": "Portal dibuka.",
     "Portal status updated.": "Status portal dikemas kini.",
-    "No organization to apply the portal status to.": "Tiada organisasi untuk status portal ini."
+    "No organization to apply the portal status to.": "Tiada organisasi untuk status portal ini.",
+    "Certificate template saved.": "Templat sijil disimpan.",
+    "Results for this event are not final yet.": "Keputusan acara ini belum muktamad.",
+    "Certificate revoked.": "Sijil dibatalkan.",
+    ":count certificate issued.|:count certificates issued.": ":count sijil dikeluarkan.|:count sijil dikeluarkan.",
+    ":count certificate revoked.|:count certificates revoked.": ":count sijil dibatalkan.|:count sijil dibatalkan."
 }

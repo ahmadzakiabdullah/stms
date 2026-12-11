@@ -8,7 +8,7 @@ import { useI18n } from '@/lib/i18n';
 import { type PublicThemeSettings } from '@/lib/publicTheme';
 import { Link } from '@inertiajs/react';
 
-export type PublicHeaderCurrent = 'home' | 'medals' | 'sports' | 'faculties' | 'venues' | 'schedule' | 'athletes' | 'contact' | 'news' | 'downloads' | 'faq' | 'about' | 'general-information' | 'committee' | 'student-committee' | 'game-chairpersons' | 'important-dates';
+export type PublicHeaderCurrent = 'home' | 'medals' | 'sports' | 'faculties' | 'venues' | 'schedule' | 'athletes' | 'contact' | 'news' | 'downloads' | 'faq' | 'about' | 'general-information' | 'committee' | 'student-committee' | 'game-chairpersons' | 'important-dates' | 'certificates';
 type Props = { appName: string; settings: { logo_url?: string | null; inverse_logo_url?: string | null } & PublicThemeSettings; sessionBranding?: { logo_url?: string | null; inverse_logo_url?: string | null }; current?: PublicHeaderCurrent };
 
 export default function PublicHeader({ appName, settings, sessionBranding, current }: Props) {
@@ -22,11 +22,12 @@ export default function PublicHeader({ appName, settings, sessionBranding, curre
         { href: route('public.game-chairpersons'), label: t('Pengerusi Permainan'), current: current === 'game-chairpersons' },
         { href: route('public.important-dates'), label: t('Tarikh Penting'), current: current === 'important-dates' },
     ] };
-    const competition = { label: t('Competition'), current: ['sports', 'faculties', 'venues', 'athletes'].includes(current || ''), links: [
+    const competition = { label: t('Competition'), current: ['sports', 'faculties', 'venues', 'athletes', 'certificates'].includes(current || ''), links: [
             { href: route('public.sports'), label: t('Sports'), current: current === 'sports' },
             { href: route('public.faculties'), label: t('Faculties'), current: current === 'faculties' },
             { href: route('public.venues'), label: t('Venues'), current: current === 'venues' },
             { href: route('public.athletes'), label: t('Athletes & Teams'), current: current === 'athletes' },
+            { href: route('public.certificates.index'), label: t('Certificates'), current: current === 'certificates' },
     ] };
     // Competition-day destinations (schedule, medals) come first; reference pages sit in the dropdowns.
     const items: PublicMenuItem[] = [

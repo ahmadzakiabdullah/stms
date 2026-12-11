@@ -12,6 +12,10 @@
 
 ## Perubahan Terkini
 
+### 11 Disember 2026 — Sijil digital
+
+- Modul sijil Fasa 1 dibina (ADR-013): templat per sesi, pengeluaran sijil penyertaan/pencapaian per acara selepas keputusan muktamad, muat turun PDF oleh admin dan fakulti, semakan awam `/sijil` (matrik + KP) dan pengesahan `/sijil/sahkan/{kod}`. Templat sebenar dan nama penandatangan belum diterima; PDF menggunakan bingkai sementara.
+
 ### 1 Disember 2026 — Keselamatan
 
 - Pembaikan audit keselamatan dideploy ke production (lihat CHANGELOG "Security"). Disahkan live: halaman awam/aset 200, kod perlawanan awam tidak berubah, `/storage/*` 200 tanpa cookie session, fail repo dalam root (cth. `*.md`, `node_modules/*`) 404.
@@ -47,21 +51,21 @@
 | Database | MySQL production; SQLite untuk ujian terasing |
 | API | Tiada REST API; web/Inertia sahaja ([`docs/api/`](docs/api/README.md)) |
 
-## Inventori Repository (2 Disember 2026)
+## Inventori Repository (11 Disember 2026)
 
 Baris bertanda * disemak oleh `npm run check:inventory` dalam CI; kekalkan frasanya tepat.
 
 | Item | Nilai |
 |---|---:|
-| Laravel routes* | 189 application routes |
-| Migrations* | 86 migration files |
-| Controllers* | 43 controller files |
+| Laravel routes* | 201 application routes |
+| Migrations* | 88 migration files |
+| Controllers* | 45 controller files |
 | Form Requests | 37 |
 | Policies | 22 |
 | Actions | 38 |
 | Models | 23 |
-| Inertia `.tsx` pages | 57 |
-| PHP tests* | 132 PHP test files |
+| Inertia `.tsx` pages | 61 |
+| PHP tests* | 133 PHP test files |
 | Playwright | `tests/e2e/critical-journeys.spec.ts` (desktop + mobile) |
 
 ## Quality Gates

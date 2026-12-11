@@ -6,7 +6,7 @@ STMS ialah platform pengurusan kejohanan sukan multi-tenant. Repository ini meng
 
 MVP produk beroperasi; verifikasi lokal working tree dipisahkan daripada connected CI baseline `dd559c56e`. Deployment production masih menunggu tindakan operator/owner:
 
-- 189 application routes, 86 migration files, 43 controller files, 57 Inertia pages dan 132 PHP test files.
+- 201 application routes, 88 migration files, 45 controller files, 61 Inertia pages dan 133 PHP test files.
 - Full native PHPUnit terasing lulus 563/563 (2,791 assertions) dan production build/budget lulus pada runner local disk; network share masih tidak sesuai untuk native Rolldown.
 - Composer/npm audit 0 advisory/vulnerability selepas remediasi dependensi (league/commonmark 2.10.1, maatwebsite/excel 3.1.70, regenerasi lockfile npm).
 - Playwright/axe mempunyai 12 journeys pada desktop/mobile (24 cases); bukti browser semasa direkod dalam `CURRENT_STATE.md`.
