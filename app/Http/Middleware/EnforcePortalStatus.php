@@ -47,7 +47,7 @@ class EnforcePortalStatus
         $user = $request->user();
 
         if (str_starts_with($name, 'public.')) {
-            $status = $this->portalStatus->forOrganization($this->portalStatus->publicOrganizationId());
+            $status = $this->portalStatus->forPublicPortal();
 
             if ($status['mode'] !== PortalStatusService::MODE_NORMAL && ! $this->canBypass($user)) {
                 return $this->maintenanceResponse($request, $status, $user);

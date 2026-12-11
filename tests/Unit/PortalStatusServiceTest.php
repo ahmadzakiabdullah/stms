@@ -97,4 +97,18 @@ class PortalStatusServiceTest extends TestCase
 
         $this->assertSame($public->id, $this->service->publicOrganizationId());
     }
+
+    public function test_public_portal_status_reads_the_public_organization_and_refreshes_after_update(): void
+    {
+        $other = Organization::factory()->create(['is_active' => true]);
+        $public = Organization::factory()->create(['is_active' => true]);
+        config(['app.public_org_slug' => $public->slug]);
+        Setting::create(['organization_id' => $other->id, 'key' => 'portal_status', 'value' => 'system_closed']);
+
+        $this->assertSame('normal', $this->service->forPublicPortal()['mode']);
+
+        $this->service->update($public->id, ['mode' => 'public_closed']);
+
+        $this->assertSame('public_closed', $this->service->forPublicPortal()['mode']);
+    }
 }

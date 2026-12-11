@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Organization;
 use App\Models\Setting;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -40,23 +41,40 @@ class PortalStatusService
     /** @var array<string, array{mode: string, message_ms: string, message_en: string, reopen_at: ?string}> */
     private array $memo = [];
 
+    /** @var array{mode: string, message_ms: string, message_en: string, reopen_at: ?string}|null */
+    private ?array $publicMemo = null;
+
     /**
-     * The organization the public portal belongs to: the one named by
-     * app.public_org_slug (as PublicPortalService picks it), else the active one.
+     * The organization the public portal belongs to: the active one named by
+     * app.public_org_slug (as PublicPortalService picks it), or the active one
+     * when no slug is configured.
      */
     public function publicOrganizationId(): ?string
     {
+        return $this->publicOrganizationQuery()->value('id');
+    }
+
+    /**
+     * The public portal's status in a single query (it runs on every public page).
+     *
+     * @return array{mode: string, message_ms: string, message_en: string, reopen_at: ?string}
+     */
+    public function forPublicPortal(): array
+    {
+        return $this->publicMemo ??= $this->normalize(
+            Setting::query()
+                ->where('organization_id', $this->publicOrganizationQuery()->select('id')->limit(1))
+                ->whereIn('key', self::KEYS)
+                ->pluck('value', 'key')
+                ->all()
+        );
+    }
+
+    private function publicOrganizationQuery(): Builder
+    {
         $slug = config('app.public_org_slug');
 
-        if ($slug) {
-            $id = Organization::query()->active()->where('slug', $slug)->value('id');
-
-            if ($id) {
-                return $id;
-            }
-        }
-
-        return Organization::query()->active()->value('id');
+        return Organization::query()->active()->when($slug, fn (Builder $query) => $query->where('slug', $slug));
     }
 
     /**
@@ -102,6 +120,7 @@ class PortalStatusService
         });
 
         unset($this->memo[$organizationId]);
+        $this->publicMemo = null;
     }
 
     /**
