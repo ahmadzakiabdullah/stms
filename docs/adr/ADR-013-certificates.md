@@ -56,5 +56,9 @@ was approved by the maintainer on 2026-12-11.
   PDFs, not to hide those facts.
 - An achievement certificate goes to every active member of the winning
   entry, because the system does not record who played in each match.
-- Officials outside squads (referees, committee) are not covered yet. A QR
-  code on the PDF needs a new composer package and is left for phase 2.
+- Officials outside squads (referees, committee) are not covered yet.
+- Phase 2 added a QR code of the verification link to each page, drawn as SVG
+  with `chillerlan/php-qrcode` so the server needs neither GD nor Imagick, and
+  a whole-faculty PDF per session for template managers and the faculty's own
+  representative. Sport admins keep the per-event download only, because a
+  faculty PDF crosses sports they may not manage.

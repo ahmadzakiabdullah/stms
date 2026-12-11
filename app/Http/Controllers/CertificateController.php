@@ -7,6 +7,7 @@ use App\Http\Requests\Certificate\RevokeCertificateRequest;
 use App\Http\Requests\Certificate\UpdateCertificateTemplateRequest;
 use App\Models\Certificate;
 use App\Models\Event;
+use App\Models\Participant;
 use App\Models\Session;
 use App\Services\CertificateIndexService;
 use App\Services\CertificatePdfService;
@@ -111,6 +112,36 @@ class CertificateController extends Controller
         $name = Str::slug($event->name).($part > 1 ? '-'.$part : '');
 
         return $pdf->download($rows, $template, $this->filename('sijil-'.$name));
+    }
+
+    /**
+     * Valid certificates of one faculty across every event of a session, as
+     * one PDF in parts of certificates.max_per_pdf, ordered by sport and event.
+     */
+    public function downloadFaculty(Request $request, Session $session, Participant $participant, CertificateService $certificates, CertificatePdfService $pdf): HttpResponse
+    {
+        Gate::authorize('download-faculty-certificates', $participant);
+
+        $perPdf = max(1, (int) config('certificates.max_per_pdf', 100));
+        $part = max(1, (int) $request->query('part', 1));
+
+        $rows = Certificate::query()
+            ->where('session_id', $session->id)
+            ->where('participant_id', $participant->id)
+            ->valid()
+            ->orderBy('sport_name')
+            ->orderBy('event_name')
+            ->orderBy('type')
+            ->orderBy('recipient_name')
+            ->skip(($part - 1) * $perPdf)
+            ->take($perPdf)
+            ->get();
+
+        abort_if($rows->isEmpty(), 404);
+
+        $name = Str::slug($participant->slug ?: $participant->name).($part > 1 ? '-'.$part : '');
+
+        return $pdf->download($rows, $certificates->templateFor($session), $this->filename('sijil-'.$name));
     }
 
     private function filename(string $base): string

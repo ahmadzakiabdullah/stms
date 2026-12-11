@@ -19,6 +19,7 @@ use App\Services\CertificateService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\View;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -177,6 +178,55 @@ class CertificateTest extends TestCase
 
         $this->actingAs($this->facultyUser('delta'))->get(route('certificates.events.pdf', $this->event->id))->assertOk()->assertHeader('content-type', 'application/pdf');
         $this->actingAs($this->facultyUser('delta'))->get(route('certificates.events.pdf', ['event' => $this->event->id, 'part' => 2]))->assertNotFound();
+    }
+
+    public function test_faculty_pdf_holds_every_valid_certificate_of_that_faculty(): void
+    {
+        $admin = $this->createOrgAdmin($this->organization);
+        $this->actingAs($admin)->post(route('certificates.events.issue', $this->event->id));
+        $alpha = $this->faculties['alpha'];
+        // A revoked certificate is left out of the PDF and the faculty count.
+        Certificate::query()->where('participant_id', $alpha->id)->where('type', Certificate::TYPE_ACHIEVEMENT)->update(['revoked_at' => now()]);
+        $url = fn (Participant $faculty, int $part = 1) => route('certificates.faculties.pdf', ['session' => $this->session->id, 'participant' => $faculty->id, 'part' => $part]);
+
+        $this->actingAs($this->facultyUser('alpha'))->get($url($alpha))->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->actingAs($this->facultyUser('alpha'))->get($url($this->faculties['beta']))->assertForbidden();
+        $this->actingAs($this->facultyUser('alpha'))->get($url($alpha, 2))->assertNotFound();
+        $this->actingAs($admin)->get($url($this->faculties['beta']))->assertOk();
+
+        $adminSport = $this->createAdminSport($this->organization);
+        $adminSport->sports()->attach($this->event->sport_id, ['organization_id' => $this->organization->id]);
+        $this->actingAs($adminSport->fresh())->get($url($alpha))->assertForbidden();
+
+        $outsider = $this->createOrgAdmin(Organization::factory()->create());
+        $this->actingAs($outsider)->get($url($alpha))->assertNotFound();
+
+        $this->actingAs($admin)->get(route('certificates.index'))->assertInertia(fn (Assert $page) => $page
+            ->has('faculties', 4)
+            ->where('faculties.0.name', 'Fakulti A')
+            ->where('faculties.0.count', 1)
+            ->where('faculties.1.count', 2));
+        $this->actingAs($this->facultyUser('beta'))->get(route('certificates.index'))->assertInertia(fn (Assert $page) => $page
+            ->has('faculties', 1)
+            ->where('faculties.0.id', $this->faculties['beta']->id));
+        $this->actingAs($adminSport->fresh())->get(route('certificates.index'))->assertInertia(fn (Assert $page) => $page->has('faculties', 0));
+    }
+
+    public function test_certificate_pdf_carries_a_qr_code_of_the_verification_link(): void
+    {
+        $this->actingAs($this->createOrgAdmin($this->organization))->post(route('certificates.events.issue', $this->event->id));
+        $certificate = Certificate::query()->first();
+
+        $view = null;
+        View::composer('certificates.pdf', function ($composed) use (&$view) {
+            $view = $composed;
+        });
+        $this->get(route('certificates.pdf', $certificate->id))->assertOk();
+
+        $page = $view->getData()['pages'][0];
+        $this->assertStringEndsWith('/sijil/sahkan/'.$certificate->verification_code, $page['verify_url']);
+        $this->assertStringStartsWith('data:image/svg+xml;base64,', $page['qr']);
+        $this->assertStringContainsString('<svg', base64_decode(substr($page['qr'], strlen('data:image/svg+xml;base64,'))));
     }
 
     public function test_admin_sport_issues_only_for_assigned_sports(): void

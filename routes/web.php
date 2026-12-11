@@ -355,6 +355,7 @@ Route::middleware(config('app.email_verification_required') ? ['auth', 'verified
         Route::post('/certificates/{certificate}/revoke', [CertificateController::class, 'revoke'])->name('certificates.revoke');
         Route::get('/certificates/events/{event:id}/pdf', [CertificateController::class, 'downloadEvent'])->name('certificates.events.pdf');
         Route::get('/certificates/{certificate}/pdf', [CertificateController::class, 'download'])->name('certificates.pdf');
+        Route::get('/certificates/sessions/{session:id}/faculties/{participant:id}/pdf', [CertificateController::class, 'downloadFaculty'])->withoutScopedBindings()->name('certificates.faculties.pdf');
     });
 
     // Settings

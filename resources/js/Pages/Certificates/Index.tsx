@@ -34,6 +34,7 @@ type Template = {
     public_lookup_enabled: boolean;
     available_ranks: number[];
 };
+type FacultyRow = { id: string; name: string; name_ms: string | null; count: number };
 type Props = {
     sessions: { id: string; name: string }[];
     filters: { session_id: string };
@@ -41,10 +42,11 @@ type Props = {
     canManageTemplate: boolean;
     template: Template | null;
     events: EventRow[];
+    faculties: FacultyRow[];
     maxPerPdf: number;
 };
 
-export default function CertificatesIndex({ sessions, filters, isFaculty, canManageTemplate, template, events, maxPerPdf }: Props) {
+export default function CertificatesIndex({ sessions, filters, isFaculty, canManageTemplate, template, events, faculties, maxPerPdf }: Props) {
     const { t, locale } = useI18n();
     const localized = (value: string | null, ms: string | null) => (locale === 'ms' ? ms || value : value) || '';
 
@@ -54,7 +56,7 @@ export default function CertificatesIndex({ sessions, filters, isFaculty, canMan
             <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">
                 <PageHeader
                     title={t('Certificates')}
-                    description={isFaculty ? t('Download the certificates of your faculty, event by event.') : t('Issue participation and achievement certificates once the results of an event are official.')}
+                    description={isFaculty ? t('Download the certificates of your faculty, all at once or event by event.') : t('Issue participation and achievement certificates once the results of an event are official.')}
                     actions={sessions.length > 1 ? (
                         <Select value={filters.session_id} onValueChange={(value) => router.get(route('certificates.index'), { session_id: value }, { preserveState: true, replace: true })}>
                             <SelectTrigger className="h-10 w-64 text-sm"><SelectValue /></SelectTrigger>
@@ -64,6 +66,50 @@ export default function CertificatesIndex({ sessions, filters, isFaculty, canMan
                 />
 
                 {canManageTemplate && template && <TemplateForm sessionId={filters.session_id} template={template} />}
+
+                {faculties.length > 0 && (
+                    <Card>
+                        <CardHeader>
+                            <CardTitle className="text-base">{t('Certificates by faculty')}</CardTitle>
+                            <CardDescription>{t('Every valid certificate of a faculty in this session, across all sports, ordered by sport and event.')}</CardDescription>
+                        </CardHeader>
+                        <CardContent className="p-0">
+                            <div className="overflow-x-auto">
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead>{t('Faculty')}</TableHead>
+                                            <TableHead className="text-right">{t('Certificates')}</TableHead>
+                                            <TableHead className="text-right">{t('Download PDF')}</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {faculties.map((faculty) => {
+                                            const parts = Math.ceil(faculty.count / maxPerPdf);
+                                            return (
+                                                <TableRow key={faculty.id}>
+                                                    <TableCell className="font-medium">{localized(faculty.name, faculty.name_ms)}</TableCell>
+                                                    <TableCell className="text-right tabular-nums">{faculty.count}</TableCell>
+                                                    <TableCell>
+                                                        <div className="flex flex-wrap justify-end gap-2">
+                                                            {Array.from({ length: parts }, (_, index) => (
+                                                                <Button key={index} size="sm" variant="outline" asChild>
+                                                                    <a href={route('certificates.faculties.pdf', { session: filters.session_id, participant: faculty.id, part: index + 1 })}>
+                                                                        <Download className="mr-1.5 size-4" />{parts > 1 ? `${t('PDF')} ${index + 1}/${parts}` : t('PDF')}
+                                                                    </a>
+                                                                </Button>
+                                                            ))}
+                                                        </div>
+                                                    </TableCell>
+                                                </TableRow>
+                                            );
+                                        })}
+                                    </TableBody>
+                                </Table>
+                            </div>
+                        </CardContent>
+                    </Card>
+                )}
 
                 <Card>
                     <CardHeader><CardTitle className="text-base">{t('Events')}</CardTitle></CardHeader>

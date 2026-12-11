@@ -131,5 +131,6 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('manage-certificate-template', [CertificatePolicy::class, 'manageTemplate']);
         Gate::define('issue-certificates', [CertificatePolicy::class, 'issue']);
         Gate::define('view-event-certificates', [CertificatePolicy::class, 'viewEvent']);
+        Gate::define('download-faculty-certificates', [CertificatePolicy::class, 'downloadFaculty']);
     }
 }

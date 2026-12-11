@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Import skuad fakulti menyimpan fail dahulu sebelum diimport (ralat "Path must not be empty") dan tidak lagi memaparkan mesej exception kepada pengguna; padam ahli skuad mematuhi tetingkap pendaftaran.
 
 ### Added
+- **Sijil Fasa 2**: setiap sijil PDF kini mempunyai kod QR (SVG, pakej `chillerlan/php-qrcode`) yang membuka halaman pengesahan `/sijil/sahkan/{kod}`. Kad baharu "Sijil mengikut fakulti" di `/certificates` memuat turun semua sijil sah sesebuah fakulti dalam sesi, merentas sukan, sebagai satu PDF (dipecah setiap 100 sijil). Admin organisasi dan teknikal sukan boleh memuat turun bagi mana-mana fakulti; wakil fakulti hanya fakulti sendiri.
 - **Sijil digital** (`/certificates`, `/sijil`): sijil penyertaan dan pencapaian dikeluarkan bagi setiap acara selepas keputusannya muktamad (ADR-013).
   - Satu templat bagi setiap sesi: awalan nombor siri, kedudukan yang menerima sijil pencapaian (lalai 1–3), nama/jawatan penandatangan, imej latar dan tandatangan (disimpan secara peribadi). Tanpa imej latar, PDF menggunakan bingkai ringkas sementara.
   - Butang "Keluarkan" aktif apabila semua keputusan diluluskan/dikunci dan juara diketahui. Setiap ahli skuad aktif menerima sijil penyertaan; ahli pasukan di tempat yang layak menerima sijil pencapaian. Menekan semula hanya menambah yang belum ada.

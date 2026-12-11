@@ -42,6 +42,7 @@ class CertificateIndexService
             'canManageTemplate' => $canManageTemplate,
             'template' => $session && $canManageTemplate ? $this->templatePayload($session) : null,
             'events' => $events,
+            'faculties' => $session && ($canManageTemplate || $facultyId !== null) ? $this->faculties($session, $facultyId) : [],
             'maxPerPdf' => (int) config('certificates.max_per_pdf', 100),
         ];
     }
@@ -96,6 +97,33 @@ class CertificateIndexService
         }
 
         return $user->hasRole('faculty-representative') ? $user->participant_id : null;
+    }
+
+    /**
+     * Faculties holding valid certificates in a session, for the whole-faculty
+     * download. A faculty representative only gets its own row.
+     *
+     * @return list<array{id: string, name: string, name_ms: ?string, count: int}>
+     */
+    private function faculties(Session $session, ?string $facultyId): array
+    {
+        return Certificate::query()
+            ->where('session_id', $session->id)
+            ->valid()
+            ->when($facultyId, fn ($query) => $query->where('participant_id', $facultyId))
+            ->selectRaw('participant_id, MAX(faculty_name) as faculty_name, MAX(faculty_name_ms) as faculty_name_ms, COUNT(*) as total')
+            ->groupBy('participant_id')
+            ->orderBy('faculty_name')
+            ->toBase()
+            ->get()
+            ->map(fn (object $row) => [
+                'id' => $row->participant_id,
+                'name' => $row->faculty_name,
+                'name_ms' => $row->faculty_name_ms,
+                'count' => (int) $row->total,
+            ])
+            ->values()
+            ->all();
     }
 
     private function events(Session $session, User $user, ?string $facultyId): array

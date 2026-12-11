@@ -14,7 +14,8 @@
 
 ### 11 Disember 2026 — Sijil digital
 
-- Modul sijil Fasa 1 dibina (ADR-013): templat per sesi, pengeluaran sijil penyertaan/pencapaian per acara selepas keputusan muktamad, muat turun PDF oleh admin dan fakulti, semakan awam `/sijil` (matrik + KP) dan pengesahan `/sijil/sahkan/{kod}`. Templat sebenar dan nama penandatangan belum diterima; PDF menggunakan bingkai sementara.
+- Modul sijil Fasa 1 dibina (ADR-013): templat per sesi, pengeluaran sijil penyertaan/pencapaian per acara selepas keputusan muktamad, muat turun PDF oleh admin dan fakulti, semakan awam `/sijil` (matrik + KP) dan pengesahan `/sijil/sahkan/{kod}`. Templat sebenar dan nama penandatangan belum diterima; PDF menggunakan bingkai sementara. Dilancarkan ke production pada hari yang sama.
+- Fasa 2: kod QR pengesahan pada setiap sijil dan muat turun pukal ikut fakulti (`certificates.faculties.pdf`). Menambah pakej composer `chillerlan/php-qrcode`, jadi deploy perlu menyalin `vendor/`.
 
 ### 1 Disember 2026 — Keselamatan
 
@@ -57,7 +58,7 @@ Baris bertanda * disemak oleh `npm run check:inventory` dalam CI; kekalkan frasa
 
 | Item | Nilai |
 |---|---:|
-| Laravel routes* | 201 application routes |
+| Laravel routes* | 202 application routes |
 | Migrations* | 88 migration files |
 | Controllers* | 45 controller files |
 | Form Requests | 37 |
