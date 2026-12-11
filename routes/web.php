@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\ActivityLogController;
+use App\Http\Controllers\CertificateController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DataTransferController;
 use App\Http\Controllers\DeanVerificationController;
@@ -17,6 +18,7 @@ use App\Http\Controllers\OrganizationController;
 use App\Http\Controllers\ParticipantController;
 use App\Http\Controllers\ParticipationConfirmationController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\PublicCertificateController;
 use App\Http\Controllers\PublicPortalController;
 use App\Http\Controllers\PublicStorageController;
 use App\Http\Controllers\RankingController;
@@ -102,6 +104,11 @@ Route::get('/jawatankuasa-pelaksana', [PublicPortalController::class, 'studentCo
 Route::get('/pengerusi-permainan', [PublicPortalController::class, 'gameChairpersons'])->name('public.game-chairpersons');
 Route::get('/tarikh-penting', [PublicPortalController::class, 'importantDates'])->name('public.important-dates');
 Route::get('/contact-us', [PublicPortalController::class, 'contact'])->name('public.contact');
+// Certificates: self-service lookup by matrix + IC number, signed download links, and verification by code.
+Route::get('/sijil', [PublicCertificateController::class, 'index'])->name('public.certificates.index');
+Route::post('/sijil', [PublicCertificateController::class, 'lookup'])->middleware('throttle:'.config('certificates.lookup_per_minute', 10).',1,certificate-lookup')->name('public.certificates.lookup');
+Route::get('/sijil/muat-turun/{certificate}', [PublicCertificateController::class, 'download'])->middleware(['signed:relative', 'throttle:20,1,certificate-download'])->whereUuid('certificate')->name('public.certificates.download');
+Route::get('/sijil/sahkan/{code?}', [PublicCertificateController::class, 'verify'])->middleware('throttle:60,1,certificate-verify')->where('code', '[A-Za-z0-9-]{1,40}')->name('public.certificates.verify');
 Route::get('/sitemap.xml', [PublicPortalController::class, 'sitemap'])->name('public.sitemap');
 Route::get('/robots.txt', [PublicPortalController::class, 'robots'])->name('public.robots');
 Route::any('/index.php', static fn () => redirect('/', 301));
@@ -337,6 +344,18 @@ Route::middleware(config('app.email_verification_required') ? ['auth', 'verified
 
     // M6: Reporting Dashboard
     Route::get('/reports', [ReportingController::class, 'index'])->name('reports.index');
+
+    // Certificates (issued per event once its results are official)
+    Route::get('/certificates', [CertificateController::class, 'index'])->name('certificates.index');
+    Route::get('/certificates/events/{event:id}', [CertificateController::class, 'show'])->name('certificates.events.show');
+    Route::middleware('throttle:20,1,certificates')->group(function () {
+        Route::post('/certificates/template', [CertificateController::class, 'updateTemplate'])->name('certificates.template.update');
+        Route::post('/certificates/events/{event:id}/issue', [CertificateController::class, 'issue'])->name('certificates.events.issue');
+        Route::post('/certificates/events/{event:id}/revoke', [CertificateController::class, 'revokeEvent'])->name('certificates.events.revoke');
+        Route::post('/certificates/{certificate}/revoke', [CertificateController::class, 'revoke'])->name('certificates.revoke');
+        Route::get('/certificates/events/{event:id}/pdf', [CertificateController::class, 'downloadEvent'])->name('certificates.events.pdf');
+        Route::get('/certificates/{certificate}/pdf', [CertificateController::class, 'download'])->name('certificates.pdf');
+    });
 
     // Settings
     Route::get('/settings', [SettingController::class, 'index'])->name('settings.index');

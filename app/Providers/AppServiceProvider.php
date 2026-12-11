@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Models\Certificate;
 use App\Models\Event;
 use App\Models\EventParticipant;
 use App\Models\Fixture;
@@ -12,6 +13,7 @@ use App\Models\Sport;
 use App\Models\SportCategory;
 use App\Models\Tournament;
 use App\Policies\ActivityLogPolicy;
+use App\Policies\CertificatePolicy;
 use App\Policies\DashboardPolicy;
 use App\Policies\DeanVerificationPolicy;
 use App\Policies\EventParticipantPolicy;
@@ -122,5 +124,12 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('update-settings', [SettingPolicy::class, 'update']);
         Gate::define('view-dean-dashboard', [DeanVerificationPolicy::class, 'viewAny']);
         Gate::define('verify-registration', [DeanVerificationPolicy::class, 'verify']);
+
+        // Certificates: issuing takes an Event, so these are gates rather than model policy methods.
+        Gate::policy(Certificate::class, CertificatePolicy::class);
+        Gate::define('view-certificates', [CertificatePolicy::class, 'viewAny']);
+        Gate::define('manage-certificate-template', [CertificatePolicy::class, 'manageTemplate']);
+        Gate::define('issue-certificates', [CertificatePolicy::class, 'issue']);
+        Gate::define('view-event-certificates', [CertificatePolicy::class, 'viewEvent']);
     }
 }
