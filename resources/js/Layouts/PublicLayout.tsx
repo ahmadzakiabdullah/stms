@@ -1,6 +1,7 @@
 import PublicBottomNav from '@/components/PublicBottomNav';
 import PublicFooter from '@/components/PublicFooter';
 import PublicHeader, { type PublicHeaderCurrent } from '@/components/PublicHeader';
+import { PortalStatusBanner } from '@/components/PortalStatusBanner';
 import { publicThemeStyle, type PublicThemeSettings } from '@/lib/publicTheme';
 import { usePageLoading } from '@/hooks/usePageLoading';
 import { useI18n } from '@/lib/i18n';
@@ -49,6 +50,7 @@ export default function PublicLayout({ children, title, appName, current, descri
             <a href="#public-content" className="sr-only z-[100] rounded-md bg-background px-4 py-2 text-sm font-semibold text-foreground focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:outline-none focus:ring-2 focus:ring-ring">
                 {t('Skip to content')}
             </a>
+            <PortalStatusBanner />
             <PublicHeader appName={appName} settings={settings} sessionBranding={session_branding} current={current} />
             <div id="public-content" tabIndex={-1} aria-busy={loading}>
                 {children}

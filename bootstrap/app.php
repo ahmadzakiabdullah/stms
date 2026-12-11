@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnforcePortalStatus;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RequestCorrelation;
@@ -28,6 +29,8 @@ return Application::configure(basePath: dirname(__DIR__))
             AddLinkHeadersForPreloadedAssets::class,
             SecurityHeaders::class,
             SetTenantContext::class,
+            // Last, so the maintenance page gets the locale and shared Inertia props.
+            EnforcePortalStatus::class,
         ];
 
         if (class_exists('App\\Http\\Middleware\\SetLocale')) {

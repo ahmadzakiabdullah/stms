@@ -1,5 +1,6 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { PageHeader } from '@/components/PageHeader';
+import { PortalStatusCard, type PortalStatus } from '@/components/PortalStatusCard';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -29,9 +30,10 @@ interface Props {
         public_theme_background: string;
         public_theme_text: string;
     };
+    portalStatus: PortalStatus;
 }
 
-export default function SettingsIndex({ settings }: Props) {
+export default function SettingsIndex({ settings, portalStatus }: Props) {
     const { t } = useI18n();
     const { errors } = usePage().props;
     const [appName, setAppName] = useState(settings.app_name);
@@ -86,6 +88,8 @@ export default function SettingsIndex({ settings }: Props) {
             )}
 
             <div className="space-y-6">
+                <PortalStatusCard status={portalStatus} />
+
                 <Card>
                     <CardHeader>
                         <CardTitle>{t('Public Portal Theme')}</CardTitle>

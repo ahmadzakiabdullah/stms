@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\UpdatePortalStatusRequest;
 use App\Http\Requests\UpdateSettingsRequest;
 use App\Models\Setting;
+use App\Services\PortalStatusService;
 use App\Services\PublicPortalService;
 use App\Services\SettingAssetService;
 use Illuminate\Http\RedirectResponse;
@@ -13,7 +15,7 @@ use Inertia\Inertia;
 
 class SettingController extends Controller
 {
-    public function index()
+    public function index(PortalStatusService $portalStatus)
     {
         Gate::authorize('view-settings');
 
@@ -42,7 +44,29 @@ class SettingController extends Controller
                 'public_theme_background' => $settings['public_theme_background'] ?? '#F7F6FC',
                 'public_theme_text' => $settings['public_theme_text'] ?? '#17132F',
             ],
+            'portalStatus' => $portalStatus->forOrganization($this->portalStatusOrganizationId($portalStatus)),
         ]);
+    }
+
+    public function updatePortalStatus(UpdatePortalStatusRequest $request, PortalStatusService $portalStatus): RedirectResponse
+    {
+        $organizationId = $this->portalStatusOrganizationId($portalStatus);
+
+        if (! $organizationId) {
+            return redirect()->back()->with('error', __('No organization to apply the portal status to.'));
+        }
+
+        $portalStatus->update($organizationId, $request->validated());
+
+        return redirect()->back()->with('success', $request->validated('mode') === PortalStatusService::MODE_NORMAL
+            ? __('Portal is open.')
+            : __('Portal status updated.'));
+    }
+
+    /** A super-admin without an organization manages the public portal's organization. */
+    private function portalStatusOrganizationId(PortalStatusService $portalStatus): ?string
+    {
+        return Auth::user()->organization_id ?? $portalStatus->publicOrganizationId();
     }
 
     public function update(UpdateSettingsRequest $request, SettingAssetService $assetService, PublicPortalService $publicPortal): RedirectResponse

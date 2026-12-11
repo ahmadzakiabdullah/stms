@@ -3470,6 +3470,32 @@ const sportDesk: Record<string, string> = {
     // Finished sports on the home page
     'finished': 'selesai',
     'Champion': 'Juara',
+    // Portal status (maintenance mode)
+    'Portal Status': 'Status Portal',
+    'Maintenance on': 'Penyelenggaraan aktif',
+    'Close the public portal or the whole system for maintenance. Takes effect as soon as you save.': 'Tutup portal awam atau seluruh sistem untuk penyelenggaraan. Berkuat kuasa sebaik sahaja disimpan.',
+    'Normal': 'Normal',
+    'Public portal and system are open to everyone.': 'Portal awam dan sistem dibuka kepada semua.',
+    'Close public portal': 'Tutup portal awam',
+    'Visitors see the maintenance page. Signed-in staff keep working as usual.': 'Pelawat melihat halaman penyelenggaraan. Staf yang log masuk bekerja seperti biasa.',
+    'Close whole system': 'Tutup seluruh sistem',
+    'Public portal and every signed-in page are closed. Only users who manage settings can still sign in.': 'Portal awam dan semua halaman selepas log masuk ditutup. Hanya pengguna yang mengurus tetapan masih boleh log masuk.',
+    'Message (Bahasa Melayu)': 'Mesej (Bahasa Melayu)',
+    'Message (English)': 'Mesej (English)',
+    'e.g. Results are being updated. Please come back at 3 pm.': 'cth. Keputusan sedang dikemas kini. Sila kembali jam 3 petang.',
+    'Expected to reopen (optional)': 'Dijangka dibuka semula (pilihan)',
+    'Shown to visitors only. The portal does not reopen by itself.': 'Dipaparkan kepada pelawat sahaja. Portal tidak dibuka semula secara automatik.',
+    'Save Portal Status': 'Simpan Status Portal',
+    'Close the whole system?': 'Tutup seluruh sistem?',
+    'Everyone except users who manage settings will see the maintenance page, including sport managers entering results.': 'Semua pengguna kecuali yang mengurus tetapan akan melihat halaman penyelenggaraan, termasuk pengurus sukan yang memasukkan keputusan.',
+    'Under maintenance': 'Dalam penyelenggaraan',
+    'The system is closed for maintenance. Please try again later.': 'Sistem ditutup untuk penyelenggaraan. Sila cuba lagi kemudian.',
+    'The portal is closed for maintenance. Please try again later.': 'Portal ditutup untuk penyelenggaraan. Sila cuba lagi kemudian.',
+    'Expected to reopen': 'Dijangka dibuka semula',
+    'Staff login': 'Log masuk staf',
+    'Maintenance mode: the whole system is closed to users who do not manage settings.': 'Mod penyelenggaraan: seluruh sistem ditutup kepada pengguna yang tidak mengurus tetapan.',
+    'Maintenance mode: the public portal is closed to visitors.': 'Mod penyelenggaraan: portal awam ditutup kepada pelawat.',
+    'Change in Settings': 'Tukar di Tetapan',
 };
 Object.assign(en, Object.fromEntries(Object.keys(sportDesk).filter((key) => !(key in en)).map((key) => [key, key])));
 Object.assign(ms, sportDesk);

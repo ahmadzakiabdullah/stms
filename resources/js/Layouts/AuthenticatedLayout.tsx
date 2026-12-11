@@ -1,6 +1,7 @@
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
+import { PortalStatusBanner } from '@/components/PortalStatusBanner';
 import { Link, router, usePage } from '@inertiajs/react';
 import {
     Activity,
@@ -469,6 +470,8 @@ export default function AuthenticatedLayout({ header, children }: AuthenticatedL
                             </div>
                         </div>
                     </header>
+
+                    <PortalStatusBanner />
 
                     {header && (
                         <>
