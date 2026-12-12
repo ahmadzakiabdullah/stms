@@ -10,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { formatDateTime, useI18n } from '@/lib/i18n';
 import { PERFORMANCE_STATUSES, decodePlacings, formatPerformance, parsePerformance, rankPerformances, type PerformanceKind, type PerformanceStatus } from '@/lib/performance';
 import { Head, Link, router } from '@inertiajs/react';
-import { ArrowLeft, BadgeCheck, ListOrdered, Plus, Save, Timer, Trash2, Undo2 } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, BadgeCheck, ListOrdered, Plus, Save, Scale, Timer, Trash2, Undo2 } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState, type ClipboardEvent } from 'react';
 
 type Row = {
@@ -36,6 +36,8 @@ type Props = {
         approved_at: string | null;
         /** Place-count events: the top four of each race (participant ids, null for an empty place). */
         races?: Race[];
+        /** Teams still level after every tie-break, in the order the organisers decided (participant ids, best first). */
+        tie_order?: string[];
     };
     rows: Row[];
     canRecord: boolean;
@@ -141,7 +143,8 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
     // Values worked out from the races are kept as saved; the box only shows them.
     const savedValues = new Map(rows.map((row) => [row.participant_id, row.value]));
     const parsed = drafts.map((draft) => ({ ...draft, value: fromRaces ? savedValues.get(draft.participant_id) ?? null : parsePerformance(draft.time, kind) }));
-    const ranks = rankPerformances(parsed, event.order);
+    const tieOrder = event.tie_order ?? [];
+    const ranks = rankPerformances(parsed, event.order, tieOrder);
     const invalid = parsed.filter((row) => row.status === 'ok' && Number.isNaN(row.value));
     const dirty = JSON.stringify(drafts) !== JSON.stringify(initial);
     const rankedCount = parsed.filter((row) => ranks.get(row) !== null).length;
@@ -194,6 +197,44 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
         },
     });
 
+    // Saved teams still level after every tie-break, one group per shared value.
+    const tieGroups = useMemo(() => {
+        const groups = new Map<number, string[]>();
+        rows.filter((row) => row.status === 'ok' && row.value !== null).forEach((row) => {
+            groups.set(row.value as number, [...(groups.get(row.value as number) ?? []), row.participant_id]);
+        });
+        return [...groups.entries()]
+            .filter(([, ids]) => ids.length > 1)
+            .sort(([a], [b]) => (event.order === 'desc' ? b - a : a - b))
+            .map(([value, ids]) => ({ value, ids }));
+    }, [rowsKey, event.order]); // eslint-disable-line react-hooks/exhaustive-deps
+    const tieOrderKey = JSON.stringify(tieOrder);
+    // Per group: the decided order (best first), or null while the teams share the place.
+    const initialDecisions = useMemo(() => tieGroups.map(({ ids }) => {
+        if (!ids.some((id) => tieOrder.includes(id))) return null;
+        const position = (id: string) => (tieOrder.includes(id) ? tieOrder.indexOf(id) : Number.MAX_SAFE_INTEGER);
+        return [...ids].sort((a, b) => position(a) - position(b));
+    }), [tieGroups, tieOrderKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    const [decisions, setDecisions] = useState<(string[] | null)[]>(initialDecisions);
+    useEffect(() => setDecisions(initialDecisions), [initialDecisions]);
+    const [savingTies, setSavingTies] = useState(false);
+    const tiesDirty = JSON.stringify(decisions) !== JSON.stringify(initialDecisions);
+    const canDecideTies = canApprove && !approved;
+    const participantName = (id: string) => initial.find((draft) => draft.participant_id === id)?.name ?? id;
+    const moveTied = (group: number, from: number, to: number) =>
+        setDecisions((current) => current.map((order, g) => {
+            if (g !== group || order === null || to < 0 || to >= order.length) return order;
+            const next = [...order];
+            [next[from], next[to]] = [next[to], next[from]];
+            return next;
+        }));
+    const saveTies = () => {
+        setSavingTies(true);
+        router.put(route('events.performances.tie-order', event.slug), {
+            tie_order: decisions.flatMap((order) => order ?? []),
+        }, { preserveScroll: true, onFinish: () => setSavingTies(false) });
+    };
+
     const sorted = [...parsed].sort((a, b) => (ranks.get(a) ?? Number.MAX_SAFE_INTEGER) - (ranks.get(b) ?? Number.MAX_SAFE_INTEGER));
 
     return (
@@ -214,8 +255,8 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
                             </Button>
                         )}
                         {canApprove && !approved && (
-                            <Button size="sm" variant="outline" onClick={approve} disabled={dirty || racesDirty || rankedCount === 0}
-                                title={dirty || racesDirty ? (placings ? t('Save the place counts before approving.') : racePoints ? t('Save the results before approving.') : t('Save the times before approving.')) : undefined}>
+                            <Button size="sm" variant="outline" onClick={approve} disabled={dirty || racesDirty || tiesDirty || rankedCount === 0}
+                                title={dirty || racesDirty || tiesDirty ? (placings ? t('Save the place counts before approving.') : racePoints ? t('Save the results before approving.') : t('Save the times before approving.')) : undefined}>
                                 <BadgeCheck className="mr-1 size-4" /> {t('Approve as official')}
                             </Button>
                         )}
@@ -501,6 +542,72 @@ export default function PerformancesIndex({ event, rows, canRecord, canApprove }
                         )}
                     </CardContent>
                 </Card>
+
+                {tieGroups.length > 0 && (
+                    <Card className="border-border shadow-sm">
+                        <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 p-4 pb-2 sm:p-6 sm:pb-2">
+                            <div className="min-w-0 space-y-1.5">
+                                <CardTitle className="flex items-center gap-2 text-base">
+                                    <Scale className="size-4" /> {t('Teams still level')}
+                                </CardTitle>
+                                <CardDescription>{t('These teams are level after every tie-break and share a place. If the organisers decide the tie, put the teams in their order; the public page marks the decision.')}</CardDescription>
+                            </div>
+                            {canDecideTies && (
+                                <Button size="sm" onClick={saveTies} disabled={!tiesDirty || savingTies || dirty || racesDirty}
+                                    title={dirty || racesDirty ? t('Save the results before deciding a tie.') : undefined}>
+                                    <Save className="mr-1 size-4" /> {savingTies ? t('Saving...') : t('Save tie decision')}
+                                </Button>
+                            )}
+                        </CardHeader>
+                        <CardContent className="space-y-4 p-4 pt-0 sm:p-6 sm:pt-0">
+                            {tieGroups.map((group, index) => {
+                                const order = decisions[index] ?? null;
+
+                                return (
+                                    <div key={group.value} className="rounded-md border border-border p-3">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <span className="text-sm font-semibold">
+                                                {valueLabel}: <span className="tabular-nums">{formatPerformance(group.value, kind)}</span>
+                                            </span>
+                                            <label className="flex items-center gap-2 text-sm">
+                                                <input
+                                                    type="checkbox"
+                                                    className="size-4 rounded border-input"
+                                                    checked={order !== null}
+                                                    disabled={!canDecideTies}
+                                                    onChange={(e) => setDecisions((current) => current.map((item, g) => (g === index ? (e.target.checked ? group.ids : null) : item)))}
+                                                />
+                                                {t('Decided by the organisers')}
+                                            </label>
+                                        </div>
+                                        {order === null ? (
+                                            <p className="mt-2 text-sm text-muted-foreground">{t('Shared place')}: {group.ids.map(participantName).join(', ')}</p>
+                                        ) : (
+                                            <ol className="mt-2 divide-y divide-border">
+                                                {order.map((id, position) => (
+                                                    <li key={id} className="flex items-center gap-2 py-1.5 text-sm">
+                                                        <span className="w-6 text-center font-bold">{position + 1}</span>
+                                                        <span className="min-w-0 flex-1 truncate">{participantName(id)}</span>
+                                                        {canDecideTies && (
+                                                            <>
+                                                                <Button variant="ghost" size="sm" className="px-2" aria-label={`${t('Move up')} ${participantName(id)}`} disabled={position === 0} onClick={() => moveTied(index, position, position - 1)}>
+                                                                    <ArrowUp className="size-4" />
+                                                                </Button>
+                                                                <Button variant="ghost" size="sm" className="px-2" aria-label={`${t('Move down')} ${participantName(id)}`} disabled={position === order.length - 1} onClick={() => moveTied(index, position, position + 1)}>
+                                                                    <ArrowDown className="size-4" />
+                                                                </Button>
+                                                            </>
+                                                        )}
+                                                    </li>
+                                                ))}
+                                            </ol>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                        </CardContent>
+                    </Card>
+                )}
 
                 {rankedCount > 0 && (
                     <Card className="border-border shadow-sm">

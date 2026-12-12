@@ -116,21 +116,27 @@ export function formatGap(ms: number | null | undefined): string {
     return `+${formatTime(ms)}`;
 }
 
-type RankableRow = { value: number | null; status: PerformanceStatus };
+type RankableRow = { value: number | null; status: PerformanceStatus; participant_id?: string };
 
 /**
- * Rank like PerformanceService::rank(): equal values share a rank, rows
+ * Rank like PerformanceService::rank(): equal values share a rank, unless the
+ * organisers decided the tie (tieOrder: participant ids, best first); rows
  * without a time or with DNF/DNS/DQ get no rank.
  */
-export function rankPerformances<T extends RankableRow>(rows: T[], order: 'asc' | 'desc' = 'asc'): Map<T, number | null> {
+export function rankPerformances<T extends RankableRow>(rows: T[], order: 'asc' | 'desc' = 'asc', tieOrder: string[] = []): Map<T, number | null> {
     const ranks = new Map<T, number | null>();
+    const position = (row: T) => {
+        const index = row.participant_id === undefined ? -1 : tieOrder.indexOf(row.participant_id);
+        return index === -1 ? Number.MAX_SAFE_INTEGER : index;
+    };
     const ranked = rows
         .filter((row) => row.status === 'ok' && row.value !== null && !Number.isNaN(row.value))
-        .sort((a, b) => (order === 'desc' ? (b.value as number) - (a.value as number) : (a.value as number) - (b.value as number)));
+        .sort((a, b) => (order === 'desc' ? (b.value as number) - (a.value as number) : (a.value as number) - (b.value as number)) || position(a) - position(b));
 
     ranked.forEach((row, index) => {
         const previous = ranked[index - 1];
-        ranks.set(row, previous && previous.value === row.value ? (ranks.get(previous) ?? index + 1) : index + 1);
+        const shares = previous && previous.value === row.value && position(previous) === position(row);
+        ranks.set(row, shares ? (ranks.get(previous) ?? index + 1) : index + 1);
     });
     rows.forEach((row) => {
         if (!ranks.has(row)) ranks.set(row, null);

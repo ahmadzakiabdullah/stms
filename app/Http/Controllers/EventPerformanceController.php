@@ -6,6 +6,7 @@ use App\Actions\EventPerformances\SaveEventPerformances;
 use App\Actions\EventPerformances\TransitionEventPerformances;
 use App\Http\Requests\EventPerformance\SavePerformancesRequest;
 use App\Http\Requests\EventPerformance\SaveRaceResultsRequest;
+use App\Http\Requests\EventPerformance\SaveTieOrderRequest;
 use App\Http\Requests\EventPerformance\UnapprovePerformancesRequest;
 use App\Models\Event;
 use App\Models\User;
@@ -101,6 +102,7 @@ class EventPerformanceController extends Controller
                 'seeded' => $event->isSeededKnockout(),
                 'approved_at' => $event->performances_approved_at?->toIso8601String(),
                 'races' => $event->usesRaceResults() ? array_values($event->race_results ?? []) : [],
+                'tie_order' => array_values($event->performance_tie_order ?? []),
             ],
             'rows' => $performanceService->sheet($event)->values()->all(),
             'canRecord' => $user->can('recordPerformances', $event),
@@ -123,6 +125,16 @@ class EventPerformanceController extends Controller
         $this->staffNotifier->performancesAwaitingApproval($event->fresh(), $request->user());
 
         return redirect()->route('events.performances', $event)->with('success', 'Results by race saved.');
+    }
+
+    /** The organisers' order for teams still level after every tie-break. */
+    public function updateTieOrder(SaveTieOrderRequest $request, Event $event, PerformanceService $performanceService): RedirectResponse
+    {
+        $tieOrder = $request->validated('tie_order');
+        $performanceService->saveTieOrder($event, $tieOrder, $request->user());
+
+        return redirect()->route('events.performances', $event)
+            ->with('success', $tieOrder === [] ? 'Tie decision withdrawn.' : 'Tie decision saved.');
     }
 
     public function approve(Event $event, TransitionEventPerformances $action): RedirectResponse

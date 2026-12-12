@@ -97,6 +97,7 @@ class Event extends Model
         'match_duration_minutes' => 'integer',
         'performances_approved_at' => 'datetime',
         'race_results' => 'array',
+        'performance_tie_order' => 'array',
     ];
 
     public function organization()
