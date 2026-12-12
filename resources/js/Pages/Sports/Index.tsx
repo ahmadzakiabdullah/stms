@@ -58,6 +58,13 @@ const leaguePoints = z.preprocess(
     (v) => (v === '' || v === null || v === undefined ? NaN : Number(v)),
     z.number({ message: 'Enter a number' }).min(-100).max(100).multipleOf(0.5, 'Use whole or half points'),
 );
+// Max Score as a limit, or null for none. Older sports stored 0 (or "0") for
+// "no limit"; loading that into the form as-is failed its min-1 check on save.
+const scoreLimit = (value: unknown): number | null => {
+    const limit = Number(value);
+    return Number.isInteger(limit) && limit > 0 ? limit : null;
+};
+
 const defaultLeague = { score_step: '1' as const, win_points: 3, draw_points: 1, loss_points: 0, tiebreakers: padTiebreakers(DEFAULT_TIEBREAKERS) };
 
 const sportSchema = z.object({
@@ -176,7 +183,7 @@ export default function SportsIndex({ sports: sportsProp, sessions = [] }: Sport
             icon: sport.icon || '',
             scoring_mode: sport.scoring_mode === 'individual' ? 'individual' : 'none',
             score_unit: sport.scoring_profile?.score_unit ?? 'points',
-            max_score: sport.scoring_profile?.max_score || null,
+            max_score: scoreLimit(sport.scoring_profile?.max_score),
             allow_draw: sport.scoring_profile?.allow_draw ?? true,
             scoring_event_types: sport.scoring_profile?.scoring_event_types?.join(', ') ?? 'goal',
             score_step: Number(sport.scoring_profile?.score_step) === 0.5 ? '0.5' : '1',
@@ -357,7 +364,7 @@ export default function SportsIndex({ sports: sportsProp, sessions = [] }: Sport
     };
     const scoringSummary = (sport: Sport) => {
         const unit = sport.scoring_profile?.score_unit ?? 'points';
-        const max = sport.scoring_profile?.max_score || null;
+        const max = scoreLimit(sport.scoring_profile?.max_score);
         const draw = sport.scoring_profile?.allow_draw === false ? 'no draws' : 'draws ok';
         const events = sport.scoring_profile?.scoring_event_types?.length ? sport.scoring_profile.scoring_event_types.join(', ') : 'goal';
 

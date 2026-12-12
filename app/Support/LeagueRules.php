@@ -81,11 +81,17 @@ final class LeagueRules
     }
 
     /**
-     * Stores the league keys of a validated scoring_profile as numbers: form
+     * Stores the number keys of a validated scoring_profile as numbers: form
      * posts send them as strings ("0.5").
      */
     public static function normalizeProfile(array $profile): array
     {
+        // Max Score: a whole number, or null for no limit (never 0 or "0").
+        if (array_key_exists('max_score', $profile)) {
+            $max = is_numeric($profile['max_score']) ? (int) $profile['max_score'] : 0;
+            $profile['max_score'] = $max > 0 ? $max : null;
+        }
+
         if (array_key_exists('score_step', $profile) && $profile['score_step'] !== null) {
             $profile['score_step'] = self::number($profile['score_step'], 1);
         }
