@@ -305,4 +305,21 @@ class SportTest extends TestCase
         $this->assertStringStartsWith('/storage/sport-icons/', $sport->icon);
         Storage::disk('public')->assertExists(substr($sport->icon, strlen('/storage/')));
     }
+
+    public function test_max_score_is_stored_as_a_number_and_zero_as_no_limit(): void
+    {
+        $org = Organization::factory()->create();
+        $admin = $this->createOrgAdmin($org);
+        $sport = Sport::factory()->create(['organization_id' => $org->id, 'slug' => 'ping-pong', 'scoring_profile' => ['max_score' => '0']]);
+
+        foreach (['7' => 7, '0' => null] as $posted => $stored) {
+            $this->actingAs($admin)->put(route('sports.update', $sport), [
+                'name' => $sport->name,
+                'slug' => 'ping-pong',
+                'scoring_profile' => ['max_score' => $posted],
+            ])->assertSessionHasNoErrors();
+
+            $this->assertSame($stored, $sport->fresh()->scoring_profile['max_score']);
+        }
+    }
 }
