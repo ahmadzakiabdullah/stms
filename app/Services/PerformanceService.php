@@ -20,7 +20,7 @@ class PerformanceService
     /**
      * One row per confirmed participant, with its performance and rank.
      *
-     * @return Collection<int, array{participant_id: string, participant: array{id: string, name: string, name_ms: ?string}, value: ?int, status: string, notes: ?string, rank: ?int}>
+     * @return Collection<int, array{participant_id: string, participant: array{id: string, name: string, name_ms: ?string}, value: ?int, status: string, notes: ?string, rank: ?int, tie_decided: bool}>
      */
     public function sheet(Event $event): Collection
     {
@@ -47,25 +47,34 @@ class PerformanceService
                 ];
             });
 
-        return self::rank($rows, $event->performanceOrder());
+        return self::rank($rows, $event->performanceOrder(), $event->performance_tie_order ?? []);
     }
 
     /**
-     * Rank rows by value. Equal values share a rank (1, 2, 2, 4). Rows that
-     * did not finish, did not start, were disqualified or have no value yet
-     * get no rank and are listed last.
+     * Rank rows by value. Equal values share a rank (1, 2, 2, 4), unless the
+     * organisers decided the tie: teams in $tieOrder (participant ids, best
+     * first) are placed in that order among the teams level with them, ahead
+     * of any they left out. Rows that did not finish, did not start, were
+     * disqualified or have no value yet get no rank and are listed last.
      *
-     * @param  Collection<int, array{value: ?int, status: string}>  $rows
+     * @param  Collection<int, array{participant_id?: string, value: ?int, status: string}>  $rows
+     * @param  list<string>  $tieOrder
      */
-    public static function rank(Collection $rows, string $order = 'asc'): Collection
+    public static function rank(Collection $rows, string $order = 'asc', array $tieOrder = []): Collection
     {
+        $decided = array_flip(array_values($tieOrder));
+        $position = fn (array $row): int => $decided[$row['participant_id'] ?? ''] ?? PHP_INT_MAX;
+
         $ranked = $rows->filter(fn (array $row) => self::isRankable($row))
-            ->sort(fn (array $a, array $b) => $order === 'desc' ? $b['value'] <=> $a['value'] : $a['value'] <=> $b['value'])
+            ->sort(fn (array $a, array $b) => ($order === 'desc' ? $b['value'] <=> $a['value'] : $a['value'] <=> $b['value']) ?: $position($a) <=> $position($b))
             ->values();
 
+        $level = $ranked->countBy('value');
         $previous = null;
-        $ranked = $ranked->map(function (array $row, int $index) use (&$previous): array {
-            $row['rank'] = $previous !== null && $previous['value'] === $row['value'] ? $previous['rank'] : $index + 1;
+        $ranked = $ranked->map(function (array $row, int $index) use (&$previous, $position, $level): array {
+            $shares = $previous !== null && $previous['value'] === $row['value'] && $position($previous) === $position($row);
+            $row['rank'] = $shares ? $previous['rank'] : $index + 1;
+            $row['tie_decided'] = $level[$row['value']] > 1 && $position($row) !== PHP_INT_MAX;
             $previous = $row;
 
             return $row;
@@ -74,7 +83,7 @@ class PerformanceService
         $statusOrder = array_flip(EventPerformance::STATUSES);
         $unranked = $rows->reject(fn (array $row) => self::isRankable($row))
             ->sortBy(fn (array $row) => [$row['value'] === null && $row['status'] === EventPerformance::STATUS_OK ? 0 : 1, $statusOrder[$row['status']] ?? 9])
-            ->map(fn (array $row) => [...$row, 'rank' => null])
+            ->map(fn (array $row) => [...$row, 'rank' => null, 'tie_decided' => false])
             ->values();
 
         return $ranked->concat($unranked)->values();
@@ -262,6 +271,59 @@ class PerformanceService
                     ['organization_id' => $event->organization_id, 'value' => $value, 'status' => EventPerformance::STATUS_OK],
                 );
             }
+        });
+
+        $this->forgetPublicCache($event);
+    }
+
+    /**
+     * Put teams that are still level after every tie-break in the order the
+     * organisers decided (participant ids, best first). Only teams level with
+     * another listed team can be listed; an empty list takes the decision back.
+     *
+     * @param  list<string>  $participantIds
+     */
+    public function saveTieOrder(Event $event, array $participantIds, User $actor): void
+    {
+        DB::transaction(function () use ($event, $participantIds, $actor): void {
+            $event = Event::query()->whereKey($event->id)->lockForUpdate()->firstOrFail();
+            $this->assertTimed($event);
+
+            if ($event->performancesApproved()) {
+                throw ValidationException::withMessages([
+                    'tie_order' => ['These results are official. Withdraw the approval before changing them.'],
+                ]);
+            }
+
+            $participantIds = array_values($participantIds);
+            if (count($participantIds) !== count(array_unique($participantIds))) {
+                throw ValidationException::withMessages([
+                    'tie_order' => ['A team can only be listed once.'],
+                ]);
+            }
+
+            $values = $this->sheet($event)->whereNotNull('rank')->pluck('value', 'participant_id');
+            foreach ($participantIds as $participantId) {
+                if (! $values->has($participantId)) {
+                    throw ValidationException::withMessages([
+                        'tie_order' => ['Only teams with a recorded result can be placed.'],
+                    ]);
+                }
+            }
+
+            $listed = collect($participantIds)->countBy(fn (string $id) => $values[$id]);
+            if ($listed->contains(fn (int $count) => $count < 2)) {
+                throw ValidationException::withMessages([
+                    'tie_order' => ['Only teams that are level with each other can be placed.'],
+                ]);
+            }
+
+            $previous = $event->performance_tie_order ?? [];
+            $event->forceFill(['performance_tie_order' => $participantIds === [] ? null : $participantIds])->save();
+
+            activity()->performedOn($event)->causedBy($actor)->event('performance_tie_decided')
+                ->withProperties(['old' => $previous, 'new' => $participantIds])
+                ->log($participantIds === [] ? 'Tie decision withdrawn' : 'Tie decided by the organisers');
         });
 
         $this->forgetPublicCache($event);

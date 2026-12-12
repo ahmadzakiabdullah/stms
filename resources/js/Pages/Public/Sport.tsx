@@ -18,7 +18,7 @@ type Team = { id: string; name: string; name_ms: string | null; short_name?: str
 type StandingRow = { rank: number; team: Team; played: number; won: number; drawn: number; lost: number; goals_for: number; goals_against: number; goal_difference: number; points: number; round_points?: RoundPoints };
 type Group = { id: string; name: string; teams: { slot: string; team: Team }[]; standings: StandingRow[]; fixtures: Match[] };
 type Quota = { mode: string | null; total: number | null; male: number | null; female: number | null; officials: number | null; min_male: number | null; min_female: number | null };
-type PerformanceRow = { rank: number | null; team: Team; value: number | null; gap: number | null; status: 'ok' | 'dnf' | 'dns' | 'dq' };
+type PerformanceRow = { rank: number | null; team: Team; value: number | null; gap: number | null; status: 'ok' | 'dnf' | 'dns' | 'dq'; tie_decided?: boolean };
 type RaceResult = { name: string; places: (Team | null)[]; points?: number[]; tiebreak?: boolean };
 type RaceLanes = { name: string; lanes: (Team | null)[] };
 type Performance = { official: boolean; order: 'asc' | 'desc'; kind?: PerformanceKind; seeded?: boolean; rows: PerformanceRow[]; races?: RaceResult[]; lanes?: RaceLanes[] };
@@ -806,6 +806,8 @@ function TimedResultsView({ performance, heats, teamName, t }: { performance: Pe
     const placeCounts = (row: PerformanceRow): [number, number, number, number] | null =>
         row.status === 'ok' && row.value !== null ? decodePlacings(row.value) : null;
     const races = (performance.races ?? []).filter(race => race.places.some(Boolean));
+    // Teams still level after every tie-break, placed by the organisers.
+    const tieDecided = performance.rows.some(row => row.tie_decided);
 
     return (
         <div className="space-y-6">
@@ -852,7 +854,7 @@ function TimedResultsView({ performance, heats, teamName, t }: { performance: Pe
                 <tbody className="divide-y divide-[var(--public-dark-border)]">
                     {performance.rows.map(row => (
                         <tr key={row.team.id} className={row.rank === 1 ? 'bg-[var(--public-primary-soft)]/50' : ''}>
-                            <td className="py-3 pl-4 font-bold tabular-nums text-[var(--public-text)] sm:pl-5">{row.rank ?? '–'}</td>
+                            <td className="py-3 pl-4 font-bold tabular-nums text-[var(--public-text)] sm:pl-5">{row.rank ?? '–'}{row.tie_decided && <sup aria-label={t('Tie decided by the organisers')}>*</sup>}</td>
                             <td className="py-3 pr-2">
                                 <span className="flex min-w-0 items-center gap-2.5">
                                     <ParticipantLogo participant={{ ...row.team, name: teamName(row.team) }} size="lg" shape="wide" className="h-10 w-20 sm:h-12 sm:w-24" alt="" />
@@ -877,6 +879,11 @@ function TimedResultsView({ performance, heats, teamName, t }: { performance: Pe
                     ))}
                 </tbody>
             </table>
+            {tieDecided && (
+                <p className="border-t border-[var(--public-dark-border)] px-4 py-2.5 text-xs text-[var(--public-dark-faint)] sm:px-5">
+                    * {t('These teams were level after every tie-break; the organisers decided their places.')}
+                </p>
+            )}
         </article>
         </div>
     );

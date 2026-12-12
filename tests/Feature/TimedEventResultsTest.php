@@ -14,6 +14,7 @@ use App\Models\Session;
 use App\Models\Sport;
 use App\Models\Tournament;
 use App\Services\EventPodiumService;
+use App\Services\PerformanceService;
 use App\Services\PublicPortalService;
 use App\Services\RankingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -707,6 +708,120 @@ class TimedEventResultsTest extends TestCase
                 ->where('events.0.performance.races.3.points', [10, 8, 6, 0])
                 ->where('events.0.performance.races.0.tiebreak', true)
                 ->where('events.0.performance.races.0.places.0.name', 'FTKE'));
+    }
+
+    public function test_organisers_decide_a_tie_left_after_the_tie_break_race(): void
+    {
+        // Kayak 2026: FTKE and FTMK both have 23 points and neither placed in the tie-break race;
+        // the organisers gave gold to FTKE and silver to FTMK.
+        $this->event->update(['format' => Event::FORMAT_RACE_POINTS]);
+        $admin = $this->createOrgAdmin($this->org);
+        $id = fn (string $code) => $this->faculties[$code]->id;
+        $race = fn (string $name, array $codes, array $points, bool $tiebreak = false) => [
+            'name' => $name,
+            'places' => array_map(fn (?string $code) => $code ? $id($code) : null, $codes),
+            'points' => $points,
+            'tiebreak' => $tiebreak,
+        ];
+
+        $this->actingAs($admin)
+            ->put(route('events.performances.races', $this->event), ['races' => [
+                $race('Men Single TK1', ['FTKM', 'FTKEK', null, null], [7, 5, 3, 0], true),
+                $race('Women Single TK1', ['FTMK', 'FTKE', null, null], [7, 5, 3, 0]),
+                $race('Men TK2', ['FTKE', 'FTKM', 'FTMK', null], [10, 8, 6, 0]),
+                $race('Women TK2', ['FTMK', 'FTKE', null, null], [10, 8, 6, 0]),
+            ]])
+            ->assertSessionHasNoErrors();
+
+        $this->actingAs($admin)->get(route('events.performances', $this->event))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('event.tie_order', [])
+                ->where('rows.0.rank', 1)->where('rows.1.rank', 1)
+                ->where('rows.0.tie_decided', false));
+
+        // Only teams level with each other can be placed.
+        $this->actingAs($admin)
+            ->put(route('events.performances.tie-order', $this->event), ['tie_order' => [$id('FTKE'), $id('FTKM')]])
+            ->assertSessionHasErrors('tie_order');
+        $this->actingAs($admin)
+            ->put(route('events.performances.tie-order', $this->event), ['tie_order' => [$id('FTKE')]])
+            ->assertSessionHasErrors('tie_order');
+
+        $this->actingAs($admin)
+            ->put(route('events.performances.tie-order', $this->event), ['tie_order' => [$id('FTKE'), $id('FTMK')]])
+            ->assertSessionHasNoErrors();
+        $this->assertSame([$id('FTKE'), $id('FTMK')], $this->event->fresh()->performance_tie_order);
+
+        $this->actingAs($admin)->get(route('events.performances', $this->event))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('event.tie_order', [$id('FTKE'), $id('FTMK')])
+                ->where('rows.0.participant.name', 'FTKE')->where('rows.0.rank', 1)->where('rows.0.tie_decided', true)
+                ->where('rows.1.participant.name', 'FTMK')->where('rows.1.rank', 2)->where('rows.1.tie_decided', true)
+                ->where('rows.2.participant.name', 'FTKM')->where('rows.2.rank', 3)->where('rows.2.tie_decided', false));
+
+        $this->actingAs($admin)->post(route('events.performances.approve', $this->event))->assertSessionHas('success');
+        $this->assertSame(
+            ['gold' => [$id('FTKE')], 'silver' => [$id('FTMK')], 'bronze' => [$id('FTKM')]],
+            app(EventPodiumService::class)->medals($this->event->fresh()),
+        );
+
+        // An official result cannot have its tie changed.
+        $this->actingAs($admin)
+            ->put(route('events.performances.tie-order', $this->event), ['tie_order' => []])
+            ->assertSessionHasErrors('tie_order');
+
+        auth()->logout();
+        $this->get(route('public.sports.show', 'berbasikal'))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('events.0.performance.rows.0.team.name', 'FTKE')
+                ->where('events.0.performance.rows.0.rank', 1)
+                ->where('events.0.performance.rows.0.tie_decided', true)
+                ->where('events.0.performance.rows.1.rank', 2)
+                ->where('events.0.performance.rows.2.tie_decided', false));
+    }
+
+    public function test_withdrawing_a_tie_decision_lets_the_teams_share_the_place_again(): void
+    {
+        $this->event->update(['format' => Event::FORMAT_RACE_POINTS]);
+        $admin = $this->createOrgAdmin($this->org);
+        $id = fn (string $code) => $this->faculties[$code]->id;
+
+        $this->actingAs($admin)
+            ->put(route('events.performances.races', $this->event), ['races' => [
+                ['name' => 'Men TK2', 'places' => [$id('FTKE'), $id('FTMK'), null, null], 'points' => [10, 8, 6, 0], 'tiebreak' => false],
+                ['name' => 'Women TK2', 'places' => [$id('FTMK'), $id('FTKE'), null, null], 'points' => [10, 8, 6, 0], 'tiebreak' => false],
+            ]])
+            ->assertSessionHasNoErrors();
+        $this->actingAs($admin)
+            ->put(route('events.performances.tie-order', $this->event), ['tie_order' => [$id('FTMK'), $id('FTKE')]])
+            ->assertSessionHasNoErrors();
+        $this->actingAs($admin)
+            ->put(route('events.performances.tie-order', $this->event), ['tie_order' => []])
+            ->assertSessionHasNoErrors();
+
+        $this->assertNull($this->event->fresh()->performance_tie_order);
+        $this->actingAs($admin)->get(route('events.performances', $this->event))
+            ->assertInertia(fn (Assert $page) => $page->where('rows.0.rank', 1)->where('rows.1.rank', 1));
+    }
+
+    public function test_a_decided_tie_ranks_the_listed_teams_in_order_ahead_of_those_left_out(): void
+    {
+        $rows = collect([
+            ['participant_id' => 'a', 'value' => 50, 'status' => 'ok'],
+            ['participant_id' => 'b', 'value' => 50, 'status' => 'ok'],
+            ['participant_id' => 'c', 'value' => 50, 'status' => 'ok'],
+            ['participant_id' => 'd', 'value' => 50, 'status' => 'ok'],
+            ['participant_id' => 'e', 'value' => 70, 'status' => 'ok'],
+        ]);
+
+        $ranked = PerformanceService::rank($rows, 'desc', ['c', 'a', 'e'])->pluck('rank', 'participant_id')->all();
+
+        // e is listed but not level with anyone: its value alone places it.
+        $this->assertSame(['e' => 1, 'c' => 2, 'a' => 3, 'b' => 4, 'd' => 4], $ranked);
+        $this->assertSame(
+            ['e' => false, 'c' => true, 'a' => true, 'b' => false, 'd' => false],
+            PerformanceService::rank($rows, 'desc', ['c', 'a', 'e'])->pluck('tie_decided', 'participant_id')->all(),
+        );
     }
 
     public function test_race_points_events_allow_only_one_tie_break_race(): void

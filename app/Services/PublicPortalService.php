@@ -1185,6 +1185,7 @@ class PublicPortalService
                 // A difference of encoded place counts means nothing.
                 'gap' => $row['rank'] !== null && $leader !== null && ! $event->usesRaceResults() ? abs($row['value'] - $leader) : null,
                 'status' => $row['status'],
+                'tie_decided' => $row['tie_decided'],
             ])->filter(fn (array $row) => $row['team'] !== null)->values()->all(),
             'races' => $this->publicRaceResults($event, $team),
             'lanes' => $this->publicRaceLanes($event, $team),

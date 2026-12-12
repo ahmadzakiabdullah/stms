@@ -64,7 +64,7 @@ class EventPodiumService
             ->get(['participant_id', 'value', 'status'])
             ->map(fn (EventPerformance $performance) => $performance->only(['participant_id', 'value', 'status']));
 
-        return PerformanceService::rank($rows, $event->performanceOrder())
+        return PerformanceService::rank($rows, $event->performanceOrder(), $event->performance_tie_order ?? [])
             ->whereNotNull('rank')
             ->map(fn (array $row) => ['participant_id' => $row['participant_id'], 'rank' => $row['rank']])
             ->values();
