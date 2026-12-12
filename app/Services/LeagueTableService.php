@@ -65,7 +65,7 @@ class LeagueTableService
     protected function rank(array $rows, array $matches, LeagueRules $rules): Collection
     {
         $ranked = [];
-        foreach ($this->tieGroups($rows, ['points', ...$rules->tiebreakers], $matches, $rules) as $group) {
+        foreach ($this->tieGroups($rows, ['points', ...$rules->tiebreakers], $matches, $rules, $rules->tiebreakers) as $group) {
             $rank = count($ranked) + 1;
             foreach ($group as $row) {
                 $ranked[] = [...$row, 'rank' => $rank];
@@ -77,14 +77,20 @@ class LeagueTableService
 
     /**
      * Splits rows into ordered groups that stay level on every criterion.
-     * Head-to-head is worked out only among the rows still level, so it is
-     * re-applied as a group narrows.
+     *
+     * Head-to-head is worked out only among the rows still level. When a
+     * criterion separates some teams but leaves a smaller group level, and
+     * the sport ranks on head-to-head, that group starts again from the
+     * sport's first tiebreaker. So in a three-way tie that head-to-head
+     * cannot split (A beat B, B beat C, C beat A), once score difference
+     * drops one team, the match between the other two decides.
      *
      * @param  list<array<string, mixed>>  $rows
      * @param  list<string>  $criteria
+     * @param  list<string>  $tiebreakers  the sport's full tiebreaker order
      * @return list<list<array<string, mixed>>>
      */
-    protected function tieGroups(array $rows, array $criteria, array $matches, LeagueRules $rules): array
+    protected function tieGroups(array $rows, array $criteria, array $matches, LeagueRules $rules, array $tiebreakers): array
     {
         if (count($rows) <= 1 || $criteria === []) {
             return [$rows];
@@ -101,9 +107,13 @@ class LeagueTableService
         }
         uksort($buckets, fn (string $left, string $right) => (float) $right <=> (float) $left);
 
+        $restart = in_array(LeagueRules::HEAD_TO_HEAD, $tiebreakers, true);
+
         $groups = [];
         foreach ($buckets as $bucket) {
-            array_push($groups, ...$this->tieGroups($bucket, $criteria, $matches, $rules));
+            $narrowed = count($bucket) > 1 && count($bucket) < count($rows);
+            $next = $restart && $narrowed ? $tiebreakers : $criteria;
+            array_push($groups, ...$this->tieGroups($bucket, $next, $matches, $rules, $tiebreakers));
         }
 
         return $groups;
@@ -180,7 +190,19 @@ class LeagueTableService
     {
         $rows = collect();
 
-        $pool->eventParticipants
+        // Pool order: seed (draw position), then registration. Teams that
+        // share a rank keep it, so a knockout draw from a tied table does not
+        // depend on the order the database happens to return rows in.
+        $participants = $pool->relationLoaded('eventParticipants')
+            ? $pool->eventParticipants
+            : $pool->eventParticipants()
+                ->orderByRaw('CASE WHEN seed_number IS NULL THEN 1 ELSE 0 END')
+                ->orderBy('seed_number')
+                ->orderBy('created_at')
+                ->orderBy('id')
+                ->get();
+
+        $participants
             ->loadMissing('participant')
             ->pluck('participant')
             ->filter()

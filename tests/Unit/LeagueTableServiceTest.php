@@ -46,13 +46,14 @@ class LeagueTableServiceTest extends TestCase
         ]);
     }
 
-    private function addToPool(Participant $participant): void
+    private function addToPool(Participant $participant, ?int $seed = null): void
     {
         EventParticipant::query()->create([
             'organization_id' => $this->organization->id,
             'event_id' => $this->pool->event_id,
             'participant_id' => $participant->id,
             'pool_id' => $this->pool->id,
+            'seed_number' => $seed,
             'registration_date' => now(),
             'status' => 'confirmed',
         ]);
@@ -347,5 +348,67 @@ class LeagueTableServiceTest extends TestCase
         $this->createFixture(1, $teamA, $teamB, 2, 0);
 
         $this->assertSame([['round' => null, 'points' => 3]], $this->findRow($this->service->standings($this->pool), $teamA->id)['round_points']);
+    }
+
+    /**
+     * SAF20 2026 ping pong, Group B: FTKEK, FTKE and FTMK all won two. Among
+     * the three, each won once, so head-to-head cannot split them; score
+     * difference drops FTMK to third, then FTKEK's win over FTKE decides
+     * first place, as the organisers ruled.
+     */
+    public function test_head_to_head_is_applied_again_once_a_three_way_tie_narrows(): void
+    {
+        [$ftkip, $ftkek, $ftke, $ftmk] = array_map(fn (string $slug) => $this->createTeam($slug), ['ftkip', 'ftkek', 'ftke', 'ftmk']);
+        foreach ([$ftkip, $ftkek, $ftke, $ftmk] as $seed => $team) {
+            $this->addToPool($team, $seed + 1);
+        }
+        $this->createFixture(3, $ftkip, $ftkek, 1, 4);
+        $this->createFixture(4, $ftke, $ftmk, 3, 2);
+        $this->createFixture(7, $ftke, $ftkip, 4, 1);
+        $this->createFixture(8, $ftmk, $ftkek, 3, 2);
+        $this->createFixture(11, $ftkip, $ftmk, 2, 3);
+        $this->createFixture(12, $ftkek, $ftke, 3, 2);
+
+        $this->useLeagueRules(['league' => ['win_points' => 3, 'draw_points' => 1, 'loss_points' => 0, 'tiebreakers' => ['head_to_head', 'goal_difference', 'goals_for']]]);
+
+        $standings = $this->service->standings($this->pool);
+
+        $this->assertSame([$ftkek->id, $ftke->id, $ftmk->id, $ftkip->id], $standings->pluck('participant_id')->all());
+        $this->assertSame([1, 2, 3, 4], $standings->pluck('rank')->all());
+    }
+
+    public function test_without_head_to_head_a_narrowed_tie_is_not_restarted(): void
+    {
+        [$ftkip, $ftkek, $ftke, $ftmk] = array_map(fn (string $slug) => $this->createTeam($slug), ['ftkip', 'ftkek', 'ftke', 'ftmk']);
+        foreach ([$ftkip, $ftkek, $ftke, $ftmk] as $seed => $team) {
+            $this->addToPool($team, $seed + 1);
+        }
+        $this->createFixture(3, $ftkip, $ftkek, 1, 4);
+        $this->createFixture(4, $ftke, $ftmk, 3, 2);
+        $this->createFixture(7, $ftke, $ftkip, 4, 1);
+        $this->createFixture(8, $ftmk, $ftkek, 3, 2);
+        $this->createFixture(11, $ftkip, $ftmk, 2, 3);
+        $this->createFixture(12, $ftkek, $ftke, 3, 2);
+
+        // Default rules: score difference, then score for. FTKEK and FTKE stay level.
+        $standings = $this->service->standings($this->pool);
+
+        $this->assertSame([$ftkek->id, $ftke->id, $ftmk->id, $ftkip->id], $standings->pluck('participant_id')->all());
+        $this->assertSame([1, 1, 3, 4], $standings->pluck('rank')->all());
+    }
+
+    public function test_teams_sharing_a_rank_keep_their_seed_order(): void
+    {
+        $teamA = $this->createTeam('team-a');
+        $teamB = $this->createTeam('team-b');
+        $this->addToPool($teamA, 2);
+        $this->addToPool($teamB, 1);
+
+        $this->createFixture(1, $teamA, $teamB, 1, 1);
+
+        $standings = $this->service->standings($this->pool);
+
+        $this->assertSame([1, 1], $standings->pluck('rank')->all());
+        $this->assertSame([$teamB->id, $teamA->id], $standings->pluck('participant_id')->all());
     }
 }
